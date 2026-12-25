@@ -15,7 +15,7 @@ resource_hint:
 evaluation_request_timeout: 7200
 serve:
   tensor_parallel_size: 1
-  data_parallel_size: 16
+  data_parallel_size: 8
   gpu_memory_utilization: 0.85
   max_model_len: 131072
   max_num_batched_tokens: 2048
