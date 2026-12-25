@@ -55,6 +55,7 @@ from rolloutengine.models import (
     TraceMode,
     Transition,
     TransitionCompleted,
+    session_id_scope,
 )
 from rolloutengine.tool_stall import ToolAction, ToolBatch, ToolStallWindow
 from rolloutengine.trace import _token_trace
@@ -704,17 +705,18 @@ async def harness_rollout(
     rollout_id = uuid.uuid4().hex if rollout_id is None else rollout_id
     recorder = _Recorder(model, limits, trace, events, context_recovery=harness.context_recovery)
     cleanup = _Cleanup(limits.cleanup_timeout)
-    async with AsyncExitStack() as released, AsyncExitStack() as stopped:
-        context = HarnessContext(
-            task,
-            limits,
-            machine,
-            events,
-            _CleanupScope(stopped, released, cleanup),
-            rollout_id,
-            recorder.begin_turn_budget,
-        )
-        failure = await _run_harness(harness, context, recorder, attempt_deadline=None)
+    with session_id_scope(rollout_id):
+        async with AsyncExitStack() as released, AsyncExitStack() as stopped:
+            context = HarnessContext(
+                task,
+                limits,
+                machine,
+                events,
+                _CleanupScope(stopped, released, cleanup),
+                rollout_id,
+                recorder.begin_turn_budget,
+            )
+            failure = await _run_harness(harness, context, recorder, attempt_deadline=None)
     rollout = recorder.rollout(rollout_id, {})
     if cleanup.errors:
         rollout = replace(rollout, metrics={**rollout.metrics, "cleanup_error_count": float(len(cleanup.errors))})
