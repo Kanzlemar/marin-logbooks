@@ -2970,3 +2970,21 @@ uv run --no-sync python -m experiments.post_training.capabilities172.compact_gen
     --tokenizer scratch/tokenizer/tokenizer.json \
     --mode collect --left scratch/compact27/base ih172-compact27-base-any release
 ```
+
+## 2026-12-27 A brevity cue saved tokens on GSM8K but little overall
+
+The [general reasoning comparison](#2026-12-27-can-shorter-reasoning-transfer-across-tasks) collected 1,632 first responses from the release. All had a parsed reasoning span. The table gives correct answers followed by cutoffs in parentheses. Token savings compare all reasoning tokens with the plain condition. Negative savings mean longer traces.
+
+| Task | Plain | Brief | Brief savings | Scratchpad | Scratchpad savings |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GSM8K /256 | 244 (0) | 246 (0) | 12.0% | 247 (1) | −0.7% |
+| Python loop /96 | 95 (0) | 95 (0) | −2.3% | 94 (1) | −0.3% |
+| Packing /96 | 4 (92) | 10 (86) | 0.4% | 11 (85) | 1.9% |
+| Ordering /96 | 7 (88) | 8 (87) | 0.9% | 5 (85) | 1.4% |
+| Total /544 | 350 (180) | 359 (173) | 1.3% | 357 (172) | 1.0% |
+
+Plain, brief and scratchpad used 1,096,809, 1,082,469 and 1,085,811 reasoning tokens. Including final answers, they generated 1,103,619, 1,084,925 and 1,091,762 tokens. Brief gained 16 answers and lost seven. Scratchpad gained 14 and lost seven. Paired 95% bootstrap intervals for the mean reasoning change per question were −57 to +6 tokens for brief and −48 to +7 for scratchpad. Both include zero. Each comparison had 343 jointly correct questions. On these pairs reasoning fell by 2.0% and 0.3%, respectively.
+
+On GSM8K, brief saved 12.0% of reasoning tokens even on the 243 jointly correct pairs. The mean change across all 256 questions was −56 tokens (95% interval −85 to −28). Three answers improved and one regressed (accuracy change +0.8 percentage points, interval −0.8 to +2.3). Total generated tokens fell 14.9%. The effect did not carry over to Python loops. Packing and ordering accounted for 70% of plain reasoning tokens. Most of these responses reached the cap in every condition, so the observed lengths tell us little about how much work a complete solution would take. The next test compares unprompted policies on the same cases.
+
+[Collector and grader](https://github.com/marin-community/marin-logbooks/blob/e68d369d8f0b603b748a22d480cc589e5a1f4909/experiments/post_training/capabilities172/compact_general.py). Reproduce aggregates with the collection command above in `--mode report`. The shortest-correct job reached the trainer `run_levanter_train_lm-885a5993` on all four hosts and was loading weights at 22:06 UTC.
