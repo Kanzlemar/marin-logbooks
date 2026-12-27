@@ -24,13 +24,26 @@ def paired_results(left: list[progress.Outcome], right: list[progress.Outcome]) 
     return result
 
 
-def read(directory: Path, endpoint: str, receipt: str, condition: str) -> dict[str, list[progress.Outcome]]:
+def censor(row: dict, cap: int) -> dict:
+    """Apply a shorter cap to a fixed trace without inferring what a new decode would do."""
+    if row["usage"]["completion_tokens"] <= cap:
+        return row
+    return dict(row, finish_reason="length", answer="", usage=dict(row["usage"], completion_tokens=cap))
+
+
+def read(
+    directory: Path, endpoint: str, receipt: str, condition: str, cap: int | None = None
+) -> dict[str, list[progress.Outcome]]:
     """Check the exact model, settings and request hashes before pairing first replies."""
     binding = evaluation.model(None if receipt == "release" else Path(receipt))
     trials = distance.trials()
     plan = distance.dispatch_panel(trials, condition)
     path = directory if condition == "standard" else directory / condition
     rows = state_eval.collect_or_load(path, [plan], binding, endpoint, 1, "report")
+    if cap is not None:
+        if cap > plan.budget.max_completion_tokens:
+            raise ValueError("Cannot reconstruct tokens beyond the original cap")
+        rows = {key: censor(row, cap) for key, row in rows.items()}
     finish = Counter(row["finish_reason"] for row in rows.values())
     if finish.keys() - {"length", "stop"}:
         raise ValueError(f"Unexpected finish reasons {finish}")
@@ -44,9 +57,10 @@ def read(directory: Path, endpoint: str, receipt: str, condition: str) -> dict[s
 @click.command()
 @click.option("--left", type=(Path, str, str, str), required=True, metavar="DIRECTORY ENDPOINT RECEIPT CONDITION")
 @click.option("--right", type=(Path, str, str, str), required=True, metavar="DIRECTORY ENDPOINT RECEIPT CONDITION")
-def main(left: tuple[Path, str, str, str], right: tuple[Path, str, str, str]) -> None:
+@click.option("--right-cap", type=click.IntRange(min=1), help="Censor the right traces at this earlier limit.")
+def main(left: tuple[Path, str, str, str], right: tuple[Path, str, str, str], right_cap: int | None) -> None:
     """Compare budgets within a model or trained models at the same budget."""
-    a, b = read(*left), read(*right)
+    a, b = read(*left), read(*right, cap=right_cap)
     click.echo(json.dumps({key: paired_results(a[key], b[key]) for key in a}, sort_keys=True))
 
 
