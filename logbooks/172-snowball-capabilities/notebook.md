@@ -2188,3 +2188,17 @@ done
 ```
 
 Iris accepted `/dlwh/ih172-base-span26-any`, `/dlwh/ih172-history-span26-any` and `/dlwh/ih172-reminder-span26-any` at 04:41 UTC and routed all three to `cw-rno2a`. At 04:42 UTC each task was still waiting for Kueue admission. For the client commands above, append `-any` to the three endpoint names only. Use the existing private output paths and keep the pretrained results unchanged.
+
+## 2026-12-27 Release Snowball retrieved both values for 43 of 48 distant keys
+
+The release shows a distance penalty on the same raw completion task as pretrained Snowball. Both models used the earlier record for most keys. This test isolates a single lookup and leaves open whether the model can combine and revise several instructions in a conversation.
+
+| Target placement | Prompt tokens | Release correct answers | Release both values | Pretrained both values |
+| --- | ---: | ---: | ---: | ---: |
+| Short | 50 | 96/96 | 48/48 | 48/48 |
+| Near | 4,866 | 96/96 | 48/48 | 48/48 |
+| Far | 4,866 | 91/96 | 43/48 | 42/48 |
+
+Moving the target from near to far at fixed length cost the release 10.4 percentage points on paired keys (95% bootstrap interval −20.8 to −2.1, five losses and zero gains). On distant keys the release gained four and lost three relative to pretrained, a change of +2.1 points (−8.3 to +12.5). Both missed two of the same keys. We cannot distinguish an improvement from sampling variation across keys. Every error on each model replaced A with B. The last demonstration also ends in B, so this design cannot separate label preference from copying that answer.
+
+We ran the [raw probe](https://github.com/marin-community/marin-logbooks/blob/04e3967df83ff243500dd13f73c126b6a0c2171f/experiments/post_training/capabilities172/base_recall.py) on `/dlwh/ih172-base-span26-any` in Reno with the release command above and endpoint `ih172-base-span26-any`. All 288 unique responses matched the planned prompts, targets and release model ID. Each generated one valid letter with the expected length stop. The private file has SHA-256 `cd89a6e52dba6a460d5c2173a9b9e92b6b0841c0d3aaeded4ee30d352eaba0f7`. We rechecked both files against the generated panel and paired by key using the [same bootstrap](../../experiments/post_training/hierarchy163/edit_report.py) as above (2,000 resamples, seed 1632026). The intervals cover key variation under a single demonstration order.
