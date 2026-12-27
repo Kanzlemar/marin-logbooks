@@ -19,7 +19,7 @@ mkdir -p scratch/compact27
 exec 9>scratch/compact27/training.lock
 flock -n 9
 name=ih172-compact-$1-${3:0:8}-${4:0:8}
-jobs=$(uv run --no-sync iris --cluster=marin job list --prefix /dlwh/ih172-compact --limit 500)
+jobs=$(uv run --no-sync iris --cluster=marin job list --prefix /dlwh/ih172-compact- --limit 500)
 if grep -Fq "/dlwh/$name" <<<"$jobs" || grep -Eq '[[:space:]](pending|building|running|assigned)[[:space:]]' <<<"$jobs"; then
     echo 'This compact job exists or another compact run is active. Check its status.' >&2
     exit 1
