@@ -2,6 +2,5 @@
   "proposals.environments": ["container", "reasoning"],
   "proposals.verifications": ["code", "decision_model", "answer_in_box"],
   "sandbox.agent_harness": "worker-pi",
-  "sandbox.serial_validation": true,
   "author.user": "Repair the grounded task described below. Preserve its intent, pinned environment and input/output contract. Read only the proposal's local seed files. Repair or replace the grader, add executable positive, negative and malformed controls, and abandon if the reference or environment cannot be reproduced.\n\n{proposal}"
 }

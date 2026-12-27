@@ -92,7 +92,7 @@ def scan(w0: str, references: str, *, device: str | None = None) -> dict:
             else "Datakit normalized 20-character key candidates."
         ),
     }
-    name = "seed-decon-encoder.json" if device else "seed-decon.json"
+    name = f"seed-decon-encoder-{device}.json" if device else "seed-decon.json"
     (writer / name).write_text(json.dumps(result, indent=2, sort_keys=True))
     return result
 

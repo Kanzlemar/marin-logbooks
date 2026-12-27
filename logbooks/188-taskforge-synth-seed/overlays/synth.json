@@ -1,6 +1,5 @@
 {
   "proposals.environments": ["container", "reasoning"],
   "proposals.verifications": ["code", "decision_model", "answer_in_box"],
-  "sandbox.agent_harness": "worker-pi",
-  "sandbox.serial_validation": true
+  "sandbox.agent_harness": "worker-pi"
 }
