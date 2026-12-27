@@ -72,6 +72,6 @@ def repair_overlap(original: TaskSpec, repaired: TaskSpec, repo_paths: frozenset
 def repair_license(upstream: str, restricted: bool, overlap: RepairOverlap) -> str:
     if not restricted:
         return upstream
-    if overlap.full >= RESTRICTED_CUTOFF:
+    if overlap.full >= RESTRICTED_CUTOFF or overlap.prompt is None or overlap.prompt >= RESTRICTED_CUTOFF:
         raise ValueError("Restricted repair needs another attempt or must be discarded")
     return FIRST_PARTY_LICENSE

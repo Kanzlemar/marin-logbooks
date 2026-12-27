@@ -65,7 +65,9 @@ def record(entry: dict) -> dict:
         "license": license_id,
         "ngram13_overlap": overlap_full,
         "ngram13_overlap_prompt": overlap_prompt,
-        "solver_passes": [passed(trial.grade) for result in evidence for trial in result.solver],
+        "solver_passes": [
+            trial.grade is not None and passed(trial.grade) for result in evidence for trial in result.solver
+        ],
         "controls_json": json.dumps([item["controls"] for item in rounds], sort_keys=True),
         "adversary_json": json.dumps([item["adversary"] for item in rounds], sort_keys=True),
         "review_json": json.dumps(persisted["decisions"], sort_keys=True),
