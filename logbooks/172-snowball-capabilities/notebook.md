@@ -2439,3 +2439,32 @@ uv run --no-sync python -m "$mod" "$dir" --endpoint "$ep" --receipt "$receipt" -
 uv run --no-sync python -m "$mod" "$dir" --endpoint "$ep" --receipt "$receipt" --condition standard --mode report
 uv run --no-sync python -m "$mod" "$dir" --endpoint "$ep" --receipt "$receipt" --condition extended --workers 80 --mode collect
 ```
+
+## 2026-12-27 Explicit State lost correct itineraries when the same instructions spanned more turns
+
+At 4,096 tokens, Explicit State passed 17 of 30 trip pairs with two active services in two user turns. It passed none in eight turns. Only two of the 17 losses involved an unfinished answer. Eight had a reply with the wrong number of fields. The remaining seven had two finished 16-field replies with at least one incorrect field.
+
+The [generator](../../experiments/post_training/capabilities172/constraint_load.py) preserves the order of the instructions and the final inventory query. It divides the instructions across one, three or seven messages before that query. Each extra message adds chat markers and an assistant acknowledgment. Turn count, prompt length and the grouping of related instructions therefore change together.
+
+| Active services | User turns | Correct pairs | Incomplete | Wrong field count | Wrong field content |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 2 | 17 | 8 | 0 | 5 |
+| 2 | 4 | 1 | 8 | 2 | 19 |
+| 2 | 8 | 0 | 3 | 13 | 14 |
+| 16 | 2 | 19 | 1 | 0 | 10 |
+| 16 | 4 | 10 | 1 | 2 | 17 |
+| 16 | 8 | 10 | 3 | 10 | 7 |
+
+Each row covers the same 30 trips. Both versions must pass. Classify failures in order by whether either reply was incomplete, either had a comma-separated field count other than 16, or either differed from the target after stripping whitespace per field. The last category includes malformed field values.
+
+Moving from two to eight turns cost 56.7 percentage points at two active services (zero gains, 17 losses, paired 95% interval −70.0 to −46.7) and 30.0 points at 16 (four gains, 13 losses, −50.0 to −10.0). At 16 services, two of the 13 losses were incomplete, six had the wrong field count and five had incorrect content. The primary 2,048-token runs gave changes of −3.3 and +3.3 points respectively. The larger turn effects are exploratory and need checking on the release and Incremental.
+
+### Longer generation improved completion
+
+The [extended run](https://github.com/marin-community/marin-logbooks/blob/bdee3624c51b6123b42519ccaa3598cbe50ba5a8/experiments/post_training/capabilities172/travel_eval.py) used 3,682,249 generated tokens, up from 2,702,161. Cutoffs fell from 875 to 276 of 1,680 replies. With four user turns and 1, 2, 4, 8 and 16 active services, paired successes were 5, 1, 4, 8 and 10 out of 30. Comparing 16 with one gave +16.7 points (−6.7 to +36.7). These results do not show a steady decline as the number of bookings increases. The two runs used different concurrency and separate decodes. The longer run preserves the original answers in a separate file.
+
+The private extended file has SHA-256 `eb851c3c206f82c2a3bc3ea0bd5489af54a3bbf84f7c2800cff67065b628d0bd`. Using the variables in the preceding entry, reproduce the matched score with the following command.
+
+```bash
+uv run --no-sync python -m "$mod" "$dir" --endpoint "$ep" --receipt "$receipt" --condition extended --mode report --reference "$dir" "$ep" "$receipt" standard
+```
