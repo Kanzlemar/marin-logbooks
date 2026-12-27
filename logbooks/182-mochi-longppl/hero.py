@@ -35,10 +35,16 @@ from experiments.grug.moe_hero_ep.ops.vibe_check.config import sampling_model
 from experiments.grug.moe_hero_ep.train import _move_tree_to_eval_mesh, expert_collapsed_eval_mesh
 from experiments.marin_tokenizer import marin_tokenizer
 
+from .controlled import CONDITIONS as CONTROL_CONDITIONS
+
 native = import_module("logbooks.169-mochiko-context.native")
 measure = import_module("logbooks.169-mochiko-context.measure")
 
-CHECKPOINT = "s3://marin-us-east-02a/marin/grug/hero-lce-log65536sq-step390k/2026.08.19.2/checkpoints/step-393491"
+# The 262K run started from the 11-save hyperball mean, not the last individual 65K save.
+CHECKPOINTS = {
+    "parent": "s3://marin-us-east-02a/marin/grug/hero-ctx65k-merge-hb-avg11/checkpoints/step-390251",
+    "end": "s3://marin-us-east-02a/marin/grug/hero-lce-log65536sq-step390k/2026.08.19.2/checkpoints/step-393491",
+}
 CONDITIONS = ("4k", "64k", "full")
 BATCH_TOKENS = 65_536
 
@@ -57,21 +63,34 @@ class Scorer:
     def lanes(self) -> int:
         return self.mesh.size // self.mesh.shape["context"]
 
-    def score(self, tokens: np.ndarray, positions: np.ndarray, targets: np.ndarray) -> np.ndarray:
+    def _inputs(
+        self, tokens: np.ndarray, positions: np.ndarray, targets: np.ndarray
+    ) -> tuple[jax.Array, jax.Array, jax.Array]:
         """Read each host's local rows and replicate only the selected log probabilities."""
-        start = time.monotonic()
         layout = NamedSharding(self.mesh, P(native.BATCH_AXES, None))
 
         def place(value: np.ndarray) -> jax.Array:
             return jax.make_array_from_callback(value.shape, layout, value.__getitem__)
 
+        return place(tokens), place(positions), place(targets)
+
+    def score(self, tokens: np.ndarray, positions: np.ndarray, targets: np.ndarray) -> np.ndarray:
+        start = time.monotonic()
         with jax.set_mesh(self.mesh):
-            result = np.asarray(native.target_logprobs(self.model, place(tokens), place(positions), place(targets)))
+            result = np.asarray(native.target_logprobs(self.model, *self._inputs(tokens, positions, targets)))
         progress("scored", tokens.shape, "seconds", round(time.monotonic() - start, 2))
         return result
 
+    def score_greedy(
+        self, tokens: np.ndarray, positions: np.ndarray, targets: np.ndarray
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """Return replicated target log probabilities and argmax IDs for exact lookup scoring."""
+        with jax.set_mesh(self.mesh):
+            result = native.expected_logprobs(self.model, *self._inputs(tokens, positions, targets))
+            return np.asarray(result.token_logprobs), np.asarray(result.top_token_ids[..., 0])
 
-def restore(context: int) -> Scorer:
+
+def restore(context: int, checkpoint: str) -> Scorer:
     """Restore FP32 masters and router bias on the training layout, then fold EP into data."""
     if jax.default_backend() != "gpu" or jax.device_count() not in (32, 64):
         raise ValueError("Use a gang of 32 or 64 GB200s")
@@ -89,9 +108,9 @@ def restore(context: int) -> Scorer:
     expert = jax.device_count() // context
     validate_model_split(model, context_axis_size=context, expert_axis_size=expert)
     train_mesh = compact_grug_mesh(expert_axis_size=expert, context_axis_size=context, replica_axis_size=1)
-    progress("restoring", CHECKPOINT, train_mesh.shape, model.moe_implementation)
+    progress("restoring", checkpoint, train_mesh.shape, model.moe_implementation)
     with jax.set_mesh(train_mesh):
-        weights = native._compute_weights(CHECKPOINT, model, train_mesh)
+        weights = native._compute_weights(checkpoint, model, train_mesh)
     mesh = expert_collapsed_eval_mesh(train_mesh)
     with jax.set_mesh(mesh):
         weights = jax.block_until_ready(_move_tree_to_eval_mesh(weights, train_mesh))
@@ -99,14 +118,29 @@ def restore(context: int) -> Scorer:
     return Scorer(weights, mesh)
 
 
-def score_panel(scorer: Scorer, groups: dict, digest: str) -> list[dict]:
+def panel_conditions(examples: list[measure.Example], conditions: list[str]) -> list[str] | None:
+    """Validate the whole panel, keeping every source-specific prompt for paired controls."""
+    ids = {(ex.source, ex.uid) for ex in examples}
+    if len(ids) != len(examples):
+        raise ValueError("Duplicate documents in panel")
+    sources = {ex.source for ex in examples}
+    if sources == set(CONTROL_CONDITIONS):
+        if any(ex.prompts.keys() != set(CONTROL_CONDITIONS[ex.source]) for ex in examples):
+            raise ValueError("Incomplete intervention set")
+        return None
+    if not sources <= {"book", "code"} or any(set(conditions) - ex.prompts.keys() for ex in examples):
+        raise ValueError("Unexpected sources or missing history lengths")
+    return conditions
+
+
+def score_panel(scorer: Scorer, groups: dict, digest: str, checkpoint: str) -> list[dict]:
     """Score the same teacher-forced targets as the Mochiko ladder with native Mochi attention."""
     results = measure.measure(scorer, groups, BATCH_TOKENS, num_devices=scorer.lanes, token_losses=True)
     config = scorer.model.config
     for row in results:
         row.update(
             dataset_hash=digest,
-            checkpoint=CHECKPOINT,
+            checkpoint=checkpoint,
             stage="ctx262k",
             size="d6144",
             qk=config.qk_mult,
@@ -137,6 +171,7 @@ def write_panel(out: str, rows: list[dict]) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--checkpoint", choices=tuple(CHECKPOINTS), required=True)
     parser.add_argument("--corpus", action="append", required=True)
     parser.add_argument("--out", action="append", required=True)
     parser.add_argument(
@@ -163,22 +198,24 @@ def main() -> None:
         if fs.exists(key):
             raise FileExistsError(out)
     tokenizer = AutoTokenizer.from_pretrained(marin_tokenizer, revision=native.TOKENIZER_REVISION)
-    scorer = restore(args.context_shards)
+    checkpoint = CHECKPOINTS[args.checkpoint]
+    scorer = restore(args.context_shards, checkpoint)
     for index, (path, out) in enumerate(zip(args.corpus, args.out, strict=True)):
         digest, examples = measure.read_examples(path, 0, None)
+        conditions = panel_conditions(examples, args.conditions)
         if args.smoke_only:
             examples = examples[:1]
-        ids = {(ex.source, ex.uid) for ex in examples}
-        if len(ids) != len(examples) or any(set(args.conditions) - ex.prompts.keys() for ex in examples):
-            raise ValueError("Duplicate documents or missing conditions in panel")
+        expected = sum(len(ex.prompts) for ex in examples) if conditions is None else len(examples) * len(conditions)
         if args.smoke_first and index == 0:
-            smoke_rows = score_panel(scorer, measure.grouped_trials(tokenizer, examples[:1], args.conditions), digest)
+            smoke_rows = score_panel(
+                scorer, measure.grouped_trials(tokenizer, examples[:1], conditions), digest, checkpoint
+            )
             progress("smoke BPB", {r["condition"]: r["bits"] / r["n_bytes"] for r in smoke_rows})
-        groups = measure.grouped_trials(tokenizer, examples, args.conditions)
+        groups = measure.grouped_trials(tokenizer, examples, conditions)
         if max(width for width, _ in groups) > scorer.model.config.max_seq_len:
             raise ValueError("Input exceeds the pretrained context window")
-        rows = score_panel(scorer, groups, digest)
-        if len(rows) != len(ids) * len(args.conditions):
+        rows = score_panel(scorer, groups, digest, checkpoint)
+        if len(rows) != expected:
             raise ValueError("Incomplete panel")
         write_panel(out, rows)
 

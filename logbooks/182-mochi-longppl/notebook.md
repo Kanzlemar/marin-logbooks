@@ -317,3 +317,18 @@ Use `difficulty --panel book BOOKS QBOOK MBOOK --panel code CODE QCODE MCODE --a
 ### Controlled panel
 
 Build with `controlled build --mrcr /tmp/m169-oracle16-v1.jsonl.gz --lookup /tmp/m169-eval16-v1.jsonl.gz --out /tmp/lp182-controls.jsonl.gz` from the frozen #169 inputs. Their respective SHA256 values are `bdbfd7f8c38d7dc91a2d15207a93225543c2259db7baf634f67e4c03d1731682` and `2ed8f9a04f6a055adeafe586a88df5c48ee513e25a4758282f0424a69138bb7e`. Use all prompts per example. Compare the five views of each official MRCR and synthetic lookup answer with `controlled analyze --corpus PANEL.gz REF.jsonl OTHER.jsonl`. Require matching prompts, targets and scores. The swap changes which distant value answers the query, the placebo changes unrequested keys. Compare teacher-forced loss on the original answer. The greedy exact metric is for synthetic lookup only.
+
+### Matched difficulty results on the 35B base model
+
+[Offline analysis](https://github.com/marin-community/marin-logbooks/commit/4476d2c6af3890468fc67562f131de391be15423) on the original scores reproduced the 35,204 matched spans and the earlier aggregate differences. SHA256 of output `8c9c0019d35eff01e339a33ce0d56239f95ac22ce45174665909fd971be5021f`. On all aligned tokens, Qwen minus Mochi gain was +0.0678 nats [0.0500, 0.0881] for 4K. On tokens hard for both models with starting loss within half a nat, the direction reversed.
+
+| Suffix | Tokens / documents | Qwen gain | Mochi gain | Gain gap [95%] | Qwen minus Mochi full loss [95%] |
+|---|---:|---:|---:|---:|---:|
+| 4K | 1,829 / 120 | .2246 | .2877 | −.0631 [−.1040, −.0243] | .0885 [.0484, .1316] |
+| 64K | 1,720 / 118 | .2194 | .2578 | −.0383 [−.0764, .0004] | .0451 [.0049, .0854] |
+
+At 4K Qwen went from 4.1362 to 3.9116 and Mochi from 4.1108 to 3.8231. Books account for the advantage (gap −.1267 [−.1818, −.0797]). Code was unresolved (+.0005 [−.0607, .0616]). Tight and loose matching give −.0600 and −.0676. Omitting the overlap gives −.0631. Without matching, the both-hard gain gap was +.0923 and the initial gap +.6203. The model starting with more loss usually has more to gain. Matching is descriptive and does not remove all model differences.
+
+### Pre-extension and endpoint measurements
+
+The [controlled build](https://github.com/marin-community/marin-logbooks/commit/694ecc7253829ff52b5202e5e07025d14969f21a) produced uncompressed SHA256 `eed53ffd71abec1edfc43e6e69fc2236486d89386397bce342bc509991f510f1`. Run `launch --gpus 32 --attempt 1 --checkpoint parent --controls CONTROLS --submit` and repeat with `--checkpoint end`. CONTROLS is the East 2A experiment object `lp182/corpus/controls-eed53ffd.jsonl.gz`. The parent is the 11-checkpoint merge at step 390251. Use the deployed 262K attention settings for both. Reuse step 393491 natural scores. Each run uses one 32 GB200 gang on the East 08A compute cluster sharing the East 02A bucket. Also run the pinned Qwen3.5-35B-A3B-Base with the original #169 `measure --stage qwen --size 35B-A3B --sources mrcr lookup --batch-tokens 16384 --token-losses` on the control panel using four East 2A H100s, FLA 0.6.2 and Accelerate 1.12.0.

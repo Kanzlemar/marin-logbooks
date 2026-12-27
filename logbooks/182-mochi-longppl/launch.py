@@ -27,15 +27,24 @@ ISSUE = "https://github.com/marin-community/marin-logbooks/issues/182"
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--gpus", type=int, choices=[32, 64], required=True)
+    parser.add_argument("--checkpoint", choices=("parent", "end"), required=True)
+    parser.add_argument("--controls", required=True, help="Mixed MRCR and randomized lookup panel in regional storage")
     parser.add_argument("--attempt", type=int, required=True)
     parser.add_argument("--submit", action="store_true")
     args = parser.parse_args()
     git = ["git", "rev-parse", "HEAD"]
     revision = subprocess.check_output(git, text=True).strip()
-    job = f"lp182-mochi-{args.attempt}"
+    job = f"lp182-mochi-{args.checkpoint}-{args.attempt}"
     command = ["python", "-m", "logbooks.182-mochi-longppl.hero", "--smoke-first", "--context-shards", "4"]
-    for label, corpus in PANELS.items():
-        command.extend(["--corpus", f"{PREFIX}/experiments/cg169/corpus/{corpus}.jsonl.gz"])
+    command.extend(["--checkpoint", args.checkpoint])
+    panels = {"controls": args.controls}
+    if args.checkpoint == "parent":
+        # Endpoint natural panel scores are already archived as lp182-mochi-1-{b,c}.
+        panels.update(
+            {label: f"{PREFIX}/experiments/cg169/corpus/{corpus}.jsonl.gz" for label, corpus in PANELS.items()}
+        )
+    for label, corpus in panels.items():
+        command.extend(["--corpus", corpus])
         command.extend(["--out", f"{PREFIX}/experiments/lp182/scores/{job}-{label}.jsonl"])
 
     config = replace(sampling_resources(), replicas=args.gpus // 4, target_cluster="cw-us-east-08a")
@@ -82,7 +91,7 @@ def main():
                 max_retries_preemption=1,
                 existing_job_policy=job_pb2.EXISTING_JOB_POLICY_ERROR,
                 tags=job_pb2.JobTags(category="evaluation", gh_issue=ISSUE),
-                description="Score Mochi with three history lengths for LongPPL",
+                description=f"Score Mochi {args.checkpoint} with paired context interventions for LongPPL",
             )
             print(submitted.job_id)
 

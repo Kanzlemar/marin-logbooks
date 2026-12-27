@@ -6,6 +6,7 @@ from importlib import import_module
 import equinox as eqx
 import jax
 import numpy as np
+import pytest
 from jax.sharding import NamedSharding
 from jax.sharding import PartitionSpec as P
 from levanter.grug.sharding import compact_grug_mesh
@@ -14,7 +15,7 @@ from levanter.testing.devices import use_cpu_devices
 from experiments.grug.moe_hero_ep.model import Transformer
 from experiments.grug.moe_hero_ep.train import _move_tree_to_eval_mesh, expert_collapsed_eval_mesh
 
-from .hero import Scorer, native
+from .hero import Scorer, measure, native, panel_conditions
 
 small_model = import_module("logbooks.169-mochiko-context.testing_native").small_model
 
@@ -38,3 +39,16 @@ def test_distributed_scores_match_full_causal_logits():
             logits = eqx.filter_jit(Transformer.logits)(scorer.model, jax.device_put(tokens, sharding))
             expected = np.asarray(jax.nn.log_softmax(logits.astype(np.float32)))[rows, positions, labels]
             np.testing.assert_allclose(actual, expected, atol=1e-5, rtol=1e-5)
+            logps, greedy = scorer.score_greedy(tokens, positions, labels)
+            np.testing.assert_allclose(logps, expected, atol=1e-5, rtol=1e-5)
+            np.testing.assert_array_equal(greedy, np.asarray(logits).argmax(axis=-1)[rows, positions])
+
+
+def test_controls_preserve_source_specific_interventions():
+    mrcr = measure.Example("mrcr", "1", {k: k for k in ("4k", "full", "query", "oracle", "remove_needle")}, "answer")
+    lookup = measure.Example("lookup", "1", {k: k for k in ("4k", "full", "decoy", "swap", "placebo")}, "key")
+    conditions = ["4k", "64k", "full"]
+    assert panel_conditions([mrcr, lookup], conditions) is None
+    lookup.prompts["oracle"] = lookup.prompts.pop("swap")
+    with pytest.raises(ValueError, match="Incomplete intervention"):
+        panel_conditions([mrcr, lookup], conditions)
