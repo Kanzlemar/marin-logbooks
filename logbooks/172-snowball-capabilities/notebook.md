@@ -2604,3 +2604,68 @@ uv run --no-sync python -m experiments.post_training.capabilities172.dispatch_co
 ```
 
 For individual permission results, group [scored trials](../../experiments/post_training/capabilities172/constraint_distance.py) in `bind/far` by whether the variant equals the case number modulo two. Count `length` and correct replies separately. For the distance contrast, subtract the nearby pair pass indicator from the distant one on each model, then subtract the release difference from Reminder’s. Pass these 48 differences in lexicographic case ID order to [the bootstrap](../../experiments/post_training/hierarchy163/edit_report.py) with one dispatch stratum, seed 1632026 and 2,000 resamples.
+
+## 2026-12-27 Most Reminder travel gains came from unfinished release replies
+
+Reminder passed 43 of 270 short history pairs at 2,048 tokens, compared with 26 for the release. The release left at least one reply unfinished on 27 of the 29 gains. Of the 12 losses, six involved an unfinished Reminder reply. Both models finished on two gains and six losses. This comparison gives little evidence that Reminder recovered more correct itineraries when both models finished.
+
+The primary four-turn comparison accounted for four of the 17 net gains. Each row below requires both variants of each of 30 trips to pass. Arrows run from the release to Reminder. The last column gives the correct pairs when the prompt supplies the resolved selections.
+
+| Active services | Whole trip | Changed field | Other 15 fields | Incomplete pairs | With selections |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 0 → 0 | 0 → 0 | 0 → 1 | 30 → 28 | 7 → 11 |
+| 2 | 0 → 0 | 0 → 0 | 0 → 1 | 30 → 27 | 3 → 13 |
+| 4 | 0 → 0 | 0 → 0 | 0 → 2 | 30 → 24 | 7 → 16 |
+| 8 | 0 → 3 | 0 → 3 | 0 → 3 | 30 → 22 | 9 → 12 |
+| 16 | 4 → 5 | 8 → 14 | 6 → 5 | 19 → 9 | 23 → 23 |
+
+The average paired gain across the five rows was 2.7 percentage points (95% interval 0 to +5.3). Adding the two- and eight-turn conditions at two and 16 services gave +6.3 points (+2.2 to +10.7). At 16 services, scores went from 9 to 16 in two turns and 12 to 16 in eight. At two services they went from 1 to 3 in two turns and stayed at zero in eight. The nine conditions reuse the same trips. For these descriptive intervals we summed the paired differences per trip, resampled 30 whole trips within edit operation and divided by the number of conditions. We used 2,000 draws with seed 1632026 in lexicographic trip order.
+
+### Collection and budget check
+
+The Reminder collector used 56 concurrent clients. It retained all 340 replies saved before preemption byte for byte and filled the remaining 1,340 on the resumed endpoint. The scorer verified all 1,680 first answers against their requests and model. Reminder generated 2,940,926 tokens with 826 cutoffs, compared with 1,277 release cutoffs at 80 clients. Batching can affect decoding. The private Reminder file has SHA-256 `a81509ca5531b65c99d17a65f32e377e6c70c2cbeb7d4ddc68f8d89686a11d30`.
+
+After observing the cutoffs we started an exploratory 4,096-token comparison on the same server, with a separate file and 80 clients. Apply the same check to History if enough serving time remains after its primary panels. The matched History comparison will help distinguish the effect of supplying the resolved answer during training from effects shared by both arms.
+
+```bash
+mod=experiments.post_training.capabilities172.travel_eval
+dir=scratch/travel27-reminder
+ep=ih172-reminder-span26-any
+receipt=scratch/reminder-hf26.manifest
+uv run --no-sync python -m "$mod" "$dir" --endpoint "$ep" --receipt "$receipt" --condition standard --mode report --reference scratch/travel27-base ih172-base-travel27-any release standard
+uv run --no-sync python -m "$mod" "$dir" --endpoint "$ep" --receipt "$receipt" --condition extended --workers 80 --mode collect
+```
+
+To reproduce the pooled intervals and cutoff counts with the [published scorer](https://github.com/marin-community/marin-logbooks/tree/408cc369c1fdd8edfcebc6eafe92cafa7fa0ef86/experiments/post_training/capabilities172), run the following on the private files.
+
+```python
+from collections import Counter
+from pathlib import Path
+
+from experiments.post_training.capabilities172 import travel_eval as te
+from experiments.post_training.hierarchy163.edit_report import _interval
+
+trials = te.travel.trials()
+condition = "standard"
+release = te.read(trials, Path("scratch/travel27-base"), "ih172-base-travel27-any", "release", condition, "report", 1)
+reminder = te.read(trials, Path("scratch/travel27-reminder"), "ih172-reminder-span26-any",
+                   "scratch/reminder-hf26.manifest", condition, "report", 1)
+left, right = [te.groups(trials, rows) for rows in (release, reminder)]
+keys = sorted(k for k in left if k.endswith("/short/history"))
+assert len(keys) == 9
+for subset in (keys, [k for k in keys if k.endswith("/4/short/history")]):
+    shifts = Counter()
+    strata = {}
+    changes = Counter()
+    for k in subset:
+        a, b = [te.progress.by_case(model[k]["whole"]) for model in (left, right)]
+        assert a.keys() == b.keys() and len(a) == 30
+        for case in a:
+            assert strata.setdefault(case, a[case].stratum) == b[case].stratum == a[case].stratum
+            shifts[case] += int(b[case].correct) - int(a[case].correct)
+            if a[case].correct != b[case].correct:
+                changes["gain" if b[case].correct else "loss", a[case].finish, b[case].finish] += 1
+    assert len(shifts) == 30
+    interval = _interval([(strata[c], shifts[c]) for c in sorted(shifts)])
+    print(len(subset), sum(shifts.values()) / (30 * len(subset)), [x / len(subset) for x in interval], changes)
+```
