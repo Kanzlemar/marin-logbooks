@@ -4,7 +4,7 @@
 import numpy as np
 import pytest
 
-from .weighting import METHODS, aggregate, balanced, choose, report, token_weights
+from .weighting import METHODS, aggregate, balanced, choose, report, simultaneous_bands, token_weights
 
 
 def test_selection_requires_both_conditions_under_one_selector():
@@ -43,3 +43,11 @@ def test_native_and_fixed_regret_can_disagree():
     assert out["native"]["regret"]["value"] == 0
     assert out["fixed"]["regret"]["value"] == 7
     assert out["spearman"]["value"] == pytest.approx(1)
+
+
+def test_joint_bands_preserve_perfect_dependence():
+    effects = np.array([[1.0], [-1], [1], [3]])
+    critical, low, high = simultaneous_bands(np.column_stack((effects, -2 * effects)))
+    assert critical == pytest.approx(1.0)
+    np.testing.assert_allclose(low, [-1, -6])
+    np.testing.assert_allclose(high, [3, 2])

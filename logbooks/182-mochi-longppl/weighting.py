@@ -164,7 +164,8 @@ def summarize(data: PanelStats) -> dict:
     return output
 
 
-def run(args: argparse.Namespace) -> dict:
+def panel_data(args: argparse.Namespace) -> tuple[dict[str, PanelStats], dict[str, str]]:
+    """Build matched panels and fingerprints for one suffix."""
     cohorts = {}
     clean = None
     inputs = {}
@@ -197,6 +198,48 @@ def run(args: argparse.Namespace) -> dict:
     cohorts["equal_domain"] = balanced([cohorts["book"], cohorts["code"]])
     assert clean is not None
     cohorts["exclude_overlap"] = balanced([cohorts["book"], clean])
+    return cohorts, inputs
+
+
+def simultaneous_bands(effects: np.ndarray) -> tuple[float, np.ndarray, np.ndarray]:
+    """Form approximate joint 95% bands across all contrasts, using paired draws after row zero."""
+    se = effects[1:].std(axis=0, ddof=1)
+    if np.any(se <= 0):
+        raise ValueError("Degenerate bootstrap contrast")
+    standardized = (effects[1:] - effects[0]) / se
+    maxima = np.abs(standardized).reshape(len(standardized), -1).max(axis=1)
+    critical = float(np.quantile(maxima, 0.95))
+    return critical, effects[0] - critical * se, effects[0] + critical * se
+
+
+def joint_check(args: argparse.Namespace) -> dict:
+    """Check the single-save family with the same sorted documents and seeded draws for each suffix."""
+    conditions = ("4k", "64k")
+    effects = []
+    for condition in conditions:
+        panels, _ = panel_data(argparse.Namespace(**(vars(args) | {"condition": condition, "verify": True})))
+        loss = panels["equal_domain"].loss
+        target = loss.reshape(*loss.shape[:2], -1, len(ARMS))[:, :, len(DONORS)]
+        effects.append(target[:, :, 1:] - target[:, :, :1])
+    critical, low, high = simultaneous_bands(np.stack(effects, axis=1))
+    return {
+        "conditions": conditions,
+        "methods": METHODS,
+        "alternatives": ARMS[1:],
+        "critical": critical,
+        "contrasts": low.size,
+        "exclude_zero": int(((low > 0) | (high < 0)).sum()),
+        "low": low.tolist(),
+        "high": high.tolist(),
+    }
+
+
+def run(args: argparse.Namespace) -> dict:
+    if args.condition == "joint":
+        if not args.verify:
+            raise ValueError("Joint check needs --verify")
+        return joint_check(args)
+    cohorts, inputs = panel_data(args)
     return {"condition": args.condition, "sha256": inputs, "results": {k: summarize(v) for k, v in cohorts.items()}}
 
 
@@ -204,7 +247,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("archive", "selectors", "scores", "books", "code"):
         parser.add_argument("--" + name, required=True, type=Path)
-    parser.add_argument("--condition", choices=("4k", "64k"), required=True)
+    parser.add_argument("--condition", choices=("4k", "64k", "joint"), required=True)
     parser.add_argument("--verify", action="store_true")
     print(json.dumps(run(parser.parse_args()), allow_nan=False))
 
