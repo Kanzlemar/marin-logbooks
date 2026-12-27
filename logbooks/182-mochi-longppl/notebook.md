@@ -401,3 +401,14 @@ The [distant panel](https://github.com/marin-community/marin-logbooks/commit/438
 **Two-step binding.** The requested parcel facts were 119,616 to 129,381 Marin tokens from the query. Full exact matches increased from 25 to 29 out of 32. Four successes were new and none were lost. A two-sided exact sign test on those four changes gives p=.125, so this small accuracy comparison remains tentative. Placebo matches rose from 27 to 30. Both checkpoints reproduced the original answer just once after swapping the relevant key and never after substituting the number or truncating the history. The stronger swap penalty means the endpoint was more sensitive to which parcel was requested. Scoring the original answer cannot establish that the model produced the newly correct number.
 
 **Natural-text spread.** Comparing each document's 64K loss minus full loss before and after extension, gain increased in 94 of 96 books and 57 of 63 code projects. The count with positive gain rose from 14 to 65 books and 16 to 35 projects. The remaining 59 documents had no net benefit from history beyond 64K on their scored continuation. All uncertainty reported here is over examples, conditional on these checkpoints.
+
+### Qwen evaluation placement in Reno
+
+On 2026-12-27 at 21:34 UTC, Iris canceled `lp182-q397-1` and `lp182-q35-controls-1` before either reached an East 2A worker. They had waited for capacity for about 16 hours. The one-for-one replacements use `--target-cluster cw-rno2a` on the Marin hub.
+
+| Job | H100s | Source snapshot | Expected score files and rows |
+|---|---:|---|---|
+| `lp182-q397-rno-1` | 8 | [397B](https://github.com/marin-community/marin-logbooks/commit/46c9f0d2b25b4b786e4b968eb4d0836a3aebfcae) | `lp182-q397-rno-1-{controls,b,c}.jsonl` with 650, 288 and 189 rows |
+| `lp182-q35-controls-rno-1` | 4 | [35B](https://github.com/marin-community/marin-logbooks/commit/ccdd1be93895309e1f1725caa4b5e3bc269a113b) | `lp182-q35-controls-rno-1.jsonl` with 650 rows |
+
+Verified the saved launch arguments against the originals. Only the cluster, job names and output names changed. Inputs and score storage remain in the same East 2A bucket. Use these filenames for the controlled, difficulty and common-target comparisons above.
