@@ -2510,3 +2510,70 @@ mod=experiments.post_training.capabilities172.travel_eval
 uv run --no-sync python -m "$mod" scratch/travel27-base --endpoint ih172-base-travel27-any --receipt release --condition standard --mode report
 uv run --no-sync python -m "$mod" scratch/travel27-explicit --endpoint ih172-explicit-span27-any --receipt scratch/explicit-hf27.manifest --condition standard --mode report --reference scratch/travel27-base ih172-base-travel27-any release standard
 ```
+
+## 2026-12-27 Explicit State lost 25 release successes at eight turns
+
+At 4,096 tokens, the release passed 11 of 30 eight-turn trips with two active services and 24 with 16. Explicit State passed zero and 10. Across these two conditions it gained no trips and lost 25. Three losses involved unfinished replies, 12 had the wrong number of fields and 10 had incorrect content in 16-field replies. Each pair requires two correct answers. The same 30 trips appear in both conditions.
+
+| Active services | User turns | Correct pairs | Changed field | Other 15 fields | Incomplete pairs |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 2 | 15 → 17 | 17 → 18 | 15 → 20 | 12 → 8 |
+| 2 | 4 | 6 → 1 | 9 → 11 | 8 → 4 | 18 → 8 |
+| 2 | 8 | 11 → 0 | 16 → 4 | 12 → 0 | 11 → 3 |
+| 16 | 2 | 24 → 19 | 30 → 20 | 24 → 24 | 0 → 1 |
+| 16 | 4 | 11 → 10 | 21 → 21 | 12 → 11 | 3 → 1 |
+| 16 | 8 | 24 → 10 | 27 → 13 | 25 → 12 | 1 → 3 |
+
+Arrows compare the release with Explicit State. The release scored lower at four turns than at eight in both conditions. A steady decline with turn count would miss that pattern.
+
+For each trip we measured the change from two to eight turns on Explicit State and subtracted the same change on the release. Explicit State lost an additional 43.3 percentage points at two services (paired 95% interval for the difference −66.7 to −20.0) and 30.0 at 16 (−50.0 to −10.0). These exploratory comparisons use 2,000 bootstrap resamples of whole trips within edit operation. They follow inspection of Explicit State results, use one training seed and include changes in prompt length and instruction grouping.
+
+Across the nine short history conditions, the release passed 114 of 270 pairs and Explicit State passed 74. Incomplete pairs fell from 78 to 39. At the [primary 2,048-token cap](#2026-12-27-explicit-state-finished-more-travel-replies-but-gained-only-two-correct-pairs), the models passed 26 and 28. The runs used separate decodes. At four turns, the release passed 6, 6, 8, 9 and 11 of 30 pairs at 1, 2, 4, 8 and 16 active services. Supplying resolved selections yielded 18, 20, 24, 25 and 28. Default fields and completion rates still complicate any inference about memory capacity.
+
+### Reproduce the longer comparison
+
+Both extended runs used 80 concurrent clients. The release generated 4,795,416 tokens and hit the limit on 336 of 1,680 replies. Explicit State generated 3,682,249 tokens and hit the limit on 276. The release collector exited successfully after saving both budgets separately. The private extended file has SHA-256 `5343a97a9158e211a57f60e58af496d2fa90c4adb97ecc106f8924136157cc6d`. Use the [collection commands](#hold-the-travel-answer-width-fixed) and the [published scorer](https://github.com/marin-community/marin-logbooks/tree/408cc369c1fdd8edfcebc6eafe92cafa7fa0ef86/experiments/post_training/capabilities172).
+
+```bash
+mod=experiments.post_training.capabilities172.travel_eval
+uv run --no-sync python -m "$mod" scratch/travel27-base --endpoint ih172-base-travel27-any --receipt release --condition extended --mode report --reference scratch/travel27-base ih172-base-travel27-any release standard
+uv run --no-sync python -m "$mod" scratch/travel27-explicit --endpoint ih172-explicit-span27-any --receipt scratch/explicit-hf27.manifest --condition extended --mode report --reference scratch/travel27-base ih172-base-travel27-any release extended
+```
+
+The following calculation pairs all four observations before resampling and classifies the eight-turn losses.
+
+```python
+from collections import Counter
+from pathlib import Path
+
+from experiments.post_training.capabilities172 import travel_eval as te
+from experiments.post_training.hierarchy163.edit_report import _interval
+
+trials = te.travel.trials()
+release = te.read(trials, Path("scratch/travel27-base"), "ih172-base-travel27-any", "release", "extended", "report", 1)
+explicit = te.read(trials, Path("scratch/travel27-explicit"), "ih172-explicit-span27-any",
+                   "scratch/explicit-hf27.manifest", "extended", "report", 1)
+base, trained = [te.groups(trials, rows) for rows in (release, explicit)]
+for n in (2, 16):
+    b2, b8, t2, t8 = [
+        te.progress.by_case(model[f"{n}/{turns}/short/history"]["whole"])
+        for model in (base, trained) for turns in (2, 8)
+    ]
+    assert b2.keys() == b8.keys() == t2.keys() == t8.keys()
+    delta = [(b2[k].stratum, (t8[k].correct - t2[k].correct) - (b8[k].correct - b2[k].correct))
+             for k in sorted(b2)]
+    errors = Counter()
+    for k in b8:
+        if not b8[k].correct or t8[k].correct:
+            continue
+        replies = [explicit[t.task.id] for t in trials if t.case == k and t.count == n
+                   and t.turns == 8 and t.gap == "short" and t.mode == "history"]
+        assert len(replies) == 2
+        if t8[k].finish != "stop":
+            errors["incomplete"] += 1
+        elif any(len(r["answer"].split(",")) != 16 for r in replies):
+            errors["width"] += 1
+        else:
+            errors["content"] += 1
+    print(n, sum(d for _, d in delta) / len(delta), _interval(delta), errors)
+```
