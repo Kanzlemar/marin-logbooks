@@ -1,0 +1,94 @@
+# Copyright The Marin Authors
+# SPDX-License-Identifier: Apache-2.0
+
+"""Write an accepted Taskforge cohort for the existing Atlas TaskSpec converter."""
+
+import argparse
+import json
+from collections.abc import Iterator
+
+from overlap import FIRST_PARTY_LICENSE, repair_license, repair_overlap
+from rigging.filesystem.storage_path import StoragePath
+from taskcompendium.models import TaskSpec
+from taskforge.model.workpiece import WORKPIECE, Terminal
+from taskforge.stages.rules import passed
+
+from experiments.datakit.decontam.prepare_eval_corpus import _write_parquet
+from experiments.post_training.task_curation.prebuilt import TASK_SPEC_COLUMN
+
+COUNTERPARTS = ("author", "solver", "adversary", "solve_review", "validation_judge", "qc_review", "rl_judge")
+ADMITTED_L2 = {"INDEPENDENT"}
+
+
+def record(entry: dict) -> dict:
+    workpiece = WORKPIECE.validate_json(StoragePath(entry["workpiece"]).read_text())
+    if workpiece.terminal != Terminal.ACCEPTED or workpiece.submission is None:
+        raise ValueError(f"Taskforge did not accept {workpiece.id}")
+    submission = workpiece.submission
+    evidence = [item for item in workpiece.evidence if item.task_digest == submission.digest]
+    if not evidence or not evidence[-1].controls or not all(control.met for control in evidence[-1].controls):
+        raise ValueError(f"Missing passing control evidence for {workpiece.id}")
+    if entry["l2_verdict"] not in ADMITTED_L2:
+        raise ValueError(f"Missing independent L2 verdict for {workpiece.id}")
+    roles = entry["roles"]
+    if any(not roles[role]["revision"] for role in COUNTERPARTS):
+        raise ValueError(f"Every role needs an immutable model revision for {workpiece.id}")
+    author = roles["author"]["model"]
+    counterpart = roles["solver"]["model"]
+    if (
+        not author
+        or not counterpart
+        or author == counterpart
+        or any(roles[role]["model"] != counterpart for role in COUNTERPARTS[1:])
+    ):
+        raise ValueError(f"Roles violate the counterpart rule for {workpiece.id}")
+    if entry["mode"] not in {"synth", "repair"}:
+        raise ValueError(f"Unknown Taskforge release mode: {entry['mode']}")
+    overlap_full = overlap_prompt = None
+    license_id = FIRST_PARTY_LICENSE
+    upstream = entry.get("upstream")
+    if entry["mode"] == "repair":
+        original = TaskSpec.model_validate_json(StoragePath(entry["original"]).read_text())
+        overlap = repair_overlap(original, submission.task, frozenset(entry["repo_paths"]))
+        overlap_full, overlap_prompt = overlap.full, overlap.prompt
+        license_id = repair_license(upstream["license"], upstream["restricted"], overlap)
+    persisted = WORKPIECE.dump_python(workpiece, mode="json")
+    rounds = [item for item in persisted["evidence"] if item["task_digest"] == submission.digest]
+    return {
+        TASK_SPEC_COLUMN: submission.task.model_dump_json(),
+        "family": entry["family"],
+        "benchmark": entry["benchmark"],
+        "mode": entry["mode"],
+        "roles_json": json.dumps(roles, sort_keys=True),
+        "upstream_json": json.dumps(upstream, sort_keys=True) if upstream else None,
+        "l2_verdict": entry["l2_verdict"],
+        "license": license_id,
+        "ngram13_overlap": overlap_full,
+        "ngram13_overlap_prompt": overlap_prompt,
+        "solver_passes": [passed(trial.grade) for result in evidence for trial in result.solver],
+        "controls_json": json.dumps([item["controls"] for item in rounds], sort_keys=True),
+        "adversary_json": json.dumps([item["adversary"] for item in rounds], sort_keys=True),
+        "review_json": json.dumps(persisted["decisions"], sort_keys=True),
+        "workpiece": entry["workpiece"],
+    }
+
+
+def records(index: str) -> Iterator[dict]:
+    with StoragePath(index).open("r") as stream:
+        for line in stream:
+            if line.strip():
+                yield record(json.loads(line))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--index", required=True, help="JSONL index of accepted workpieces and their provenance")
+    parser.add_argument("--output", required=True)
+    args = parser.parse_args()
+    if StoragePath(args.output).exists():
+        raise ValueError(f"Release already exists: {args.output}")
+    print(_write_parquet(args.output, records(args.index)))
+
+
+if __name__ == "__main__":
+    main()

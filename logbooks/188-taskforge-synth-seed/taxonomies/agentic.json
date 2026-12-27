@@ -1,0 +1,8 @@
+{
+  "tb2": ["service log reconciliation", "offline data recovery", "structured configuration repair", "batch processing reconciliation", "resource inventory consistency"],
+  "ot-tblite": ["file permissions", "path normalization", "batch renaming", "text extraction", "archive organization"],
+  "ds-1000": ["array indexing and masks", "time-series aggregation", "missing values and joins", "numerical fitting", "plot data transformation"],
+  "swebench-multilingual": ["boundary inputs", "serialization round trips", "configuration precedence", "collection API behavior", "error reporting consistency"],
+  "swebench-pro-hard": ["configuration propagation", "cross-module serialization", "state transition invariants", "workflow integration", "persistence contract"],
+  "swebench-science": ["numerical boundary cases", "array shape handling", "tolerance and precision", "units and coordinate transforms", "missing-value behavior"]
+}
