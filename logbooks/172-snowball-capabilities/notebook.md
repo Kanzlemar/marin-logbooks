@@ -2468,3 +2468,15 @@ The private extended file has SHA-256 `eb851c3c206f82c2a3bc3ea0bd5489af54a3bbf84
 ```bash
 uv run --no-sync python -m "$mod" "$dir" --endpoint "$ep" --receipt "$receipt" --condition extended --mode report --reference "$dir" "$ep" "$receipt" standard
 ```
+
+## 2026-12-27 Incremental completed all 16 updates and exported 79 shards
+
+Iris reported success for the [Incremental training run](#2026-12-27-explicit-state-completed-16-updates-and-exported-all-79-shards) and all four workers of `run_levanter_train_lm-7a5fa5b0`. Finelog recorded 16 distinct finite losses from 0.38834 to 0.00005448. Both records of the last step agree. Each worker logged export completion at 06:34:16 UTC before a coordination warning at shutdown. The two state supervision conditions assign loss to different spans, so their loss values do not measure relative transfer.
+
+The seven-day export is `s3://marin-us-east-02a/tmp/ttl=7d/ih172-cards/checkpoints/ih172/cards-incremental/2026.12.27.1/hf/step-15` ([Filer](https://filer.marina.oa.dev/#s3%3A%2F%2Fmarin-us-east-02a%2Ftmp%2Fttl%3D7d%2Fih172-cards%2Fcheckpoints%2Fih172%2Fcards-incremental%2F2026.12.27.1%2Fhf%2Fstep-15)). The index maps 502 entries to exactly 79 nonempty shards totaling 268,315,593,568 bytes. The [evaluation code](https://github.com/marin-community/marin-logbooks/tree/408cc369c1fdd8edfcebc6eafe92cafa7fa0ef86/experiments/post_training/capabilities172) pins the manifest SHA-256 `8d16f8aa35fb61bc6cff115dbc751579b7487462ad2fcf2fff24d897f29de81a`. This checks the same metadata as the Explicit State audit. We did not hash the individual weight files.
+
+We previewed 1,056 dispatch requests, 1,728 rule requests, 432 development booking requests and 1,680 standard travel requests. At 06:37 UTC Iris accepted `/dlwh/ih172-incremental-span27-any` for 54 minutes on four H100s at batch priority with no region constraint. Compare these panels with Explicit State and the release before interpreting any exploratory longer travel run.
+
+```bash
+bash experiments/post_training/capabilities172/serve_transfer.sh --any-region incremental-span27 scratch/incremental-hf27.manifest
+```
