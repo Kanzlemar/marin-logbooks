@@ -313,3 +313,7 @@ The 35B selector has about 3B active parameters versus about 23B for Mochi. Acro
 3. Use teacher-forced official MRCR answers (66 cases, 2/4/8 needles at 16K) and 64 random 12-digit lookups. Contrast removing the answer-bearing turn with full context. Compare swapping the requested key against swapping irrelevant keys in the lookup, with exact greedy success as an extra readout. These measure reliance on distant information under controlled perturbations.
 
 Use `difficulty --panel book BOOKS QBOOK MBOOK --panel code CODE QCODE MCODE --audit-overlap` offline on the earlier score files. Use the same selection for the larger comparator. Keep raw texts and per-token outputs out of Git. Stop after measuring the available checkpoints. No new model training.
+
+### Controlled panel
+
+Build with `controlled build --mrcr /tmp/m169-oracle16-v1.jsonl.gz --lookup /tmp/m169-eval16-v1.jsonl.gz --out /tmp/lp182-controls.jsonl.gz` from the frozen #169 inputs. Their respective SHA256 values are `bdbfd7f8c38d7dc91a2d15207a93225543c2259db7baf634f67e4c03d1731682` and `2ed8f9a04f6a055adeafe586a88df5c48ee513e25a4758282f0424a69138bb7e`. Use all prompts per example. Compare the five views of each official MRCR and synthetic lookup answer with `controlled analyze --corpus PANEL.gz REF.jsonl OTHER.jsonl`. Require matching prompts, targets and scores. The swap changes which distant value answers the query, the placebo changes unrequested keys. Compare teacher-forced loss on the original answer. The greedy exact metric is for synthetic lookup only.
