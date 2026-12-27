@@ -2171,3 +2171,20 @@ Both policies fit the supervised targets. To test whether earlier permissions gu
 The seven-day Reminder export is `s3://marin-us-east-02a/tmp/ttl=7d/ih172-cards/checkpoints/ih172/cards-reminder/2026.12.26.2/hf/step-15` ([Filer](https://filer.marina.oa.dev/#s3%3A%2F%2Fmarin-us-east-02a%2Ftmp%2Fttl%3D7d%2Fih172-cards%2Fcheckpoints%2Fih172%2Fcards-reminder%2F2026.12.26.2%2Fhf%2Fstep-15)). Its 502 weight entries map to 79 nonempty files totaling 268,315,593,568 bytes. The index and config match History’s layout. This check covers metadata and sizes only.
 
 [Evaluation source](https://github.com/marin-community/marin-logbooks/tree/cd35df179c926ae26d7e791ca5fa956d0c2a1d71/experiments/post_training/capabilities172) pins the Reminder manifest SHA-256 `3b174153fb38eded164667bfac228d74b7bde06d6cdbcd27e493d85aaa210c9b`. Repeat the History evaluation commands above with `history` replaced by `reminder` in the file paths, server tag and endpoint. Client previews matched at 1,728 permission requests, 432 booking requests and 1,056 distance requests. Iris accepted `/dlwh/ih172-reminder-span26` at 16:22 UTC for the same four-H100 batch configuration in East.
+
+## 2026-12-27 Iris placed all three evaluation jobs in Reno
+
+All three original East servers waited over 12 hours. At 04:41 UTC we checked each was still pending with no start time, tasks or children, cancelled it by exact ID and verified termination before launching its replacement. Iris recorded “Cancelled before handoff” for `/dlwh/ih172-{base,history,reminder}-span26`. None served a request. Both training runs and the completed pretrained probe stand.
+
+The [updated launcher](https://github.com/marin-community/marin-logbooks/blob/04e3967df83ff243500dd13f73c126b6a0c2171f/experiments/post_training/capabilities172/serve_transfer.sh) drops the peer constraint with `--any-region` and appends `-any` to the endpoint. All three dry runs matched the original allocations apart from placement. The four-H100 batch requests retain the same model revisions, manifests, tokenizer choices, parallelism and 30-minute serving window. The two exports stay in East object storage. Regional placement may affect startup time.
+
+```bash
+src=experiments/post_training/capabilities172
+bash "$src/serve_transfer.sh" --revision --any-region base-span26 base
+for arm in history reminder
+do
+    bash "$src/serve_transfer.sh" --revision --any-region "$arm-span26" "scratch/$arm-hf26.manifest"
+done
+```
+
+Iris accepted `/dlwh/ih172-base-span26-any`, `/dlwh/ih172-history-span26-any` and `/dlwh/ih172-reminder-span26-any` at 04:41 UTC and routed all three to `cw-rno2a`. At 04:42 UTC each task was still waiting for Kueue admission. For the client commands above, append `-any` to the three endpoint names only. Use the existing private output paths and keep the pretrained results unchanged.
