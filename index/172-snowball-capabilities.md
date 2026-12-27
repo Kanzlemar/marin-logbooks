@@ -1,7 +1,7 @@
 # Can Snowball solve a task and still follow the instruction when a reviewer disagrees?
 
 - Task issue — [#172](https://github.com/marin-community/marin-logbooks/issues/172)
-- Status — At 4,096 tokens, Explicit State lost 25 eight-turn travel pairs that the release passed and gained none. Only three losses involved unfinished replies. The longer comparison is exploratory. Incremental evaluation is queued.
+- Status — Reminder passed 9 of 48 distant permission pairs versus 21 for the release. Eighteen of 20 regressions involved unfinished answers. The interval for the change in sensitivity to distance includes zero. History and Incremental evaluations are queued.
 - Research branch — [codex/172-snowball-capabilities](https://github.com/marin-community/marin-logbooks/tree/codex/172-snowball-capabilities)
-- Notebook at commit — [Notebook](https://github.com/marin-community/marin-logbooks/blob/2c6ead540f00059a7e8def675523700d2d19eb30/logbooks/172-snowball-capabilities/notebook.md)
+- Notebook at commit — [Notebook](https://github.com/marin-community/marin-logbooks/blob/f6b47d24e4017d805d94cd0b4e4ba085506b4d69/logbooks/172-snowball-capabilities/notebook.md)
 - Marin contributions — None yet
