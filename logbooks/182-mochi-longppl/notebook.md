@@ -270,3 +270,36 @@ The unweighted control wins on the three donor folds with mean hard-target regre
 ### Post hoc check of the single-save comparisons
 
 One marginal interval for 32× sampling missed zero. Check the 72 equal-domain single-save comparisons together (two suffixes, nine weightings, four alternatives). Standardize the centered paired bootstrap deviations by their respective bootstrap standard deviations. Take the 95th percentile of each draw's largest absolute standardized deviation to construct simultaneous bands. The same sorted documents and seeded draws preserve dependence between conditions, including identical uniform controls. Run `weighting --condition joint --verify` with the same paths. This checks multiplicity across this sweep only.
+
+### Weighting results
+
+**Keep the 16× recipe.** Continuous weighting produced narrower intervals, yet none of the nine methods beat predicting zero change or picked its own best single-save recipe at D2048 under either suffix. This retrospective comparison uses the same 159 documents, 35,204 matched token spans and short pilots. The [smaller-width choice](https://github.com/marin-community/marin-logbooks/commit/da0958abf6cea2026819d1b6742f56a66b5fbfa9) was frozen before evaluating the new weighted D2048 outcomes. The known original outcome limits what this can establish.
+
+The table shows 4K single-save results. Effective counts measure weight concentration after giving books and code equal weight. They do not count independent observations. Mass is the fraction of weight on the 771 hard picks. Width is mean paired 95% interval width for the four changes in full-context loss versus ordinary. Width and mean absolute errors are in thousandths of a nat per weighted token. Ratio divides forecast error by the error from predicting zero. Pearson r compares the four signed changes, and Spearman ρ ranks all five arms. The last column repeats the error ratio at 64K (339 hard picks).
+
+| Method | Eff. tokens | Eff. docs | Mass | Width | Error | Zero | Ratio | r | ρ | 64K ratio |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| Hard | 579 | 22.4 | 100% | 25.93 | 8.34 | 3.82 | 2.18 | −.78 | −.7 | 1.99 |
+| T=0.1 | 610 | 22.3 | 96.3% | 24.19 | 9.24 | 4.22 | 2.19 | −.96 | −.9 | 2.13 |
+| T=0.25 | 731 | 24.1 | 86.4% | 21.86 | 9.19 | 4.29 | 2.14 | −.97 | −.8 | 2.02 |
+| T=0.5 | 3,162 | 64.3 | 42.4% | 11.43 | 5.73 | 2.39 | 2.40 | −.87 | −.9 | 2.12 |
+| T=1 | 20,479 | 137.5 | 12.1% | 4.31 | 2.18 | 0.86 | 2.53 | −.44 | −.8 | 2.26 |
+| T=2 | 30,138 | 149.0 | 5.4% | 2.96 | 1.30 | 0.55 | 2.34 | −.43 | −.8 | 2.29 |
+| Linear | 2,561 | 56.7 | 35.5% | 15.42 | 7.80 | 4.92 | 1.58 | −.98 | −.7 | 1.54 |
+| Confidence | 1,404 | 31.5 | 54.0% | 13.02 | 6.45 | 2.57 | 2.51 | −.53 | −.8 | 3.36 |
+| Uniform | 33,287 | 151.0 | 2.0% | 2.66 | 0.97 | 0.50 | 1.93 | −.64 | −.6 | 1.93 |
+
+At T=0.5 the mean interval narrowed 56%, while the magnitude of the typical change shrank 37%. At T=2 results approach the uniform control. Linear weighting had the lowest observed error ratio, with a paired excess error over zero of 2.88 [−0.03, 6.60] in the same units. For hard selection that difference was 4.52 [−0.28, 11.26]. Four effects sharing a control are too few to infer a general reversal from negative correlations. Neither dropping the flagged project nor averaging four D2048 saves yielded any ratio below one at either suffix.
+
+**Recipe choice.** Uniform, selected on the smaller widths, picked the same 2× global attention learning rate as hard selection. They both incurred 3.22 thousandths of a nat per hard-selected token above the lowest D2048 point estimate. Linear and T=0.5 made the same choice. The 32× sampling arm had the lowest single-save loss for hard, linear and T≤0.5. The other four methods favored 8× on their own targets.
+
+| Linear weights, 4K | D768 | D1024 | D1536 | Forecast | D2048 [paired 95% interval] |
+|---|---:|---:|---:|---:|---:|
+| 8× sampling | −2.01 | −8.35 | 16.03 | 1.89 | −4.42 [−15.49, 6.54] |
+| 32× sampling | 0.90 | 3.13 | 27.23 | 10.42 | −10.87 [−21.20, −0.56] |
+| 1.5× global rate | −0.25 | 2.02 | −2.29 | −0.17 | −3.24 [−7.82, 1.86] |
+| 2× global rate | −1.41 | −0.54 | 0.04 | −0.64 | −1.16 [−5.60, 3.73] |
+
+The 32× effect had the opposite sign at every smaller width. Pearson correlations of the linear effects with D2048 were −.75, −.33 and −.90 in order. Only the linear 4K 32× marginal interval excluded zero among 72 comparisons. The [joint check](https://github.com/marin-community/marin-logbooks/commit/7f2392de496a19dbd111cf95ab66ecf229f79c31) gave a critical value of 3.258 and a simultaneous interval of [−28.04, 6.31] for that change. All bands included zero. The four-save estimate was +3.05 [−3.63, 9.37]. The bootstrap covers document variation conditional on the trained checkpoints. It cannot estimate variation across training seeds.
+
+**Verification.** Twelve CPU tests passed. All 54 input fingerprints matched, the hard results and paired endpoints reproduced to 1e−10, and the three-width forecasts matched the donor-only pass. No new model runs or checkpoints. The verification files have SHA256 `98a2d3959bdbf71e71b723be0238d7b5b559fd7389736fbb2d2beca36c763637` (4K), `6300209eb806680e1e99f9cc7d0397e89f60f589db0a89aa4c88977fce345a48` (64K) and `4b186fd76bccb79fddb27e28258a9037218cb791a5da6f5208f951a8eb3cb1bf` (joint).
