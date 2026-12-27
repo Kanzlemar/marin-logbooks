@@ -74,10 +74,19 @@ def record(entry: dict) -> dict:
 
 
 def records(index: str) -> Iterator[dict]:
+    cohort: tuple[str, ...] | None = None
     with StoragePath(index).open("r") as stream:
         for line in stream:
-            if line.strip():
-                yield record(json.loads(line))
+            if not line.strip():
+                continue
+            entry = json.loads(line)
+            author = entry["roles"]["author"]
+            key = (entry["family"], entry["benchmark"], entry["mode"], author["model"], author["revision"])
+            if cohort is None:
+                cohort = key
+            elif key != cohort:
+                raise ValueError("One release must share family, benchmark, mode, and author model pin")
+            yield record(entry)
 
 
 def main() -> None:

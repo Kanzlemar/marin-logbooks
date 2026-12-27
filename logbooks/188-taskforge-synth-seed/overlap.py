@@ -40,17 +40,24 @@ def fraction(original: str, repaired: str) -> float:
 
 
 def prompt(task: TaskSpec) -> str:
-    return "\n".join(str(message.get("content", "")) for message in conversation_messages(task.context.events))
+    return "\n".join(
+        str(message.get("content", ""))
+        for message in conversation_messages(task.context.events)
+        if message["role"] in {"system", "user"}
+    )
 
 
 def content(task: TaskSpec, repo_paths: frozenset[str]) -> str:
-    files = {}
-    for group in (task.resources.all, task.resources.worker, task.resources.verifier, task.resources.oracle):
-        for file in group:
-            if file.path not in repo_paths:
-                files[file.path] = resource_bytes(file).decode("utf-8", errors="replace")
+    groups = (task.resources.all, task.resources.worker, task.resources.verifier, task.resources.oracle)
+    files = [
+        resource_bytes(file).decode("utf-8", errors="replace")
+        for group in groups
+        for file in sorted(group, key=lambda item: item.path)
+        if file.path not in repo_paths
+    ]
+    conversation = json.dumps(conversation_messages(task.context.events), ensure_ascii=False, sort_keys=True)
     grader = task.grader.model_dump(mode="json", exclude={"placement"})
-    return "\n".join((prompt(task), json.dumps(grader, sort_keys=True), *[files[path] for path in sorted(files)]))
+    return "\n".join((conversation, json.dumps(grader, ensure_ascii=False, sort_keys=True), *files))
 
 
 def repair_overlap(original: TaskSpec, repaired: TaskSpec, repo_paths: frozenset[str]) -> RepairOverlap:
