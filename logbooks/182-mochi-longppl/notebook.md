@@ -359,3 +359,27 @@ Launched the [parent, endpoint and 35B control](https://github.com/marin-communi
 Pairwise matching can compare different tokens for different Qwen sizes. In addition to the original primary analysis, check one common set selected only when all three suffix losses are at least 2 nats with range at most 0.5. Report sample support, include an exploratory range of 1, and keep equal-source all-byte results as the unconditional comparison. Use the same paired resampling as before. This is a sensitivity analysis defined after seeing the 35B comparison, before seeing any 397B results. The two local normalized Qwen tokenizer fingerprints both equal `421ff9f3e90bed4a2698a5a59a7e9064ad0c57307058934466438b4f9e937092`. In the dry run the initial one-spare-position guard rejected full-length examples. The published 397B launch uses the final label as the decode target and allows length 262144. All 159 natural full views fill this length with the Qwen vocabulary.
 
 Run `common --panel book BOOKS BIG_B MOCHI_B SMALL_B --panel code CODE BIG_C MOCHI_C SMALL_C` for the common set, where BIG uses `lp182-q397-1-{b,c}.jsonl`, MOCHI uses the step 393491 panels and SMALL is the original 35B reference. The [397B scoring job](https://github.com/marin-community/marin-logbooks/commit/46c9f0d2b25b4b786e4b968eb4d0836a3aebfcae) is `lp182-q397-1`. The CPU suite for the three-way comparison, scorer, controls, difficulty and trajectory analysis passed 11 tests.
+
+### Mochi extension results
+
+Both [Mochi runs](https://github.com/marin-community/marin-logbooks/commit/ccdd1be93895309e1f1725caa4b5e3bc269a113b) succeeded with eight tasks each. Checked 288 book rows, 189 code rows and 650 controls per checkpoint (natural endpoint scores reused). Prompt and target identities matched the frozen corpora. All lookup interventions preserve full prompt token counts. Output SHA256 for `extension --parent-attempt 1` is `f2e9f064f1740739b4e75e3be204c2e5bbded7b62aad91c3cb73d7137a0052b8`. SHA256 for `controlled analyze` with parent first is `76e273959822bb416953c4b5e42f8dc8fdcabaf547faf7ea12c71ce4ac71c656`.
+
+**Net effect on the same natural continuations.** Equal domain results in bits per byte, with paired document intervals. The parent is the merged step 390251 checkpoint evaluated beyond its training length under the deployed endpoint attention settings. The endpoint is step 393491. Any change can also reflect continued training, checkpoint averaging, or distribution differences.
+
+| Measure | Parent | Endpoint | Change [95%] |
+|---|---:|---:|---:|
+| 4K loss | .30120 | .30030 | −.00089 [−.00418, .00118] |
+| 64K loss | .28750 | .28657 | −.00093 [−.00417, .00120] |
+| Full loss | .30325 | .27299 | −.03027 [−.03664, −.02484] |
+| Gain vs 4K | −.00206 | .02732 | .02937 [.02446, .03484] |
+| Gain vs 64K | −.01576 | .01359 | .02934 [.02448, .03482] |
+
+For history beyond 64K, the parent lost .01576 BPB by taking the extra history. The endpoint gained .01359. Thus about 54% of the measured improvement removed the initial penalty, with the remaining 46% representing a net advantage over the endpoint's own 64K loss. Books improved .04982 [.04085, .06020] and code .00886 [.00613, .01235]. Excluding the overlap changes the balanced estimate from .02934 to .02939. A forecast based solely on extension gains can mislead when starting penalties differ by this much.
+
+**Controls around 16K.** Both checkpoints nearly saturated recovery on real MRCR. Full answer perplexity changed from 1.03102 to 1.02954, with oracle-normalized recovery .98159 to .98164 (change .00005 [−.00203, .00200]). Removing the requested answer increased loss by .29230 and .29262 BPB. Both models recovered all 64 random answers with intact or placebo evidence and none with short, decoy or swapped evidence. Full lookup loss fell .01398 [.00952, .01827] BPB. Swapping the queried key versus irrelevant keys raised original-answer loss by .82763 and .84760 respectively. Failure to reproduce the original under a swap does not establish what alternative the model generated.
+
+### Distant controls after observing saturation
+
+Use both Mochi checkpoints for a follow-up beyond the parent's training length. Keep the 24 original 131K–262K MRCR cases including eight per needle count. Eleven have answer distance above 65,536. Add 32 novel two-step lookups with random warehouse-to-parcel mappings at the end and parcel-to-tracking-number mappings separated by about 128K tokens of book text. Balance queried positions in the first table. Permute parcel IDs in that table, either changing the requested binding or preserving it while changing two others. Compare the original answer under full, decoy, swap, placebo and 4K suffix prompts. Keep the earlier primary metrics. Do not compare these difficulty-adjusted tasks directly to the single-step 16K rate as a distance effect.
+
+Build with `distant_controls --books BOOKS.gz --oracle /tmp/m169-oracle262-v1.jsonl.gz --out /tmp/lp182-distant.jsonl.gz`. Repeat the 32 GB200 command for each checkpoint with `--controls-only --attempt 2` and the new panel. Analyze as above with the original parent first. Three tests passed, including a direct check of the requested relationship under all interventions.

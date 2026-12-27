@@ -30,6 +30,7 @@ def main():
     parser.add_argument("--checkpoint", choices=("parent", "end"), required=True)
     parser.add_argument("--controls", required=True, help="Mixed MRCR and randomized lookup panel in regional storage")
     parser.add_argument("--attempt", type=int, required=True)
+    parser.add_argument("--controls-only", action="store_true")
     parser.add_argument("--submit", action="store_true")
     args = parser.parse_args()
     git = ["git", "rev-parse", "HEAD"]
@@ -38,7 +39,7 @@ def main():
     command = ["python", "-m", "logbooks.182-mochi-longppl.hero", "--smoke-first", "--context-shards", "4"]
     command.extend(["--checkpoint", args.checkpoint])
     panels = {"controls": args.controls}
-    if args.checkpoint == "parent":
+    if args.checkpoint == "parent" and not args.controls_only:
         # Endpoint natural panel scores are already archived as lp182-mochi-1-{b,c}.
         panels.update(
             {label: f"{PREFIX}/experiments/cg169/corpus/{corpus}.jsonl.gz" for label, corpus in PANELS.items()}
