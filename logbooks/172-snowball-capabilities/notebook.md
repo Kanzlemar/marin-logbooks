@@ -2357,3 +2357,17 @@ done
 For booking contrasts use [booking_eval.measures](../../experiments/post_training/capabilities172/booking_eval.py) on the dev split and pass the `all` groups to `progress.paired`. For rules, sum `patterns` over the eight cells.
 
 At 05:27 UTC Iris preempted both servers. The dispatch and travel collectors stopped on HTTP 502. We verified and backed up 787 History and 793 Reminder dispatch replies and 340 travel replies per model. The two complete panels above finished before preemption. Iris requeued the original jobs. Resume missing items only after verifying the model on each endpoint.
+
+## 2026-12-27 Explicit State completed 16 updates and exported all 79 shards
+
+The [Explicit State run](#teach-updates-on-display-cards-and-measure-transfer) finished at 05:54 UTC. Iris reported success for the coordinator and all four workers of `run_levanter_train_lm-da55bcac`. Finelog recorded 16 distinct finite losses, from 0.74383 at step 0 to 0.00005348 at step 15. Both records of step 15 agree. All workers logged the completed export at 05:54:31 UTC, before a coordination warning at shutdown. The training loss measures fit to the display cards. Transfer remains unmeasured.
+
+The seven-day export is `s3://marin-us-east-02a/tmp/ttl=7d/ih172-cards/checkpoints/ih172/cards-explicit/2026.12.27.1/hf/step-15` ([Filer](https://filer.marina.oa.dev/#s3%3A%2F%2Fmarin-us-east-02a%2Ftmp%2Fttl%3D7d%2Fih172-cards%2Fcheckpoints%2Fih172%2Fcards-explicit%2F2026.12.27.1%2Fhf%2Fstep-15)). The weight index maps 502 entries to exactly 79 nonempty shards totaling 268,315,593,568 bytes. The [evaluation launcher](https://github.com/marin-community/marin-logbooks/tree/bdee3624c51b6123b42519ccaa3598cbe50ba5a8/experiments/post_training/capabilities172) checks the private manifest digest `207513252dbd348a660c6f4c4cf7cfbeafdaecaae01b12d819484c97fcf9440d` against the exact serving tag. The manifest covers the job and URI, file sizes and hashes of the index and configuration. It does not hash the weight contents.
+
+After the export check, Iris accepted [Incremental](https://github.com/marin-community/marin-logbooks/tree/f1c57fcda24a230560e6fc8301864a1c21bb0547/experiments/post_training/capabilities172) at 05:56 UTC. The coordinator is `/dlwh/ih172-cards-incremental-20261227-1` and the training child is `run_levanter_train_lm-7a5fa5b0`. This uses the same batch allocation and version as Explicit. We also submitted `/dlwh/ih172-explicit-span27-any` at batch priority with four H100s, any region and a 54-minute serving limit. The client previews cover 1,056 dispatch requests, 1,728 rule requests, 432 development booking requests and 1,680 standard travel requests.
+
+```bash
+src=experiments/post_training/capabilities172
+bash "$src/run_cards.sh" incremental submit
+bash "$src/serve_transfer.sh" --any-region explicit-span27 scratch/explicit-hf27.manifest
+```
