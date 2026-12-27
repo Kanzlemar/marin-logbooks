@@ -17,6 +17,7 @@ import pyarrow as pa
 import pyarrow.parquet as pq
 from marin.datakit.decon_keys import (
     WINDOW,
+    Reading,
     excerpt,
     record_hit_indices,
     record_readings,
@@ -49,12 +50,18 @@ def scan(w0: str, references: str, *, device: str | None = None) -> dict:
         raise ValueError("Seed scan requires a sealed reference manifest")
     seeds = json.loads((writer / "seed-screen-input.json").read_text())
     owners: dict[int, set[int]] = defaultdict(set)
+    seed_readings = {}
     missing = Counter()
     for index, seed in enumerate(seeds):
         if not seed["text"]:
             missing["repair" if seed["repair"] else seed["family"]] += 1
             continue
-        for key in np.unique(record_window_hashes(seed["text"])):
+        if device:
+            seed_readings[index] = record_readings(seed["text"])
+            hashes = np.concatenate([reading.hashes for reading in seed_readings[index]])
+        else:
+            hashes = record_window_hashes(seed["text"])
+        for key in np.unique(hashes):
             owners[int(key)].add(index)
     keys = np.asarray(sorted(owners), dtype=np.uint64)
     hits: dict[int, set[str]] = defaultdict(set)
@@ -65,16 +72,20 @@ def scan(w0: str, references: str, *, device: str | None = None) -> dict:
         for row in reference_rows(catalog, entry):
             question = row["text"]
             record_id = row["id"]
+            question_readings = None
             for offset in record_hit_indices(question, keys):
                 for index in owners[int(keys[offset])]:
                     if record_id in hits[index]:
                         continue
                     hits[index].add(record_id)
                     if device:
-                        passage = matching_excerpt(seeds[index]["text"], question, keys[offset])
+                        if question_readings is None:
+                            question_readings = record_readings(question)
+                        passage = matching_excerpt(seed_readings[index], question_readings, len(question), keys[offset])
                         pairs.append({"seed": index, "item": record_id, "right": passage})
                         items[record_id] = question
         reference_counts[entry["name"]] = entry["expected_records"]
+        print("W0_REFERENCE_SCAN", entry["name"], entry["expected_records"], flush=True)
     flagged = score_candidates(pairs, items, device) if device else Counter()
     by_family: dict[str, Counter] = defaultdict(Counter)
     for index, seed in enumerate(seeds):
@@ -104,15 +115,15 @@ def scan(w0: str, references: str, *, device: str | None = None) -> dict:
     return result
 
 
-def matching_excerpt(seed: str, question: str, key_hash: np.uint64) -> str:
-    seed_readings = record_readings(seed)
-    question_readings = record_readings(question)
+def matching_excerpt(
+    seed_readings: list[Reading], question_readings: list[Reading], question_chars: int, key_hash: np.uint64
+) -> str:
     for reading in question_readings:
         offsets = np.flatnonzero(reading.hashes == key_hash)
         if len(offsets):
             offset = int(offsets[0])
             return excerpt(
-                seed_readings, len(question), reading.stream, reading.stream[offset : offset + WINDOW], offset
+                seed_readings, question_chars, reading.stream, reading.stream[offset : offset + WINDOW], offset
             ).text
     raise ValueError("Candidate key is missing from the reference text")
 
@@ -157,17 +168,15 @@ def retrieval(w0: str, references: str) -> dict:
     matches = []
     for seed, row_scores in zip(seeds, scores, strict=True):
         order = np.argsort(-row_scores, kind="stable")[:3]
-        matches.append(
-            {
-                "seed": seed["id"],
-                "family": "repair" if seed["repair"] else seed["family"],
-                "matches": [
-                    {"reference": rows[index]["id"], "score": float(row_scores[index])}
-                    for index in order
-                    if row_scores[index] > 0
-                ],
-            }
-        )
+        matches.append({
+            "seed": seed["id"],
+            "family": "repair" if seed["repair"] else seed["family"],
+            "matches": [
+                {"reference": rows[index]["id"], "score": float(row_scores[index])}
+                for index in order
+                if row_scores[index] > 0
+            ],
+        })
     (writer / "seed-retrieval-tfidf.json").write_text(json.dumps(matches, indent=2))
     return {
         "reference_records": len(rows),
