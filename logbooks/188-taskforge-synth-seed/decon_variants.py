@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 from collections import Counter, defaultdict
+from collections.abc import Iterator
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -23,6 +24,21 @@ from marin.datakit.decon_keys import (
 )
 from rigging.filesystem.buckets import filesystem_for
 from rigging.filesystem.storage_path import StoragePath
+
+
+def reference_rows(catalog: StoragePath, entry: dict) -> Iterator[dict]:
+    fs, path = filesystem_for(str(catalog / entry["artifact"]))
+    with fs.open(path, "rb", cache_type="none") as stream:
+        if hashlib.file_digest(stream, "sha256").hexdigest() != entry["sha256"]:
+            raise ValueError(f"Reference shard changed: {entry['name']}")
+        stream.seek(0)
+        total = 0
+        source = pq.ParquetFile(stream, pre_buffer=False)
+        for batch in source.iter_batches(batch_size=8, columns=["id", "text"], use_threads=False):
+            total += batch.num_rows
+            yield from batch.to_pylist()
+        if total != entry["expected_records"]:
+            raise ValueError(f"Reference row count changed: {entry['name']}")
 
 
 def scan(w0: str, references: str, *, device: str | None = None) -> dict:
@@ -46,30 +62,19 @@ def scan(w0: str, references: str, *, device: str | None = None) -> dict:
     items = {}
     reference_counts = {}
     for entry in manifest["benchmarks"]:
-        fs, path = filesystem_for(str(catalog / entry["artifact"]))
-        with fs.open(path, "rb", cache_type="none") as stream:
-            if hashlib.file_digest(stream, "sha256").hexdigest() != entry["sha256"]:
-                raise ValueError(f"Reference shard changed: {entry['name']}")
-            stream.seek(0)
-            total = 0
-            source = pq.ParquetFile(stream, pre_buffer=False)
-            for batch in source.iter_batches(batch_size=8, columns=["id", "text"], use_threads=False):
-                for row in batch.to_pylist():
-                    question = row["text"]
-                    record_id = row["id"]
-                    for offset in record_hit_indices(question, keys):
-                        for index in owners[int(keys[offset])]:
-                            if record_id in hits[index]:
-                                continue
-                            hits[index].add(record_id)
-                            if device:
-                                passage = matching_excerpt(seeds[index]["text"], question, keys[offset])
-                                pairs.append({"seed": index, "item": record_id, "right": passage})
-                                items[record_id] = question
-                    total += 1
-            if total != entry["expected_records"]:
-                raise ValueError(f"Reference row count changed: {entry['name']}")
-            reference_counts[entry["name"]] = total
+        for row in reference_rows(catalog, entry):
+            question = row["text"]
+            record_id = row["id"]
+            for offset in record_hit_indices(question, keys):
+                for index in owners[int(keys[offset])]:
+                    if record_id in hits[index]:
+                        continue
+                    hits[index].add(record_id)
+                    if device:
+                        passage = matching_excerpt(seeds[index]["text"], question, keys[offset])
+                        pairs.append({"seed": index, "item": record_id, "right": passage})
+                        items[record_id] = question
+        reference_counts[entry["name"]] = entry["expected_records"]
     flagged = score_candidates(pairs, items, device) if device else Counter()
     by_family: dict[str, Counter] = defaultdict(Counter)
     for index, seed in enumerate(seeds):
@@ -126,12 +131,50 @@ def score_candidates(pairs: list[dict], items: dict[str, str], device: str) -> C
     return Counter(pair["seed"] for pair, score in zip(pairs, scores, strict=True) if score >= CUTOFF)
 
 
+def retrieval(w0: str, references: str) -> dict:
+    """Keep the top TF-IDF matches for each W0 seed and record their similarity."""
+    from sklearn.feature_extraction.text import TfidfVectorizer  # noqa: PLC0415 - optional retrieval dependency
+
+    writer, catalog = StoragePath(w0), StoragePath(references)
+    manifest = json.loads((catalog / "_manifest.json").read_text())
+    if manifest["status"] != "complete":
+        raise ValueError("Seed retrieval requires a sealed reference manifest")
+    seeds = json.loads((writer / "seed-screen-input.json").read_text())
+    rows = [row for entry in manifest["benchmarks"] for row in reference_rows(catalog, entry)]
+    vectorizer = TfidfVectorizer(ngram_range=(1, 2), min_df=2, max_features=200_000, dtype=np.float32)
+    reference_vectors = vectorizer.fit_transform(row["text"] for row in rows)
+    scores = (vectorizer.transform(seed["text"] for seed in seeds) @ reference_vectors.T).toarray()
+    matches = []
+    for seed, row_scores in zip(seeds, scores, strict=True):
+        order = np.argsort(-row_scores, kind="stable")[:3]
+        matches.append(
+            {
+                "seed": seed["id"],
+                "family": "repair" if seed["repair"] else seed["family"],
+                "matches": [
+                    {"reference": rows[index]["id"], "score": float(row_scores[index])}
+                    for index in order
+                    if row_scores[index] > 0
+                ],
+            }
+        )
+    (writer / "seed-retrieval-tfidf.json").write_text(json.dumps(matches, indent=2))
+    return {
+        "reference_records": len(rows),
+        "seeds_with_matches": dict(Counter(row["family"] for row in matches if row["matches"])),
+    }
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--w0", required=True)
     parser.add_argument("--references", required=True)
     parser.add_argument("--device", choices=("cpu", "cuda"))
+    parser.add_argument("--tfidf", action="store_true")
     args = parser.parse_args()
+    if args.tfidf:
+        print("W0_SEED_RETRIEVAL", json.dumps(retrieval(args.w0, args.references), sort_keys=True), flush=True)
+        return
     result = scan(args.w0, args.references, device=args.device)
     print(
         "W0_SEED_DECON",
