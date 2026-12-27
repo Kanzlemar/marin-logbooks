@@ -332,3 +332,7 @@ At 4K Qwen went from 4.1362 to 3.9116 and Mochi from 4.1108 to 3.8231. Books acc
 ### Pre-extension and endpoint measurements
 
 The [controlled build](https://github.com/marin-community/marin-logbooks/commit/694ecc7253829ff52b5202e5e07025d14969f21a) produced uncompressed SHA256 `eed53ffd71abec1edfc43e6e69fc2236486d89386397bce342bc509991f510f1`. Run `launch --gpus 32 --attempt 1 --checkpoint parent --controls CONTROLS --submit` and repeat with `--checkpoint end`. CONTROLS is the East 2A experiment object `lp182/corpus/controls-eed53ffd.jsonl.gz`. The parent is the 11-checkpoint merge at step 390251. Use the deployed 262K attention settings for both. Reuse step 393491 natural scores. Each run uses one 32 GB200 gang on the East 08A compute cluster sharing the East 02A bucket. Also run the pinned Qwen3.5-35B-A3B-Base with the original #169 `measure --stage qwen --size 35B-A3B --sources mrcr lookup --batch-tokens 16384 --token-losses` on the control panel using four East 2A H100s, FLA 0.6.2 and Accelerate 1.12.0.
+
+### Extend the earlier Mochiko comparison
+
+Use `extension --archive ARCHIVE --scores SCORES --books BOOKS.gz --code CODE.gz` then add `--parent-attempt 1` for the new Mochi results. Report changes from the parents using all continuation bytes and paired resampling, with each source contributing half. Show change in short and full loss alongside the change in gain to distinguish improvements with context from degradation on the suffix. Pilot score filenames and averaging conventions follow the previous forecast.
