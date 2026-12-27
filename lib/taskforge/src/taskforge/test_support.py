@@ -416,9 +416,15 @@ class DriverHarness:
     ) -> Callable[..., AbstractAsyncContextManager[tuple[TaskforgeConfig, Resources]]]:
         @asynccontextmanager
         async def _runtime(
-            policy: object, _source: object, _key: str, *, controller_url: str | None = None
+            policy: object,
+            _source: object,
+            _key: str,
+            *,
+            controller_url: str | None = None,
+            container: object = None,
+            admissions: object = None,
         ) -> AsyncIterator[tuple[TaskforgeConfig, Resources]]:
-            _ = controller_url
+            _ = controller_url, container, admissions
             yield factory(policy)
 
         return _runtime

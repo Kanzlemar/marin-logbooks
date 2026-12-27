@@ -63,7 +63,7 @@ STAGES: Mapping[Stage, StageFn] = MappingProxyType(
     }
 )
 
-STAGE_VERSION = "v2"
+STAGE_VERSION = "v3"
 STAGE_REPLAY_ATTEMPTS = 3
 """Bound consecutive interrupted reconstructions of one stage visit; effect executors own retries."""
 
@@ -220,7 +220,9 @@ def _prompt_digests(policy: Policy, prefix: str) -> tuple[tuple[str, str], ...]:
     return tuple(sorted((key, prompt.sha256) for key, prompt in policy.prompts.items() if key.startswith(prefix)))
 
 
-def stage_fingerprint(stage: Stage, config: TaskforgeConfig, resources: Resources) -> Fingerprint:
+def stage_fingerprint(
+    stage: Stage, config: TaskforgeConfig, resources: Resources, *, workpiece: Workpiece | None = None
+) -> Fingerprint:
     """Fingerprint ``stage`` from its policy slice, prompt digests, and child resource fingerprints."""
     policy = config.policy
     cfg = policy.settings
@@ -237,6 +239,8 @@ def stage_fingerprint(stage: Stage, config: TaskforgeConfig, resources: Resource
             cfg.decision_model.model,
             config.workspace.static,
         )
+        if workpiece is not None and (files := config.workspace.rendered(workpiece, policy)):
+            policy_slice = (policy_slice, files)
         prompts = _prompt_digests(policy, "author.")
         child_fps: tuple[Fingerprint, ...] = (
             resources.inference_for("author").fingerprint(),
@@ -326,7 +330,7 @@ async def run_workpiece(
             ctx.handle(
                 RunStage,
                 execute_stage,
-                fingerprint=lambda event: stage_fingerprint(event.stage, config, resources),
+                fingerprint=lambda event: stage_fingerprint(event.stage, config, resources, workpiece=event.workpiece),
             )
             while stage is not None:
                 request = RunStage(stage, wp)

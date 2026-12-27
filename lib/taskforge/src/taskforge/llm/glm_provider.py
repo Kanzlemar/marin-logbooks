@@ -9,6 +9,7 @@ import logging
 import re
 import time
 from collections.abc import Callable, Mapping
+from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Any, Self, override
 
@@ -30,6 +31,8 @@ ERROR_BODY_LIMIT = 2000
 POOL_TIMEOUT = 30.0
 POOL_RESET_INTERVAL = 30.0
 HEALTH_TIMEOUT = 20.0
+METRICS_INTERVAL = 2.0
+WAITING_REQUESTS = re.compile(r"^vllm:num_requests_waiting(?:\{[^\n]*\})?\s+(\S+)", re.MULTILINE)
 RERESOLVE_OUTCOMES = frozenset({AttemptOutcome.TRANSPORT_ERROR, AttemptOutcome.ROUTE_MISSING})
 
 
@@ -149,6 +152,35 @@ class _PoolLease:
     retired: bool = False
 
 
+class ModelAdmission:
+    """Share a model's local stream cap and cached scheduler depth across roles."""
+
+    def __init__(self, slots: int, metrics_url: str | None) -> None:
+        self.slots = asyncio.Semaphore(slots)
+        self._metrics_url = metrics_url
+        self._next_check = 0.0
+        self._waiting = False
+        self._lock = asyncio.Lock()
+
+    async def check(self, http: httpx.AsyncClient, clock: Callable[[], float]) -> None:
+        if self._metrics_url is None:
+            return
+        async with self._lock:
+            if clock() >= self._next_check:
+                response = await http.get(self._metrics_url, timeout=HEALTH_TIMEOUT)
+                if not response.is_success:
+                    raise AttemptFailed(
+                        AttemptOutcome.BACKPRESSURE, "scheduler metrics unavailable", response.status_code
+                    )
+                samples = tuple(float(value) for value in WAITING_REQUESTS.findall(response.text))
+                if not samples:
+                    raise AttemptFailed(AttemptOutcome.BACKPRESSURE, "scheduler waiting metric unavailable")
+                self._waiting = any(value > 0 for value in samples)
+                self._next_check = clock() + METRICS_INTERVAL
+            if self._waiting:
+                raise AttemptFailed(AttemptOutcome.BACKPRESSURE, "vLLM has waiting requests")
+
+
 class GlmProvider(Provider):
     """Direct ``httpx`` streaming transport for the GLM router."""
 
@@ -161,6 +193,7 @@ class GlmProvider(Provider):
         *,
         clock: Callable[[], float] = time.monotonic,
         transport: httpx.AsyncBaseTransport | None = None,
+        admission: ModelAdmission | None = None,
     ) -> None:
         self._resolver = EndpointResolver(source)
         self._model = model
@@ -168,6 +201,7 @@ class GlmProvider(Provider):
         self._max_connections = max_connections
         self._clock = clock
         self._transport = transport
+        self._admission = admission
         self._lease: _PoolLease | None = None
         self._retired: list[_PoolLease] = []
         self._pool_reset_at = -POOL_RESET_INTERVAL
@@ -223,12 +257,18 @@ class GlmProvider(Provider):
 
     @override
     async def stream(self, body: Mapping[str, Any], progress: Progress) -> Completion:
+        async with self._admission.slots if self._admission is not None else nullcontext():
+            return await self._stream(body, progress)
+
+    async def _stream(self, body: Mapping[str, Any], progress: Progress) -> Completion:
         timeout = httpx.Timeout(connect=10.0, read=self.stall_timeout, write=30.0, pool=POOL_TIMEOUT)
         payload = {**body, "stream": True, "stream_options": {"include_usage": True}}
         failure: AttemptFailed | None = None
         lease = self._current_lease()
         lease.active += 1
         try:
+            if self._admission is not None:
+                await self._admission.check(lease.client, self._clock)
             endpoint = await self._resolver.resolve()
             headers = {"Authorization": f"Bearer {endpoint.token}"}
             started = self._clock()

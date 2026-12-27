@@ -55,14 +55,16 @@ from taskforge.effects.issues import (
     UnsupportedFormat,
     exception_reasons,
 )
+from taskforge.llm.glm_provider import ModelAdmission
 from taskforge.llm.transport import API_ROOT, EndpointSource, endpoint_source
 from taskforge.models import Incomplete, Stage, Terminal, Workpiece
 from taskforge.policy import DEFAULTS_DIR, Policy, load_policy, parse_overlay
 from taskforge.proposal import TASK_PROPOSAL, TaskProposal
 from taskforge.report import report
 from taskforge.resources.decision_model import DEFERRED, OutagePark, clef_reader
+from taskforge.resources.machine_pool import MachinePool
 from taskforge.state import RunStatus, StateWriter, read_state
-from taskforge.wiring import install, runtime
+from taskforge.wiring import install, iris_factory, model_admissions, proposal_workspace, runtime
 
 logger = logging.getLogger(__name__)
 
@@ -152,7 +154,13 @@ def glm_source(policy: Policy, args: argparse.Namespace) -> EndpointSource:
     )
 
 
-async def run_one(args: argparse.Namespace, controller_url: str | None = None) -> int:
+async def run_one(
+    args: argparse.Namespace,
+    controller_url: str | None = None,
+    *,
+    pool: MachinePool | None = None,
+    admissions: Mapping[str, ModelAdmission] | None = None,
+) -> int:
     """Run one proposal to a published fenced ``state.json`` head."""
     configure_coreweave_s3()
     with open_url(args.proposals, "rt") as source:
@@ -179,6 +187,7 @@ async def run_one(args: argparse.Namespace, controller_url: str | None = None) -
             return 0
 
     wp = Workpiece(proposal)
+    workspace = await asyncio.to_thread(proposal_workspace, args.proposals, proposal)
     last_stage: Stage | None = None
     writer = StateWriter(destination)
     cache = ObjectEffectCache(destination)
@@ -197,10 +206,12 @@ async def run_one(args: argparse.Namespace, controller_url: str | None = None) -
     try:
         gateway = glm_source(policy, args)
         parallel_key = get_secret("PARALLEL_API_KEY") or ""
-        async with runtime(policy, gateway, parallel_key, controller_url=controller) as (config, resources):
+        async with runtime(
+            policy, gateway, parallel_key, controller_url=controller, container=pool, admissions=admissions
+        ) as (config, resources):
             wp = await run_workpiece(
                 proposal,
-                config,
+                replace(config, workspace=workspace),
                 resources,
                 cache=cache,
                 trace=trace,
@@ -231,6 +242,49 @@ async def run_one(args: argparse.Namespace, controller_url: str | None = None) -
             chunk = await trace.flush()
             await writer.publish(RunStatus(last_stage, wp.round, wp.terminal), wp, trace_chunk=chunk, final=True)
     return DEFERRED if awaits_decision_model(wp) else 0
+
+
+async def run_pooled(args: argparse.Namespace) -> None:
+    """Run an image group's workpieces with one bounded pool in the driver process."""
+    configure_coreweave_s3()
+    policy = run_policy(args.policy)
+    start, end = args.bucket_range or (0, args.buckets)
+    if not 0 <= start < end <= args.buckets:
+        raise ValueError("Bucket range must be nonempty and within buckets")
+    if policy.settings.decision_model.enabled:
+        raise ValueError("A pooled run does not support decision-model outage parking")
+    # A solver wave can hold one task machine per slot plus the round verifier.
+    concurrent = min(args.concurrency, args.pool // (max(2, policy.settings.solver.concurrency) + 1))
+    if concurrent < 1:
+        raise ValueError("The pool must have room for one complete workpiece wave")
+    proposals = iter(
+        path for path in inputs(args.proposals, args.ranks) if start <= proposal_bucket(path, args.buckets) < end
+    )
+    pool = MachinePool(iris_factory(args.controller_url), args.pool)
+    admissions = model_admissions(policy)
+    failures: list[str] = []
+
+    async def worker() -> None:
+        for path in proposals:
+            try:
+                code = await run_one(
+                    argparse.Namespace(**{**vars(args), "proposals": path}), pool=pool, admissions=admissions
+                )
+            except Exception as error:
+                code = exit_code(error)
+                if code is None:
+                    logger.exception("Taskforge workpiece failed: %s", path)
+            if code not in (0, SUPERSEDED):
+                failures.append(path)
+
+    try:
+        async with asyncio.TaskGroup() as group:
+            for _ in range(concurrent):
+                group.create_task(worker())
+    finally:
+        await pool.close()
+    if failures:
+        raise RuntimeError(f"{len(failures)} workpieces failed: {failures}")
 
 
 async def run_batch(args: argparse.Namespace) -> None:
@@ -384,6 +438,7 @@ def cli() -> argparse.ArgumentParser:
         command.add_argument("--resume-held", action="store_true", help="Explicitly resume published held workpieces")
         if name == "run":
             command.add_argument("--concurrency", type=int, required=True)
+            command.add_argument("--pool", type=int, metavar="CAPACITY")
             command.add_argument("--buckets", type=int, default=4096)
             command.add_argument("--bucket-range", type=lambda value: tuple(map(int, value.split(":"))))
             command.add_argument("--ranks", type=lambda value: tuple(map(int, value.split(","))), default=())
@@ -427,7 +482,7 @@ def main() -> None:
         configure_coreweave_s3()
         print("\n".join(asyncio.run(report(args.output_root, args.since_hours))))
     elif args.command == "run":
-        asyncio.run(run_batch(args))
+        asyncio.run(run_batch(args) if args.pool is None else run_pooled(args))
     else:
         try:
             code = asyncio.run(run_one(args))

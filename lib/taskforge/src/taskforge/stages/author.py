@@ -42,10 +42,16 @@ def system_prompt(policy: Policy, reference: str | None = None) -> str:
     """Render the author system prompt around ``reference`` (an ``AuthorReference`` result)."""
     if reference is None:
         reference = authored_task_schema(allow_decision_model=policy.settings.decision_model.enabled)
+    images = policy.settings.sandbox.task_images
+    if images is None:
+        images = (GRADER_BASE_IMAGE,)
     environments = tuple(
         environment.model_dump(mode="json", include={"docker_image", "command_semantics"})
         for environment in (
-            EnvironmentRequirements(docker_image=GRADER_BASE_IMAGE, command_semantics=CommandSemantics.LINUX_PROCESS),
+            *(
+                EnvironmentRequirements(docker_image=image, command_semantics=CommandSemantics.LINUX_PROCESS)
+                for image in images
+            ),
             EnvironmentRequirements(docker_image=None, command_semantics=CommandSemantics.SHELL_SIMULATOR),
         )
     )

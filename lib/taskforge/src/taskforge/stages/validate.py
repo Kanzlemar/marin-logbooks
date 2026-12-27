@@ -169,12 +169,10 @@ async def _maybe_review(
     workpiece: Workpiece,
     config: TaskforgeConfig,
     resources: Resources,
-    solver_task: asyncio.Task[tuple[SolverPair, ...]],
-    control_tasks: Sequence[asyncio.Task[ControlResult]],
+    pairs: tuple[SolverPair, ...],
+    controls: tuple[ControlResult, ...],
 ) -> SolveReview | None:
-    pairs = await solver_task
     trials = tuple(trial for trial, _ in pairs)
-    controls = tuple([await task for task in control_tasks])
     submission = workpiece.submission
     if submission is None:
         return None
@@ -205,35 +203,32 @@ async def validate(ctx: Context, workpiece: Workpiece, config: TaskforgeConfig, 
     solver_cfg = config.policy.settings.solver
     async with ctx.scope("validate", bills=Billing.SOLVER):
         ctx.observe(Resolved, grader_infra_unavailable)
+        controls = []
+        for index, control in enumerate(submission.controls):
+            controls.append(await control_result(ctx, spec, index, control))
+        solver = await _run_solver_wave(
+            ctx,
+            spec,
+            "validation",
+            len(workpiece.evidence),
+            (),
+            solver_cfg.k,
+            concurrency=solver_cfg.concurrency,
+            heartbeat=solver_cfg.heartbeat_interval,
+            max_missing=config.budget.max_missing_trials,
+        )
         async with asyncio.TaskGroup() as group:
-            controls = [
-                group.create_task(control_result(ctx, spec, index, control))
-                for index, control in enumerate(submission.controls)
-            ]
-            solver = group.create_task(
-                _run_solver_wave(
-                    ctx,
-                    spec,
-                    "validation",
-                    len(workpiece.evidence),
-                    (),
-                    solver_cfg.k,
-                    concurrency=solver_cfg.concurrency,
-                    heartbeat=solver_cfg.heartbeat_interval,
-                    max_missing=config.budget.max_missing_trials,
-                )
-            )
             adversary = [
                 group.create_task(adversary_result(ctx, workpiece, config, resources, spec, name))
                 for name in config.policy.settings.adversary.roster
             ]
-            review = group.create_task(_maybe_review(ctx, workpiece, config, resources, solver, controls))
+            review = group.create_task(_maybe_review(ctx, workpiece, config, resources, solver, tuple(controls)))
         await ctx.check()
         return Validated(
             ValidationResult(
                 submission.digest,
-                tuple(trial for trial, _ in solver.result()),
-                tuple(control.result() for control in controls),
+                tuple(trial for trial, _ in solver),
+                tuple(controls),
                 tuple(result.result() for result in adversary),
                 review=review.result(),
             )

@@ -11,7 +11,7 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 from typing import Any, Protocol
 
-from taskforge.llm.policy import LLMPolicy, RetryPolicy, WireMessage
+from taskforge.llm.policy import EffortPlacement, LLMPolicy, RetryPolicy, WireMessage
 from taskforge.llm.transport import AvailabilityRetrier
 from taskforge.models import Completion, FinishReason
 
@@ -32,6 +32,7 @@ class AttemptOutcome(StrEnum):
     STREAM_ERROR = "stream_error"
     ABORTED = "aborted"
     REJECTED = "rejected"
+    BACKPRESSURE = "backpressure"
 
 
 @dataclass(frozen=True, slots=True)
@@ -159,15 +160,26 @@ def format_retries(attempts: Sequence[Attempt]) -> tuple[str, ...]:
 
 
 def _request_body(
-    model: str, messages: Sequence[WireMessage], policy: LLMPolicy, request_fields: Mapping[str, object]
+    model: str,
+    messages: Sequence[WireMessage],
+    policy: LLMPolicy,
+    request_fields: Mapping[str, object],
+    effort: EffortPlacement,
 ) -> dict[str, Any]:
     body: dict[str, Any] = {
         "model": model,
         "messages": list(messages),
         **policy.sampling_params(),
-        "chat_template_kwargs": policy.template_kwargs(),
         **request_fields,
     }
+    template = dict(body.pop("chat_template_kwargs", {}))
+    effort_value = template.pop("reasoning_effort", policy.reasoning_effort.value)
+    if effort is EffortPlacement.TOP_LEVEL:
+        body.setdefault("reasoning_effort", effort_value)
+    else:
+        template["reasoning_effort"] = body.pop("reasoning_effort", effort_value)
+    if template:
+        body["chat_template_kwargs"] = template
     if policy.max_tokens is None:
         for key in TOKEN_LIMIT_FIELDS:
             body.pop(key, None)
@@ -188,12 +200,14 @@ class ModelClient:
         retry: RetryPolicy,
         *,
         role: str,
+        effort: EffortPlacement = EffortPlacement.CHAT_TEMPLATE,
         clock: Callable[[], float] = time.monotonic,
         sleep: Callable[[float], Awaitable[None]] = asyncio.sleep,
     ) -> None:
         self.provider = provider
         self.retry = retry
         self.role = role
+        self.effort = effort
         self._clock = clock
         self._retrier = AvailabilityRetrier(
             retry.unavailable_wait, retry.backoff_initial, retry.backoff_maximum, retry.backoff_factor, clock, sleep
@@ -210,7 +224,7 @@ class ModelClient:
         request_fields: Mapping[str, object] | None = None,
     ) -> Completion:
         """Stream one completion, retrying outages within the availability window."""
-        body = _request_body(self.model, messages, policy, request_fields or {})
+        body = _request_body(self.model, messages, policy, request_fields or {}, self.effort)
         limit = min((body[key] for key in TOKEN_LIMIT_FIELDS if key in body), default=None)
         label = f"MODEL role={self.role} model={self.model}"
         window = self._retrier.start()
@@ -246,9 +260,8 @@ class ModelClient:
                         _detail,
                     )
 
-                if not await window.wait(
-                    retry_after=failure.retry_after, is_unavailable=self.provider.no_workers, on_wait=_log_wait
-                ):
+                probe = None if failure.outcome is AttemptOutcome.BACKPRESSURE else self.provider.no_workers
+                if not await window.wait(retry_after=failure.retry_after, is_unavailable=probe, on_wait=_log_wait):
                     msg = f"{label} unavailable for {self.retry.unavailable_wait}s"
                     raise ModelUnavailable(msg, attempts) from failure
                 continue

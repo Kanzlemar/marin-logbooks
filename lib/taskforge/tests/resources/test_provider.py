@@ -27,7 +27,7 @@ from taskforge.llm.client import (
     Progress,
     Provider,
 )
-from taskforge.llm.policy import LLMPolicy, RetryPolicy
+from taskforge.llm.policy import EffortPlacement, LLMPolicy, RetryPolicy
 from taskforge.llm.transport import (
     AvailabilityRetrier,
     EndpointUnavailable,
@@ -84,6 +84,45 @@ def _chunk(**delta: object) -> dict[str, Any]:
 def _client(acts: Sequence[Act], retry: RetryPolicy, clock: VirtualClock) -> tuple[_ScriptedProvider, ModelClient]:
     provider = _ScriptedProvider(acts)
     return provider, ModelClient(provider, retry, role="solver", clock=clock, sleep=clock.sleep)
+
+
+async def test_waiting_requests_delay_admission_and_effort_reaches_top_level() -> None:
+    clock = VirtualClock()
+    requests = []
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/metrics":
+            return httpx.Response(200, text=f'vllm:num_requests_waiting{{model_name="teacher"}} {int(clock.now == 0)}')
+        body = json.loads(request.content)
+        requests.append((clock.now, body))
+        choice = {"choices": [{"index": 0, "delta": {"content": "ok"}, "finish_reason": "stop"}]}
+        usage = {"choices": [], "usage": {"prompt_tokens": 1, "completion_tokens": 1}}
+        return httpx.Response(200, text=f"data: {json.dumps(choice)}\n\ndata: {json.dumps(usage)}\n\n")
+
+    source = FixedEndpoint(GlmEndpoint("http://teacher/v1", "unused", Pool.HIGH))
+    async with glm_provider.GlmProvider(
+        source,
+        "teacher",
+        15,
+        2,
+        clock=clock,
+        transport=httpx.MockTransport(respond),
+        admission=glm_provider.ModelAdmission(1, "http://teacher/metrics"),
+    ) as provider:
+        client = ModelClient(
+            provider,
+            RetryPolicy(30.0, 1.0, 4.0, 2.0),
+            role="solver",
+            effort=EffortPlacement.TOP_LEVEL,
+            clock=clock,
+            sleep=clock.sleep,
+        )
+        completion = await client.complete((), LLMPolicy(), {"chat_template_kwargs": {"enable_thinking": True}})
+
+    [(admitted_at, wire)] = requests
+    assert admitted_at >= 2 and completion.content == "ok"
+    assert completion.retries[0].startswith("backpressure:")
+    assert wire["reasoning_effort"] == "high" and wire["chat_template_kwargs"] == {"enable_thinking": True}
 
 
 async def test_availability_window_backoff_cap_and_deadline_expiry() -> None:

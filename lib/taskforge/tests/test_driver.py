@@ -15,6 +15,7 @@ import httpx
 import pytest
 from iris.cluster.types import JobName
 from shellbox.backends.iris.machine import IrisMachineFactory
+from taskcompendium.runtime.resources import resource_bytes
 
 from taskforge import driver, wiring
 from taskforge.driver import (
@@ -31,6 +32,7 @@ from taskforge.driver import (
 from taskforge.effects.issues import CorruptState, Superseded, UnsupportedFormat
 from taskforge.llm import transport
 from taskforge.lowering import SANDBOX_SCHEDULING_TIMEOUT
+from taskforge.models import Workpiece
 from taskforge.policy import DEFAULT_POLICY
 from taskforge.proposal import Environment, TaskProposal, Verification
 
@@ -82,6 +84,18 @@ def test_manifest_selects_ranks_and_path_list_preserves_output_identity(tmp_path
 def test_empty_prefix_fails_instead_of_reporting_a_successful_empty_run(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="No proposal"):
         inputs(str(tmp_path))
+
+
+def test_proposal_workspace_loads_seed_files_from_its_own_sidecar(tmp_path: Path, proposal: TaskProposal) -> None:
+    proposal = replace(proposal, header=replace(proposal.header, resources=("seed/env.json",)))
+    seed = tmp_path / "slot-1.resources" / "seed" / "env.json"
+    seed.parent.mkdir(parents=True)
+    seed.write_bytes(b'{"repo":"example"}')
+    workspace = wiring.proposal_workspace(str(tmp_path / "slot-1.proposal.json"), proposal)
+    seed.write_bytes(b"changed")
+
+    [file] = workspace.rendered(Workpiece(proposal), DEFAULT_POLICY)
+    assert (file.path, resource_bytes(file)) == ("seed/env.json", b'{"repo":"example"}')
 
 
 async def test_iris_runtime_on_linux_never_constructs_local_backend_or_probes_host(

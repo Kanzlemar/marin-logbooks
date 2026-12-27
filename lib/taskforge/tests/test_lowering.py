@@ -84,6 +84,25 @@ def test_grader_image_precheck_respects_available_host_factories(image: str | No
     assert lowered.verifier_machine.backend == (Backend.SHELLSIM if image is None else Backend.GVISOR)
 
 
+def test_seed_policy_allows_pinned_grader_and_rejects_other_task_images() -> None:
+    image = "registry.example.com/seed@sha256:" + "a" * 64
+    policy = DEFAULT_POLICY.overlaid({"sandbox.task_images": [image]})
+    settings = lowering_settings(policy)
+    factories = {Backend.GVISOR.value: AvailableFactory(Backend.GVISOR)}
+    grader = ScriptGrader(
+        argv=("sh", "-c", "echo 1"),
+        reward=StdoutReward(),
+        environment=requirements(image=image),
+        answer_path=None,
+        timeout=1,
+    )
+    task = arithmetic_task(grader=grader)
+    assert lower(task, settings, factories).task.grader == grader
+    different = task.model_copy(update={"environment_requirements": requirements(image=GRADER_BASE_IMAGE)})
+    with pytest.raises(InvalidTaskSpec, match="task image"):
+        lower(different, settings, factories)
+
+
 @pytest.mark.parametrize("directory", [None, "/custom"])
 def test_missing_workdir_resolves_before_machine_creation(directory: str | None) -> None:
     declared = EnvironmentRequirements(

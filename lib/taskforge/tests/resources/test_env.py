@@ -14,16 +14,20 @@ from rigging.timing import ExponentialBackoff
 from rolloutengine.test_support import machine_runtime
 from shellbox.backends.iris import machine as iris_backend
 from shellbox.machine import (
+    Backend,
     Command,
     CommandOutcomeUnknown,
     ExecSetupFailed,
+    ExecutionRequirements,
     ExitReason,
     GuestHelperFailed,
     GuestPathError,
     Machine,
     MachineCancelled,
+    MachineFactory,
     MachineOutputLimitExceeded,
     MachineResourceExhausted,
+    MachineSpec,
     MachineTerminated,
     MachineUnavailable,
     PackageSpec,
@@ -50,6 +54,7 @@ from taskforge.resources.env import (
     write_file,
     write_files,
 )
+from taskforge.resources.machine_pool import MachinePool
 from taskforge.test_support import FakeCommand, FakeEnv, Fault, Injection, LocalController, local_iris_machine
 
 COMMAND = "printf changed > /workspace/output; printf hello; printf err >&2; exit 7"
@@ -92,6 +97,57 @@ class _MemoryMachine(Machine):
     @override
     async def close(self) -> None:
         self.closed = True
+
+
+class _ResettableMemoryMachine(_MemoryMachine):
+    def __init__(self, reset_leaves_files: bool) -> None:
+        super().__init__()
+        self.reset_leaves_files = reset_leaves_files
+
+    async def run(self, command: Command) -> Result:
+        if command.argv == ("identity",):
+            return Result(0, str(id(self)).encode(), b"", False, False, ExitReason.EXITED)
+        return Result(0, repr(sorted(self.files.items())).encode(), b"", False, False, ExitReason.EXITED)
+
+    async def reset(self) -> None:
+        if not self.reset_leaves_files:
+            self.files.clear()
+
+
+class _MemoryFactory(MachineFactory):
+    backend = Backend.GVISOR
+
+    def __init__(self, reset_leaves_files: bool) -> None:
+        self.reset_leaves_files = reset_leaves_files
+
+    @override
+    def check_environment(self, requirements: ExecutionRequirements, spec: MachineSpec) -> None:
+        pass
+
+    @override
+    async def create(self, spec: MachineSpec) -> Machine:
+        return _ResettableMemoryMachine(self.reset_leaves_files)
+
+
+@pytest.mark.parametrize("reset_leaves_files", [False, True], ids=["clean", "incomplete-reset"])
+async def test_pool_leases_a_clean_workspace(tmp_path: Path, reset_leaves_files: bool) -> None:
+    pool = MachinePool(_MemoryFactory(reset_leaves_files), 1)
+    spec = MachineSpec(PackageSpec())
+    first = await pool.create(spec)
+    source = tmp_path / "candidate"
+    source.write_text("private to the first lease")
+    await first.upload(source, "/workspace/candidate")
+    identity = (await first.run(Command(("identity",)))).stdout
+    await first.close()
+    second = await pool.create(spec)
+    try:
+        reused = (await second.run(Command(("identity",)))).stdout == identity
+        assert reused is not reset_leaves_files
+        with pytest.raises(KeyError):
+            await second.download("/workspace/candidate", tmp_path / "previous")
+    finally:
+        await second.close()
+        await pool.close()
 
 
 def _noop(_event: Event[None]) -> None:

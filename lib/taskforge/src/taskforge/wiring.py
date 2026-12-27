@@ -15,13 +15,16 @@ from typing import override
 import httpx
 from iris.cluster.client import get_job_info
 from iris.rpc.errors import DEFAULT_RETRY_MAX_ELAPSED
+from rigging.filesystem.factory import open_url
+from rigging.filesystem.storage_path import prefix_join
 from rolloutengine.models import GenerationLimitReached, ModelRequest, ModelTurn
 from shellbox.backends.iris.machine import IrisMachineFactory
 from shellbox.machine import MachineFactory
 from taskcompendium.grading_result import GradeResult
-from taskcompendium.models import EnvironmentRequirements
+from taskcompendium.models import EnvironmentRequirements, TaskResource
+from taskcompendium.runtime.resources import inline_resource
 
-from taskforge.config import TaskforgeConfig
+from taskforge.config import TaskforgeConfig, WorkspaceHydration
 from taskforge.content_hash import digest
 from taskforge.coordinator import transitions
 from taskforge.effects.context import Context
@@ -31,8 +34,8 @@ from taskforge.harness.loop import AgenticHarness
 from taskforge.harness.role import Role
 from taskforge.harness.tools import adversary_tools, standard_tools
 from taskforge.llm.client import GenerationTimedOut, ModelClient, ModelContextExceeded
-from taskforge.llm.glm_provider import GlmProvider
-from taskforge.llm.policy import LLMPolicy, RetryPolicy
+from taskforge.llm.glm_provider import GlmProvider, ModelAdmission
+from taskforge.llm.policy import EffortPlacement, LLMPolicy, RetryPolicy
 from taskforge.llm.transport import EndpointSource, Pool, PooledEndpoint, RelayEndpoint
 from taskforge.llm.wire import model_turn
 from taskforge.lowering import (
@@ -47,9 +50,10 @@ from taskforge.lowering import (
     rollout_engine,
     shellsim_factory,
 )
-from taskforge.models import CONTROLS_FILENAME, TASK_FILENAME, Submission
+from taskforge.models import CONTROLS_FILENAME, TASK_FILENAME, Submission, Workpiece
 from taskforge.policy import DEFAULTS_DIR, Policy, load_policy, resolution_lines
 from taskforge.policy import sampling as policy_sampling
+from taskforge.proposal import TaskProposal
 from taskforge.resources.decision_model import (
     DecisionModel,
     DecisionModelEngine,
@@ -78,6 +82,25 @@ from taskforge.stages.author import AuthorReference, author_reference
 from taskforge.stages.rules import evaluate_round
 
 logger = logging.getLogger(__name__)
+
+
+def proposal_workspace(path: str, proposal: TaskProposal) -> WorkspaceHydration:
+    """Read declared seed files from the proposal's sibling resource directory."""
+    names = tuple(name for name in proposal.header.resources if name.startswith("seed/"))
+    root = path.removesuffix(".proposal.json") + ".resources"
+    files = []
+    for name in names:
+        relative = PurePosixPath(name)
+        if relative.as_posix() != name or ".." in relative.parts or len(relative.parts) < 2:
+            raise ValueError(f"Invalid proposal seed path: {name}")
+        with open_url(prefix_join(root, name), "rb") as stream:
+            files.append(inline_resource(name, stream.read()))
+    hydrated = tuple(files)
+
+    def rendered(_workpiece: Workpiece, _policy: Policy) -> tuple[TaskResource, ...]:
+        return hydrated
+
+    return WorkspaceHydration(rendered=rendered)
 
 
 def install(ctx: Context, resources: Resources) -> None:
@@ -175,14 +198,21 @@ def build_resources(
     verifiers = RoundVerifier(base_engine, settings.limits.cleanup_timeout)
     execution = digest((settings, command_timeout))
     sampling = policy_sampling(policy)
-    inference = {role: GlmInference(client, role) for role, client in clients.items()}
+    inference = {
+        role: GlmInference(
+            client,
+            role,
+            digest((policy.settings.provider.relay_jobs.get(role), policy.settings.provider.effort.get(role))),
+        )
+        for role, client in clients.items()
+    }
     return Resources(
         Environments(factories, settings),
         inference["author"],
         RolloutResource(
             verifiers.rollouts,
             partial(solver_turn, clients["solver"], sampling),
-            digest((clients["solver"].model, sampling, policy.settings.solver.time_limit, execution)),
+            digest((inference["solver"].fingerprint(), sampling, policy.settings.solver.time_limit, execution)),
         ),
         GradingResource(verifiers.grades, execution, base_engine),
         Clock(),
@@ -265,6 +295,21 @@ def build_config(policy: Policy, factories: Mapping[str, MachineFactory]) -> Tas
     )
 
 
+def iris_factory(controller_url: str | None) -> IrisMachineFactory:
+    job = get_job_info()
+    controller = controller_url or os.environ.get("IRIS_CONTROLLER_URL") or (job.controller_address if job else None)
+    if not controller:
+        raise ValueError("Iris sandboxes require a controller URL or an Iris job context")
+    return IrisMachineFactory(controller_url=controller, scheduling_timeout=SANDBOX_SCHEDULING_TIMEOUT)
+
+
+def model_admissions(policy: Policy) -> dict[str, ModelAdmission]:
+    return {
+        model: ModelAdmission(limits.slots, limits.metrics_url)
+        for model, limits in policy.settings.provider.admission.items()
+    }
+
+
 @asynccontextmanager
 async def runtime(
     policy: Policy,
@@ -272,6 +317,8 @@ async def runtime(
     parallel_api_key: str,
     *,
     controller_url: str | None = None,
+    container: MachineFactory | None = None,
+    admissions: Mapping[str, ModelAdmission] | None = None,
 ) -> AsyncIterator[tuple[TaskforgeConfig, Resources]]:
     """Open live model clients, sandbox factories, and web client for a run."""
     cfg = policy.settings
@@ -283,11 +330,7 @@ async def runtime(
         cfg.provider.unavailable_wait,
         DEFAULT_RETRY_MAX_ELAPSED,
     )
-    job = get_job_info()
-    controller = controller_url or os.environ.get("IRIS_CONTROLLER_URL") or (job.controller_address if job else None)
-    if not controller:
-        raise ValueError("Iris sandboxes require a controller URL or an Iris job context")
-    container = IrisMachineFactory(controller_url=controller, scheduling_timeout=SANDBOX_SCHEDULING_TIMEOUT)
+    container = container if container is not None else iris_factory(controller_url)
     factories: dict[str, MachineFactory] = {
         container.backend.value: container,
         "shellsim": shellsim_factory(output_budget_mb=cfg.sandbox.output_budget_mb),
@@ -297,6 +340,7 @@ async def runtime(
     connections = cfg.provider.max_connections
     async with AsyncExitStack() as owned:
         clients: dict[str, CompletionBackend] = {}
+        admissions = model_admissions(policy) if admissions is None else admissions
         roles = (
             ("author", "solver", "adversary", "solve_review", "judge")
             if cfg.judge.model
@@ -305,11 +349,22 @@ async def runtime(
         for role in roles:
             model = cfg.role_model(role)
             role_source = replace(source, model=model) if isinstance(source, RelayEndpoint) else source
+            if role in cfg.provider.relay_jobs:
+                if not isinstance(role_source, RelayEndpoint):
+                    raise ValueError("provider.relay_jobs requires --glm-relay-job")
+                role_source = replace(role_source, job=cfg.provider.relay_jobs[role])
             if role == "judge":
                 role_source = PooledEndpoint(role_source, Pool(cfg.judge.pool))
             logger.info("MODEL role=%s model=%s endpoint=%r", role, model, role_source)
-            provider = await owned.enter_async_context(GlmProvider(role_source, model, stall, connections))
-            clients[role] = ModelClient(provider, retry_policy(policy, role), role=role)
+            provider = await owned.enter_async_context(
+                GlmProvider(role_source, model, stall, connections, admission=admissions.get(model))
+            )
+            clients[role] = ModelClient(
+                provider,
+                retry_policy(policy, role),
+                role=role,
+                effort=cfg.provider.effort.get(role, EffortPlacement.CHAT_TEMPLATE),
+            )
         http = await owned.enter_async_context(
             httpx.AsyncClient(base_url="https://api.parallel.ai/v1/", headers=headers, timeout=60)
         )

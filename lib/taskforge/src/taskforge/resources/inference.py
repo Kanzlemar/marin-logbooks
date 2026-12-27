@@ -66,10 +66,13 @@ class GlmInference(InferenceClient):
 
     client: CompletionBackend
     role: str
+    transport_digest: str = ""
 
     @override
     def fingerprint(self) -> Fingerprint:
-        return Fingerprint("inference", digest((self.client.model, self.role)), ReplayPolicy.CACHE)
+        return Fingerprint(
+            "inference", digest((self.client.model, self.role, self.transport_digest)), ReplayPolicy.CACHE
+        )
 
     @override
     async def complete(self, request: InferenceRequest) -> Completion:

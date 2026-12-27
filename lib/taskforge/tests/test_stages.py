@@ -1,7 +1,6 @@
 # Copyright The Marin Authors
 # SPDX-License-Identifier: Apache-2.0
 
-import asyncio
 import json
 from dataclasses import replace
 from functools import partial
@@ -10,7 +9,6 @@ from unittest.mock import AsyncMock
 
 import pytest
 from jsonschema import Draft202012Validator
-from rolloutengine.models import GradedRollout, Model, TaskRolloutSpec
 from rolloutengine.test_support import arithmetic_task, rollout_spec
 from taskcompendium.grading_result import GradeResult, GradingFailure, Outcome
 from taskcompendium.models import EnvironmentRequirements, TaskSpec
@@ -172,30 +170,16 @@ async def test_author_hydrates_revision_caller_files_and_valid_schema_prompt(wor
     await ctx.drain()
 
 
-async def test_validate_restart_joins_adversary_and_author_cleanup_warns(
+async def test_validate_restart_skips_adversary_and_author_cleanup_warns(
     workpiece: Workpiece, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     ctx = Context(cache=MemoryCache())
     bundle = fake_resources(ctx, restart_trial=1)
     harness = RecordingHarness(Stopped(StopReason.FINISHED, Conversation((), ())))
-    started = asyncio.Event()
-
-    async def blocked(*_a: object, **_kw: object) -> None:
-        started.set()
-        await asyncio.Event().wait()
-
-    original = bundle.rollouts.engine.run_task
-
-    async def solver(spec: TaskRolloutSpec, model: Model, *, run_id: str | None = None) -> GradedRollout:
-        await started.wait()
-        return await original(spec, model, run_id=run_id)
-
-    monkeypatch.setattr(harness, "run", blocked)
-    monkeypatch.setattr(bundle.rollouts.engine, "run_task", solver)
     with pytest.raises(ExceptionGroup) as error:
         await validate(ctx, workpiece, _adversary_config(harness), bundle)
     assert error.value.subgroup(Restart) is not None
-    assert isinstance(bundle.envs, FakeEnvFactory) and bundle.envs.created[0].closed
+    assert isinstance(bundle.envs, FakeEnvFactory) and not bundle.envs.created
     assert isinstance(bundle.rollouts.engine, FakeEngine) and len(bundle.rollouts.engine.run_ids) == 3
 
     notes: list[Note] = []

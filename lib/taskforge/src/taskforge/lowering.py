@@ -13,6 +13,7 @@ from pydantic import TypeAdapter
 from pydantic.json_schema import GenerateJsonSchema, JsonSchemaValue
 from pydantic_core import core_schema
 from rolloutengine.engine import RolloutEngine
+from rolloutengine.harness.exact_chat import EXACT_CHAT_HARNESS, ExactChatHarness
 from rolloutengine.harness.shell import DEFAULT_SHELL_TOOL, ShellHarness
 from rolloutengine.models import MachineRuntimeSpec, RolloutLimits, TaskRolloutSpec
 from rolloutengine.validation import task_machine_reason
@@ -198,8 +199,11 @@ def verifier_timeout(grader: Grader) -> float:
 
 
 def rollout_engine(factories: Mapping[str, MachineFactory], *, command_timeout: float | None) -> RolloutEngine:
-    """Build a ``RolloutEngine`` on ``factories`` with the shell harness registered as ``TOOL_HARNESS``."""
-    return RolloutEngine(factories, {TOOL_HARNESS: ShellHarness(command_timeout=command_timeout)})
+    """Register the task harnesses against the configured deployment."""
+    return RolloutEngine(
+        factories,
+        {TOOL_HARNESS: ShellHarness(command_timeout=command_timeout), EXACT_CHAT_HARNESS: ExactChatHarness()},
+    )
 
 
 def machine_backend(env: EnvironmentRequirements) -> Backend:
@@ -237,6 +241,7 @@ class LoweringSettings:
     judge_wait: float = 0.0
     decision_model: str = ""
     decision_model_wait: float = 0.0
+    task_images: tuple[str, ...] | None = None
 
 
 async def _unbound_read(request: DecisionModelRequest) -> float:
@@ -266,12 +271,16 @@ def lowering_settings(policy: Policy) -> LoweringSettings:
         judge_wait,
         cfg.decision_model.model,
         cfg.decision_model.unavailable_wait,
+        cfg.sandbox.task_images,
     )
 
 
 def lower(task: TaskSpec, settings: LoweringSettings, factories: Mapping[str, MachineFactory]) -> TaskRolloutSpec:
-    """Validate and lower ``task`` in a single pass onto ``factories`` under ``TOOL_HARNESS``."""
+    """Validate and lower ``task`` to its rollout harness and machines."""
     check_authored(task)
+    image = task.environment_requirements.docker_image
+    if image is not None and settings.task_images is not None and image not in settings.task_images:
+        raise InvalidTaskSpec(f"task image is outside sandbox.task_images: {image}")
     judge = judge_spec(task.grader)
     connection = None
     if judge is not None:
@@ -296,9 +305,10 @@ def lower(task: TaskSpec, settings: LoweringSettings, factories: Mapping[str, Ma
     task_update: dict[str, object] = {"environment_requirements": host_requirements(task.environment_requirements)}
     grading = grading_environment(task)
     if grading is not None:
-        if grading.docker_image not in (None, GRADER_BASE_IMAGE):
+        grader_images = (GRADER_BASE_IMAGE,) if settings.task_images is None else settings.task_images
+        if grading.docker_image is not None and grading.docker_image not in grader_images:
             raise InvalidTaskSpec(
-                f"grader image must be {GRADER_BASE_IMAGE} or null for ShellSim; got {grading.docker_image}"
+                f"grader image must be in {grader_images} or null for ShellSim; got {grading.docker_image}"
             )
         grading = host_requirements(grading)
         task_update["grader"] = task.grader.model_copy(update={"environment": grading})
@@ -311,7 +321,7 @@ def lower(task: TaskSpec, settings: LoweringSettings, factories: Mapping[str, Ma
     has_shell = SHELL_CAPABILITY in hosted.environment_requirements.capabilities
     spec = TaskRolloutSpec(
         task=hosted,
-        harness=TOOL_HARNESS,
+        harness=TOOL_HARNESS if has_shell else EXACT_CHAT_HARNESS,
         judge_connection=connection,
         decision_model=decision_model,
         task_machine=machine_runtime(settings.task_machine, hosted.environment_requirements) if has_shell else None,

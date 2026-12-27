@@ -16,6 +16,11 @@ class ReasoningEffort(StrEnum):
     HIGH = "high"
 
 
+class EffortPlacement(StrEnum):
+    CHAT_TEMPLATE = "chat_template"
+    TOP_LEVEL = "top_level"
+
+
 @dataclass(frozen=True, slots=True)
 class LLMPolicy:
     """Sampling settings; ``max_tokens=None`` leaves output capacity to the endpoint."""
@@ -24,9 +29,6 @@ class LLMPolicy:
     reasoning_effort: ReasoningEffort = ReasoningEffort.HIGH
     temperature: float = 1.0
     top_p: float = 0.95
-
-    def template_kwargs(self) -> dict[str, object]:
-        return {"reasoning_effort": str(self.reasoning_effort)}
 
     def sampling_params(self) -> dict[str, float]:
         return {"temperature": self.temperature, "top_p": self.top_p}

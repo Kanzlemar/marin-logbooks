@@ -4,6 +4,7 @@
 """Typed run policy: validated Pydantic settings paired with prompt templates."""
 
 import json
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -13,11 +14,12 @@ from typing import Any
 from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, model_validator
 
 from taskforge.content_hash import digest
-from taskforge.llm.policy import LLMPolicy, ReasoningEffort
+from taskforge.llm.policy import EffortPlacement, LLMPolicy, ReasoningEffort
 from taskforge.models import BandOutcome, BandRules, Budget
 
 GRADER_BASE_IMAGE = "docker.io/library/python@sha256:a6e34c598f2467ed0e9a8d349809fcd8b5c603269512df273a0bb1784edc11b1"
 DEFAULTS_DIR = Path(__file__).parent / "defaults"
+PINNED_IMAGE = re.compile(r"[^\s@]+@sha256:[0-9a-f]{64}")
 
 
 class _Section(BaseModel):
@@ -59,6 +61,13 @@ class ToolsSettings(_Section):
 class SandboxSettings(_Section):
     memory_mb: StrictInt = Field(default=8192, gt=0)
     output_budget_mb: StrictInt = Field(default=1024, gt=0)
+    task_images: tuple[str, ...] | None = None
+
+    @model_validator(mode="after")
+    def _check_images(self) -> "SandboxSettings":
+        if self.task_images is not None and any(not PINNED_IMAGE.fullmatch(image) for image in self.task_images):
+            raise ValueError("sandbox.task_images must contain only pinned image digests")
+        return self
 
 
 class ProposalsSettings(_Section):
@@ -101,6 +110,11 @@ class SolveReviewSettings(_Section):
     context_tokens: StrictInt = Field(default=262_144, gt=0)
 
 
+class ModelAdmission(_Section):
+    slots: StrictInt = Field(gt=0)
+    metrics_url: str | None = None
+
+
 class ProviderSettings(_Section):
     pool: str = "high"
     unavailable_wait: float = Field(default=3600.0, gt=0.0)
@@ -109,6 +123,9 @@ class ProviderSettings(_Section):
     backoff_factor: float = Field(default=2.0, ge=1.0)
     stall_timeout: float = Field(default=600.0, gt=0.0)
     max_connections: StrictInt = Field(default=512, ge=1)
+    admission: Mapping[str, ModelAdmission] = Field(default_factory=dict)
+    relay_jobs: Mapping[str, str] = Field(default_factory=dict)
+    effort: Mapping[str, EffortPlacement] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def _check_backoff(self) -> "ProviderSettings":
