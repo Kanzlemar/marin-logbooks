@@ -383,3 +383,21 @@ For history beyond 64K, the parent lost .01576 BPB by taking the extra history. 
 Use both Mochi checkpoints for a follow-up beyond the parent's training length. Keep the 24 original 131K–262K MRCR cases including eight per needle count. Eleven have answer distance above 65,536. Add 32 novel two-step lookups with random warehouse-to-parcel mappings at the end and parcel-to-tracking-number mappings separated by about 128K tokens of book text. Balance queried positions in the first table. Permute parcel IDs in that table, either changing the requested binding or preserving it while changing two others. Compare the original answer under full, decoy, swap, placebo and 4K suffix prompts. Keep the earlier primary metrics. Do not compare these difficulty-adjusted tasks directly to the single-step 16K rate as a distance effect.
 
 Build with `distant_controls --books BOOKS.gz --oracle /tmp/m169-oracle262-v1.jsonl.gz --out /tmp/lp182-distant.jsonl.gz`. Repeat the 32 GB200 command for each checkpoint with `--controls-only --attempt 2` and the new panel. Analyze as above with the original parent first. Three tests passed, including a direct check of the requested relationship under all interventions.
+
+### Long MRCR and two-step lookup results
+
+The [distant panel](https://github.com/marin-community/marin-logbooks/commit/4382b3a15b53220e360f3196e2f2cc18dc91d05c) has uncompressed SHA256 `d5d244196cec030600b00fa94aab6b8cbf100e56fbb8896f0b00fa434e9d8cfa` and compressed SHA256 `52dd14c239480d84c5f9c339603dbf662b93f6501183fe15244feef79e0d4093`. The East 02A experiment object is `lp182/corpus/distant-d5d24419.jsonl.gz`. Both runs `lp182-mochi-parent-2` and `lp182-mochi-end-2` completed, eight tasks each. Both output files had exactly 280 rows with consistent per-token totals, prompt and target hashes and matched intervention token counts. Run `controlled analyze --corpus /tmp/lp182-distant.jsonl.gz lp182-mochi-parent-2-controls.jsonl lp182-mochi-end-2-controls.jsonl` from the score directory. Output SHA256 `558e08d4edfe5a391b3904dee6e0ab24ad9dbd98ec534e6018cda8ad254de7e5`.
+
+| Measure | Merged parent | Endpoint | Paired change [95%] |
+|---|---:|---:|---:|
+| MRCR full answer loss (BPB) | .01056 | .00593 | −.00463 [−.00622, −.00317] |
+| MRCR removal penalty (BPB) | .30224 | .30228 | +.00004 [−.00216, .00200] |
+| MRCR oracle-normalized recovery | .98135 | .97837 | −.00297 [−.00949, .00449] |
+| Two-step full loss (BPB) | .11315 | .05227 | −.06087 [−.08831, −.03672] |
+| Two-step swap minus placebo loss (BPB) | .33814 | .46842 | +.13027 [.08982, .17482] |
+
+**Real MRCR.** Perplexity on the 24 full answers fell from 1.03493 to 1.01947. Loss also fell when the requested turn was removed. The removal penalty barely moved. In an exploratory split, perplexity moved from 1.02889 to 1.02190 on the 11 cases with answer distance beyond 65,536 and from 1.04164 to 1.01679 on the other 13. These results support better answer prediction. The evidence for improved retrieval on MRCR alone is weak.
+
+**Two-step binding.** The requested parcel facts were 119,616 to 129,381 Marin tokens from the query. Full exact matches increased from 25 to 29 out of 32. Four successes were new and none were lost. A two-sided exact sign test on those four changes gives p=.125, so this small accuracy comparison remains tentative. Placebo matches rose from 27 to 30. Both checkpoints reproduced the original answer just once after swapping the relevant key and never after substituting the number or truncating the history. The stronger swap penalty means the endpoint was more sensitive to which parcel was requested. Scoring the original answer cannot establish that the model produced the newly correct number.
+
+**Natural-text spread.** Comparing each document's 64K loss minus full loss before and after extension, gain increased in 94 of 96 books and 57 of 63 code projects. The count with positive gain rose from 14 to 65 books and 16 to 35 projects. The remaining 59 documents had no net benefit from history beyond 64K on their scored continuation. All uncertainty reported here is over examples, conditional on these checkpoints.
