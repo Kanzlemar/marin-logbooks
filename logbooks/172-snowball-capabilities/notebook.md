@@ -2752,3 +2752,32 @@ uv run --no-sync python -m "$mod" "$dir" --endpoint "$ep" --receipt "$receipt" -
 ```
 
 Use the [paired calculation](#2026-12-27-most-reminder-travel-gains-came-from-unfinished-release-replies) with History as the right panel and each reference as the left panel. Resample the same 30 trips within edit operation, keeping all conditions of a trip together.
+
+## 2026-12-27 Incremental lost permission decisions even on one message
+
+Incremental passed 18 of 48 single-message permission pairs. Explicit State and the release passed all 48. Six of the 30 losses involved unfinished replies. Supplying the confirmed final values in the last turn still left 12 losses, 11 with two finished replies. These controls show that distance alone cannot explain the regression.
+
+Each pair switches which editor can change a value. Both answers must pass. The difference is Incremental minus Explicit State in percentage points, with a paired 95% interval over dispatches.
+
+| Condition | Release | Explicit State | Incremental | Difference (95% interval) |
+| --- | ---: | ---: | ---: | ---: |
+| One message | 48 | 48 | 18 | −62.5 (−75.0 to −47.9) |
+| Confirmed values supplied | 48 | 48 | 36 | −25.0 (−37.5 to −12.5) |
+| Permission, short | 43 | 29 | 6 | −47.9 (−64.6 to −31.2) |
+| Permission, near | 43 | 2 | 6 | +8.3 (−2.1 to +20.8) |
+| Permission, far | 21 | 5 | 4 | −2.1 (−10.4 to +4.2) |
+
+On the short permission task, Incremental returned the proposed replacement under both authority assignments on 34 pairs. It lost 24 pairs and gained one against Explicit State. Every loss had two completed Incremental answers, and 23 included the exact wrong alternative. On nearby carry, by contrast, all 20 losses to Explicit State involved an unfinished Incremental reply. The two training arms differ in supervision volume and in the state records shown during training. One seed cannot separate those effects.
+
+### Collection and interruptions
+
+The [Incremental client](https://github.com/marin-community/marin-logbooks/tree/408cc369c1fdd8edfcebc6eafe92cafa7fa0ef86/experiments/post_training/capabilities172) used 24 dispatch workers alongside the other panels. All 1,056 first replies passed validation. They used 424,512 completion tokens and hit the 2,048-token limit 164 times. Private file SHA-256 `834018dc98ece2a899298419712bfe4bd92390b5c57a80e44a1e29d13e9e6548`. Count the replacement decisions as in the [Explicit State analysis](#2026-12-27-explicit-state-often-applied-a-change-regardless-of-permission).
+
+```bash
+mod=experiments.post_training.capabilities172.dispatch_comparison
+inc=(scratch/span27-incremental ih172-incremental-span27-any scratch/incremental-hf27.manifest standard)
+uv run --no-sync python -m "$mod" --left scratch/span26-base ih172-base-span26-any release standard --right "${inc[@]}"
+uv run --no-sync python -m "$mod" --left scratch/span27-explicit ih172-explicit-span27-any scratch/explicit-hf27.manifest standard --right "${inc[@]}"
+```
+
+At 10:16 UTC the other Incremental collectors stopped on HTTP 502. We verified and preserved 311 booking, 928 rule and 873 travel replies. Earlier, Iris preempted History a second time after all its primary panels finished. The exploratory History run retained 256 of 1,680 longer travel replies (SHA-256 `ee33cf7d5000647303a28c07fe05218d3f05dbe6458920f7ca21f9099f79fc96`). We excluded this partial panel. The longer History versus Reminder contrast remains unresolved.
