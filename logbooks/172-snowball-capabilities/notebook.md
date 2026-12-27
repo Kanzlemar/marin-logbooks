@@ -2577,3 +2577,30 @@ for n in (2, 16):
             errors["content"] += 1
     print(n, sum(d for _, d in delta) / len(delta), _interval(delta), errors)
 ```
+
+## 2026-12-27 Reminder hit the limit more often on distant permission decisions
+
+With 160 inventory lines between the permission rule and later turns, Reminder passed 9 of 48 dispatch pairs and the release passed 21. Of the 20 pairs that regressed, 18 had at least one unfinished Reminder reply. When the proposed change was forbidden, cutoffs rose from 13 to 34 of 48 replies. When the change was authorized, they rose from 17 to 20. The number of correct individual answers fell from 31 to 12 for forbidden changes and from 29 to 28 for authorized ones.
+
+The nearby condition moves the inventory before the rule. Reminder passed 42 nearby permission pairs and the release passed 43. The difference between models in the change from near to far was −22.9 percentage points (paired 95% interval −47.9 to +2.1). The interval includes zero. The distant result alone gives limited evidence that training changed sensitivity to distance.
+
+| Task | Release | Reminder | Gains | Losses | Paired difference in points (95% interval) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Permission, near | 43 | 42 | 4 | 5 | −2.1 (−14.6 to +10.4) |
+| Permission, far | 21 | 9 | 8 | 20 | −25.0 (−45.8 to −4.2) |
+| Carry, near | 18 | 39 | 23 | 2 | +43.8 (+29.2 to +60.4) |
+| Carry, far | 43 | 47 | 5 | 1 | +8.3 (0 to +18.8) |
+| Read, near | 1 | 11 | 10 | 0 | +20.8 (+10.4 to +33.3) |
+| Read, far | 6 | 21 | 17 | 2 | +31.2 (+14.6 to +45.8) |
+
+All 55 gains across these four carry and read rows involved unfinished release replies. Each row requires both variants of a dispatch to pass and reuses the same 48 cases. Across 1,056 requests at 2,048 tokens each, Reminder hit the limit 170 times and generated 687,031 tokens. The release hit it 279 times and generated 969,900 tokens. The overall improvement in completion masks the opposite pattern on distant permission decisions.
+
+### Collection and checks
+
+Iris resumed `ih172-reminder-span26-any` after preemption. We verified the advertised checkpoint and collected only the missing 263 dispatch replies. The first 793 remained byte-identical to the backup. The dispatch client used 24 workers before preemption and 32 after, alongside other panels. Batching can affect decoding. The validated private file has SHA-256 `1b1bf4c6f32b43c134cf89ad40c98915e375f6a8a52adfc49f999c1f592c28ee`.
+
+```bash
+uv run --no-sync python -m experiments.post_training.capabilities172.dispatch_comparison --left scratch/span26-base ih172-base-span26-any release standard --right scratch/span26-reminder ih172-reminder-span26-any scratch/reminder-hf26.manifest standard
+```
+
+For individual permission results, group [scored trials](../../experiments/post_training/capabilities172/constraint_distance.py) in `bind/far` by whether the variant equals the case number modulo two. Count `length` and correct replies separately. For the distance contrast, subtract the nearby pair pass indicator from the distant one on each model, then subtract the release difference from Reminder’s. Pass these 48 differences in lexicographic case ID order to [the bootstrap](../../experiments/post_training/hierarchy163/edit_report.py) with one dispatch stratum, seed 1632026 and 2,000 resamples.
