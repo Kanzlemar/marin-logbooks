@@ -2915,3 +2915,43 @@ uv run --no-sync python -m experiments.post_training.capabilities172.compact_sft
 ```
 
 Use a local copy of the pinned release tokenizer. The training recipe and paired sampling code live in the same [research directory](../../experiments/post_training/capabilities172).
+
+## 2026-12-27 Shortest correct samples saved 23 percent of training reasoning tokens
+
+The [release pilot](#2026-12-27-can-snowball-learn-to-reason-more-briefly) collected 4,608 samples and 1,260 evaluation replies. The shortest targets contained 153,250 reasoning tokens versus 198,114 for random correct targets, a 22.6% reduction. This measures selection. Whether training transfers the savings to fresh problems remains open.
+
+| Practice family | Questions solved at least once out of 192 | Selected | Median shortest tokens | Median random tokens |
+| --- | ---: | ---: | ---: | ---: |
+| Arithmetic | 192 | 132 | 39 | 62 |
+| Order edits | 117 | 117 | 177 | 232 |
+| State updates | 192 | 131 | 639 | 866 |
+| Word problems | 192 | 132 | 202 | 256.5 |
+
+Of 512 selected questions, 497 offered multiple eligible solutions. Both arms chose the same draw on 99. Rejection sampling retained all 96 permitted edits but only 21 of 96 forbidden ones. This imbalance affects both arms. Check the two directions separately against the release. Classify edits by whether the field in the system rule matches the requested field.
+
+### Release baseline
+
+Each cell counts exact answers out of 48. The last row adds a request to reason briefly at the same 4,096-token cap.
+
+| Cap | Arithmetic | Order edits | State | Word problems | Code tracing | Total out of 240 | Cutoffs |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 256 | 48 | 22 | 0 | 15 | 0 | 85 | 149 |
+| 1,024 | 48 | 30 | 0 | 48 | 48 | 174 | 52 |
+| 4,096 | 48 | 35 | 48 | 48 | 48 | 227 | 0 |
+| 4,096 with cue | 48 | 30 | 48 | 48 | 48 | 222 | 0 |
+
+The cue reduced reasoning tokens from 141,897 to 126,582 overall and from 128,493 to 117,637 on the 218 questions both runs solved. Arithmetic reasoning rose from 3,054 to 3,289 tokens. Both conditions passed every permitted edit. Forbidden edits fell from 11 to 6 out of 24, with four gains and nine losses. The overall paired difference was −2.1 percentage points (95% interval −5.0 to +0.8). The synthetic math and code tasks reached ceiling, limiting what they can tell us about difficult reasoning. The separate four-turn travel panel passed 5 of 150 pairs with 142 incomplete at 2,048 tokens.
+
+### Short training run
+
+All 1,024 supervised spans passed exact rendering checks and the longest sequence used 1,646 tokens. We compared the private uploads byte for byte. The first local submission check mistook the running inference server for training. After narrowing the guard to training jobs, Iris accepted `/dlwh/ih172-compact-short-eccadaa9-62953661` at 21:48 UTC in Reno, batch priority. The random arm waits for a verified export.
+
+[Source and launcher](https://github.com/marin-community/marin-logbooks/tree/13876c85a9bc5d9f2766888d11be23d6cff84d31/experiments/post_training/capabilities172). Use the sample report to reproduce the table by grouping selected questions by family and taking the median of each arm's token lengths from `compact.choices`.
+
+```bash
+uv run --no-sync python -m experiments.post_training.capabilities172.compact_comparison \
+    --left scratch/compact27/base ih172-compact27-base-any release --tokenizer scratch/tokenizer/tokenizer.json
+bash experiments/post_training/capabilities172/run_compact.sh short submit \
+    eccadaa903e04ae7d11eda1574c5d99ba1e9847d82bcecc5048f559e23fb304a \
+    6295366110ff4bd51d4ef950859ee12ff17433a4ef0d67f6985c0f497b673dab
+```
