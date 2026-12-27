@@ -2881,3 +2881,37 @@ uv run --no-sync python -m "$mod" "${args[@]}" --reference scratch/travel27-expl
 ```
 
 Use the [paired calculation](#2026-12-27-most-reminder-travel-gains-came-from-unfinished-release-replies) with each reference on the left and Incremental extended on the right. Resample trips within edit operation, keeping all conditions together. The intervals describe variation over trips. For the first table sum the five `/4/short/history` cells and the corresponding `/4/short/oracle` cells. For the eight-turn error counts substitute Incremental for Explicit State in the [turn comparison](#2026-12-27-explicit-state-lost-25-release-successes-at-eight-turns).
+
+## 2026-12-27 Can Snowball learn to reason more briefly?
+
+The release missed 139 of 150 four-turn travel pairs at the 2,048-token limit because at least one answer was unfinished. Giving the model more tokens helped, but also raised inference cost. Test whether selecting its shortest correct solutions for fine-tuning lowers the cost of solving fresh problems.
+
+### Matched sampling pilot
+
+Iris accepted `/dlwh/ih172-compact27-base-any` at 21:34 UTC. The [collector and configuration](https://github.com/marin-community/marin-logbooks/tree/5b95830d668ba33b7eba9f1d57ff7309b7e26d63/experiments/post_training/capabilities172) use the [release](https://huggingface.co/open-athena/Marin-Snowball-67B-A2B-v0.1/tree/adc0078a19a4383bc998fcdb43867b3360baf5f3) on four H100s at batch priority, any region. The server uses the Marin vLLM fork with the Grug parser, four data replicas, expert parallelism, an 8,192-token context and a 54-minute timeout. The client uses up to 80 workers. Only aggregate results belong in this record.
+
+Generate six independent samples per practice question at temperature 0.8 with a 1,536-token cap. The 768 synthetic questions cover arithmetic, permitted order edits, state updates and multi-step word problems. A candidate must stop normally, match the reference integer exactly after trimming, include a nonempty parsed reasoning span and fit the training window. Final answer checks cannot certify each reasoning step.
+
+Choose 512 distinct eligible questions, balancing families as far as coverage allows. Compare the shortest tokenized reasoning span with a uniform draw among verified solutions to the same question. Ties use the seeded shuffle. Retain questions with a single correct sample in both arms. Before spending training compute, check that at least 256 selected questions have multiple eligible samples and that the short targets use at least 10% fewer reasoning tokens in aggregate. Otherwise revisit sampling. Check rendered supervision for every row.
+
+Both pilot arms start from the release, see the same prompts in the same order and use 16 updates of 32 unpacked 2,048-token sequences at a peak learning rate of 0.000001. The number of supervised tokens can differ. Run one arm at a time and verify its final export before evaluation.
+
+### Measurements
+
+On 240 disjoint questions, compare greedy first answers at 256, 1,024 and 4,096 completion tokens. Add a matched brevity instruction at 4,096. The evaluation reserves 48 Python tracing questions for transfer and increases the number of state updates. Run the same 150 four-turn travel pairs at 2,048 tokens. Count incomplete replies as misses. Keep the model's parsed reasoning token count separate from the server's total completion usage.
+
+The target is a threefold reduction in reasoning tokens on easy arithmetic at 4,096 tokens without losing accuracy. Compare costs on all attempts and on cases both models solve. Check held-out instruction, math, state and code scores separately and require a gain on travel before expanding. This small pilot can detect large regressions. It cannot establish noninferiority on difficult proofs or general coding.
+
+```bash
+umask 077
+bash experiments/post_training/capabilities172/serve_transfer.sh --any-region compact27-base base
+# Once the advertised release endpoint is ready
+for stage in sample eval
+do
+    uv run --no-sync python -m experiments.post_training.capabilities172.compact scratch/compact27/base \
+        --endpoint ih172-compact27-base-any --tokenizer scratch/tokenizer/tokenizer.json --stage "$stage" --mode collect
+done
+uv run --no-sync python -m experiments.post_training.capabilities172.compact_sft preflight scratch/compact27/base
+```
+
+Use a local copy of the pinned release tokenizer. The training recipe and paired sampling code live in the same [research directory](../../experiments/post_training/capabilities172).
