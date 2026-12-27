@@ -44,7 +44,7 @@ from experiments.post_training.capabilities172.transfer_eval import CARDS_EXPORT
 
 binding = model(Path(sys.argv[1]))
 if binding.receipt_sha256 in CARDS_EXPORTS:
-    if sys.argv[2] != CARDS_EXPORTS[binding.receipt_sha256] + "-span26":
+    if sys.argv[2] != CARDS_EXPORTS[binding.receipt_sha256]:
         raise ValueError("Serving tag must match the verified cards arm")
 elif not binding.api_model.startswith("s3://marin-us-east-02a/marin/checkpoints/ih172/"):
     raise ValueError("Expected a Snowball #172 policy export in the serving region")
