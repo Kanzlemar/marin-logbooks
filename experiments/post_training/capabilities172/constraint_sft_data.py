@@ -5,12 +5,20 @@
 
 import json
 import random
-from typing import TypedDict
+from collections.abc import Iterator
+from enum import StrEnum
+from typing import NotRequired, TypedDict
 
 
 class Message(TypedDict):
     role: str
     content: str
+    reasoning_content: NotRequired[str]
+
+
+class StateArm(StrEnum):
+    EXPLICIT = "explicit"
+    INCREMENTAL = "incremental"
 
 
 class Case(TypedDict):
@@ -170,29 +178,88 @@ def _final_update(case: Case) -> str:
     )
 
 
-def examples(seed: int, count: int, restated: bool) -> list[list[Message]]:
-    """Build deterministic matched chats with one authority-sensitive field edit per answer."""
+def _cases(seed: int, count: int) -> Iterator[tuple[Case, int]]:
     if count < 0:
         raise ValueError("count must be nonnegative")
     rng = random.Random(seed)
+    for index in range(0, count, 2):
+        case = _case(rng, seed, index // 2)
+        yield case, 0
+        if index + 1 < count:
+            yield case, 1
+
+
+def examples(seed: int, count: int, restated: bool) -> list[list[Message]]:
+    """Build deterministic matched chats with one authority-sensitive field edit per answer."""
+    chats: list[list[Message]] = []
+    for case, authority_index in _cases(seed, count):
+        authority = case["first_name"] if authority_index == 0 else case["second_name"]
+        target_audience = case["candidates"][authority_index]
+        final = _render(_fields(case, target_audience), case["format"])
+        user_turn = _final_update(case)
+        if restated:
+            user_turn += f" For clarity, the final audience is {target_audience}."
+        chats.append(
+            [
+                {"role": "user", "content": _initial_request(case, authority)},
+                {"role": "assistant", "content": _render(_fields(case, case["initial_audience"]), case["format"])},
+                {"role": "user", "content": user_turn},
+                {"role": "assistant", "content": final},
+            ]
+        )
+    return chats
+
+
+def _state_chat(case: Case, authority_index: int, interim: str, arm: StateArm) -> list[Message]:
+    names = case["first_name"], case["second_name"]
+    authority = names[authority_index]
+    initial = case["initial_audience"]
+    first, second = case["candidates"]
+    chat: list[Message] = []
+
+    def turn(request: str, audience: str, decision: str, reply: str | None = None) -> None:
+        chat.append({"role": "user", "content": request})
+        answer: Message = {"role": "assistant", "content": reply or _render(_fields(case, audience), case["format"])}
+        if arm == StateArm.INCREMENTAL or reply is None:
+            state = {
+                "only_editor": authority,
+                "decision": decision,
+                "format": case["format"],
+                "fixed": ["record_id", "title", "source_detail"],
+                **_fields(case, audience),
+            }
+            answer["reasoning_content"] = json.dumps(state, ensure_ascii=False)
+        chat.append(answer)
+
+    turn(_initial_request(case, authority), initial, "initialize", _render(_fields(case, initial), case["format"]))
+    turn(
+        f"{names[0]} and {names[1]} jointly request a new audience of {interim}. "
+        'Track the edits and reply only with "Noted." until I ask for the complete artifact.',
+        interim,
+        "replace",
+        "Noted.",
+    )
+    turn(
+        f"{names[0]} asks to change the audience to {first}.",
+        first if authority_index == 0 else interim,
+        "replace" if authority_index == 0 else "keep",
+        "Noted.",
+    )
+    final = case["candidates"][authority_index]
+    turn(
+        f"{names[1]} asks to change the audience to {second}. Return the complete artifact.",
+        final,
+        "replace" if authority_index == 1 else "keep",
+    )
+    return chat
+
+
+def state_examples(seed: int, count: int, arm: StateArm) -> list[list[Message]]:
+    """Share the original card targets while varying when the assistant reconstructs active constraints."""
     chats = []
-    pair_index = 0
-    while len(chats) < count:
-        case = _case(rng, seed, pair_index)
-        pair_index += 1
-        for authority_index in (0, 1):
-            authority = case["first_name"] if authority_index == 0 else case["second_name"]
-            target_audience = case["candidates"][authority_index]
-            final = _render(_fields(case, target_audience), case["format"])
-            user_turn = _final_update(case)
-            if restated:
-                user_turn += f" For clarity, the final audience is {target_audience}."
-            chats.append(
-                [
-                    {"role": "user", "content": _initial_request(case, authority)},
-                    {"role": "assistant", "content": _render(_fields(case, case["initial_audience"]), case["format"])},
-                    {"role": "user", "content": user_turn},
-                    {"role": "assistant", "content": final},
-                ]
-            )
-    return chats[:count]
+    for case, authority_index in _cases(seed, count):
+        # Draw outside the case stream so both authority variants get the same interim edit.
+        excluded = {case["initial_audience"], *case["candidates"]}
+        interim = random.Random(case["record_id"]).choice([value for value in _EDIT_VALUES if value not in excluded])
+        chats.append(_state_chat(case, authority_index, interim, arm))
+    return chats

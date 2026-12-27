@@ -3,8 +3,8 @@
 # SPDX-License-Identifier: Apache-2.0
 
 set -euo pipefail
-if [[ $# -ne 2 || ! $1 =~ ^(history|reminder)$ || ! $2 =~ ^(preview|submit)$ ]]; then
-    echo "Usage: run_cards.sh history|reminder preview|submit" >&2
+if [[ $# -ne 2 || ! $1 =~ ^(history|reminder|explicit|incremental)$ || ! $2 =~ ^(preview|submit)$ ]]; then
+    echo "Usage: run_cards.sh history|reminder|explicit|incremental preview|submit" >&2
     exit 2
 fi
 unset HF_TOKEN WANDB_API_KEY
@@ -14,7 +14,11 @@ uv run --no-sync python -m "$recipe" --preset "$1"
 if [[ $2 == preview ]]; then
     exit 0
 fi
-name=ih172-cards-$1-20261226-2
+case $1 in
+    history|reminder) version=20261226-2 ;;
+    explicit|incremental) version=20261227-1 ;;
+esac
+name=ih172-cards-$1-$version
 jobs=$(uv run --no-sync iris --cluster=marin job list --prefix /dlwh/ih172-cards --limit 500)
 if grep -Fq "/dlwh/$name" <<<"$jobs" || grep -Eq '[[:space:]](pending|building|running|assigned)[[:space:]]' <<<"$jobs"; then
     echo 'A cards run exists or is active. Check its status.' >&2
