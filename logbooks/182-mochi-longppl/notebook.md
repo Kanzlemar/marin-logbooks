@@ -243,3 +243,20 @@ At 4K, 32× changes full loss by −0.01393 on shared selections, −0.00763 on 
 All four 64-GB200 training runs and 50 score jobs succeeded on the corrected grid. There were 30 failed reads of removed intermediate saves before the correction. For 8×, 32×, 1.5× and 2× respectively the training workers' Iris job durations were 1594, 1603, 1648 and 1614 seconds (roughly 115 GB200 hours combined, excluding evaluation). Each run used 536,870,912 tokens. The ordinary control was reused. Scores from all 50 files passed the row and token-sum checks. All 34 rescored reference files matched archived identities and target counts. The largest source-by-condition aggregate BPB change versus the prior archive was 0.000292.
 
 After verifying the four evaluations for each new recipe against the stored score files and the original metadata digests, removed steps 224900, 224916 and 224948 of those four runs. Deleted 15,711 objects totaling 3,355,364,748,878 bytes. All objects in the four retained final checkpoints at step 225012 matched their original sizes and ETags, totaling 1,118,456,521,539 bytes. Shared parents, previous control runs and the score files were untouched. No GPU work remains.
+
+### 27 December 2026 UTC — Weight tokens continuously
+
+Can weighting reduce uncertainty without losing the signal needed to choose a recipe? Use the [same frozen selectors, panel, four widths and five arms](https://github.com/marin-community/marin-logbooks/commit/39077abc1390df449b6de0494787956f3e370cc1). This is a retrospective test. D2048 hard-selection results are known. Use the existing per-token files only, without additional training or scoring.
+
+For a selector, let g be recent minus full loss and l the full loss, both in nats. Compute the following per-token weights. Take the maximum of the two selectors' weights after computing each independently. Average token losses with normalized weights within each source, then average the two sources equally. Reuse the weights across all models, widths and recipes.
+
+- Hard union of g > 2 and l < 2 within each selector, as before.
+- Product of sigmoids at (g − 2)/T and (2 − l)/T for T = 0.1, 0.25, 0.5, 1 and 2 nats.
+- Gain clipped to [0,5], also multiplied by exp(−l) as a separate variant.
+- Uniform weighting on all aligned tokens as a dilution control.
+
+Report effective sample size (inverse sum of squared normalized token weights), analogous concentration by document, and weight mass on the original picks. Give the paired 95% interval for each D2048 recipe change and average interval width over the four alternatives. Resample documents within source jointly across all methods, widths and recipes, 4000 draws.
+
+**Prediction.** Average smaller-width changes from ordinary. Measure signed effects, mean absolute error (MAE) over the four alternatives, the corresponding zero-change error, Pearson correlation across the four effects, Spearman rank correlation including ordinary and decision regret. Also compare every pair of widths. Raw MAEs on different weighted targets have different scales, so compare to zero and always evaluate each method's choice against the same original hard-union target. Lower regret is better. To pick a method before calculating D2048 weighted outcomes, leave one smaller width out at a time and choose the lowest average hard-target regret across these three predictions from the other two. Ties prefer hard, then lower temperatures in order, linear, confidence, uniform. Primary condition is the 4K suffix with single-save pilots. Keep the chosen method fixed for 64K, project exclusion and D2048 four-save sensitivity checks. No claim of statistical independence across arms, methods or widths.
+
+Run `HF_HUB_OFFLINE=1 uv run --no-sync python -m logbooks.182-mochi-longppl.weighting --archive ARCHIVE --selectors SELECTORS --scores RECIPES --books BOOKS.gz --code CODE.gz --condition 4k` with the previously scored panels and pinned cached tokenizers. Save the donor-only selection, then add `--verify` to include D2048. Repeat at 64k. Read only the equal-domain 4K selection for model choice.

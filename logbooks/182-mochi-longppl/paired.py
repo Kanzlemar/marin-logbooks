@@ -53,8 +53,8 @@ class Totals:
     all_bits: np.ndarray
 
 
-def partition(ends: list[np.ndarray], losses: list[np.ndarray]) -> Totals:
-    """Aggregate one target, keeping group definitions fixed across candidates."""
+def aligned_tokens(ends: list[np.ndarray], losses: list[np.ndarray]) -> tuple[list[np.ndarray], np.ndarray, np.ndarray]:
+    """Match token spans in bytes, aligning all losses on the selector intersection."""
     if len(ends) != len(losses) or len(ends) < 2:
         raise ValueError("Need selector boundaries and losses for Qwen and Mochi")
     for e, b in zip(ends, losses, strict=True):
@@ -73,6 +73,12 @@ def partition(ends: list[np.ndarray], losses: list[np.ndarray]) -> Totals:
         else:
             raise ValueError("Candidate token boundaries differ from both selector tokenizations")
     values = np.stack([b[idx] for idx, b in zip(indices, losses, strict=True)], axis=1)
+    return indices, widths, values
+
+
+def partition(ends: list[np.ndarray], losses: list[np.ndarray]) -> Totals:
+    """Aggregate one target, keeping group definitions fixed across candidates."""
+    indices, widths, values = aligned_tokens(ends, losses)
     counts = dict(documents=1, target_bytes=int(ends[0][-1]))
     picks = []
     for name, b, idx in zip(SELECTORS, losses[:2], indices[:2], strict=True):
@@ -107,12 +113,17 @@ class Draws:
     contributions: np.ndarray
 
 
-def paired_draws(source: str, docs: list[Totals]) -> Draws:
-    """Resample whole documents jointly across models, conditions and groups."""
-    n = len(docs)
+def document_weights(source: str, n: int) -> np.ndarray:
+    """Return the observed sample followed by deterministic document resamples."""
     rng = np.random.default_rng([analysis.SEED, analysis.NATURAL.index(source)])
     weights = np.ones((analysis.RESAMPLES + 1, n))
     weights[1:] = rng.multinomial(n, np.full(n, 1 / n), size=analysis.RESAMPLES)
+    return weights
+
+
+def paired_draws(source: str, docs: list[Totals]) -> Draws:
+    """Resample whole documents jointly across models, conditions and groups."""
+    weights = document_weights(source, len(docs))
     counts = {k: weights @ np.array([doc.counts[k] for doc in docs]) for k in docs[0].counts}
     grouped = np.einsum("rd,dgmt->rgmt", weights, np.stack([d.grouped for d in docs]))
     total = np.einsum("rd,dmt->rmt", weights, np.stack([d.all_bits for d in docs]))
@@ -203,9 +214,10 @@ def _identity(path: Path) -> tuple:
     return row["stage"], row["size"], row["checkpoint"], analysis.attention_settings(row)
 
 
-def _read(
+def documents_for_panel(
     panel: Panel, paths: list[Path], condition: str, tokenizers: list, *, exclude_overlap: str | None = None
-) -> tuple[Draws, str]:
+) -> tuple[dict[str, tuple[list[np.ndarray], list[np.ndarray]]], str]:
+    """Check corpus and score identities and retain losses in target order."""
     source = panel.source
     base = analysis._select(paths[0], [condition], [source])
     analysis._check_corpus(panel.corpus, base, [condition], [source], 0)
@@ -223,10 +235,17 @@ def _read(
             boundaries = {i: ref.token_ends(tok, row["target"]) for i, tok in enumerate(tokenizers) if tok is not None}
             ends = [boundaries[i] if tok is not None else boundaries[1] for i, tok in enumerate(tokenizers)]
             losses = [np.column_stack([scores[source, uid, c] for c in (condition, "full")]) for scores in rows]
-            documents[uid] = partition(ends, losses)
+            documents[uid] = (ends, losses)
     if exclude_overlap:
         del documents[overlapping_uid(next(iter(base.values())).dataset_hash, documents, exclude_overlap)]
-    return paired_draws(source, [documents[k] for k in sorted(documents)]), next(iter(base.values())).dataset_hash
+    return documents, next(iter(base.values())).dataset_hash
+
+
+def _read(
+    panel: Panel, paths: list[Path], condition: str, tokenizers: list, *, exclude_overlap: str | None = None
+) -> tuple[Draws, str]:
+    documents, digest = documents_for_panel(panel, paths, condition, tokenizers, exclude_overlap=exclude_overlap)
+    return paired_draws(panel.source, [partition(*documents[k]) for k in sorted(documents)]), digest
 
 
 def compare(
