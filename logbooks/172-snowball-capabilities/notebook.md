@@ -2220,3 +2220,96 @@ The [dispatch report](https://github.com/marin-community/marin-logbooks/blob/04e
 ```bash
 uv run --no-sync python -m experiments.post_training.capabilities172.constraint_distance scratch/span26-base --endpoint ih172-base-span26-any --mode report
 ```
+
+## 2026-12-27 Extra generation helps nearby carry more than distant permission decisions
+
+The release solved 43 of 48 nearby carry pairs with 4,096 generated tokens available. Twenty of those pairs needed more than 2,048 tokens for at least one correct answer. For distant permission decisions only one of the 26 successes needed the larger budget. A larger cap alone looks unlikely to solve the permission problem. The near read condition remains at floor.
+
+| Dispatch task | Direct 128 | Direct 2,048 | Thinking 2,048 | Thinking 4,096 | Same 4,096 run censored at 2,048 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Read short | 8 | 9 | 26 | 39 | 33 |
+| Read near | 0 | 0 | 1 | 0 | 0 |
+| Read far | 0 | 0 | 6 | 11 | 6 |
+| Carry short | 32 | 31 | 48 | 48 | 48 |
+| Carry near | 0 | 11 | 18 | 43 | 23 |
+| Carry far | 0 | 13 | 43 | 46 | 42 |
+| Permission short | 1 | 1 | 43 | 43 | 43 |
+| Permission near | 0 | 17 | 43 | 42 | 40 |
+| Permission far | 0 | 8 | 21 | 26 | 25 |
+| Permission in one turn | 0 | 1 | 48 | 48 | 48 |
+| Final values supplied | 27 | 26 | 48 | 48 | 48 |
+
+Each cell counts complete pairs out of 48. The two independent thinking runs differ by +52.1 points on near carry (25 wins, zero losses, paired 95% bootstrap interval +39.6 to +66.7) and +10.4 on far permissions (nine wins, four losses, −4.2 to +25.0). Holding the longer run's outputs fixed and scoring late answers as failures gives smaller differences, +41.7 points (+27.1 to +56.2) and +2.1 (0 to +6.2). The latter comparison describes when a correct answer finished on this run. It cannot predict another decode.
+
+Across all 1,056 requests per setting, 126 original cutoffs finished on the longer run. Of those, 73 finished within 2,048 tokens. Another 34 previously completed responses hit the new cap. Temperature zero did not ensure repeatable outputs under concurrent serving. A comparison across independently batched decodes mixes the effect of the cap with generation variability.
+
+| Template directive and cap | Generated tokens | Cutoffs | Responses flagged with reasoning |
+| --- | ---: | ---: | ---: |
+| Direct 128 | 60,071 | 337 | 24 |
+| Direct 2,048 | 150,109 | 16 | 221 |
+| Thinking 2,048 | 969,900 | 279 | 1,056 |
+| Thinking 4,096 | 1,354,053 | 187 | 1,056 |
+
+The direct setting requests `/nothink` through the release template. It does not enforce a decoder constraint. After observing the short direct run, we added the equal-cap direct comparison to separate the template from the generation limit. Even at 2,048 tokens, direct lost 42 of 43 previously correct short permission pairs. Just one of those regressions hit the cap. The strict score includes formatting. A failure does not by itself establish which part of the request the model misunderstood.
+
+### Reproduce the budget comparison
+
+We kept the original standard run. The [extended and direct clients](https://github.com/marin-community/marin-logbooks/tree/c31f04463d8f46d0e9737d82237c300964d6f333/experiments/post_training/capabilities172) ran with 40 workers each on the serving release. [Matched direct](https://github.com/marin-community/marin-logbooks/tree/a38438a4d6e9ab047fcc81b32225d1f356dc21c6/experiments/post_training/capabilities172) also used 40 workers. The [comparison](https://github.com/marin-community/marin-logbooks/blob/08de654dda5251804983f26f977068ab7c16632c/experiments/post_training/capabilities172/dispatch_comparison.py) verifies request hashes, model and endpoint, rejects partial panels, and counts changes on the same dispatch. The private response file SHA-256 values are `49cef727aeb99006b6670e199c1edf6b25f287591a49ca793b64a53d553b2d4c` (direct), `88673deb0f101801fa1b51066ffbc45ff16776a95027945c1440d7e044ee3775` (matched direct) and `dd16de28c5af18a41554fc806344cffaa961df1d2183cc0eb2547f8e0b2fdc12` (extended).
+
+```bash
+mod=experiments.post_training.capabilities172
+dir=scratch/span26-base
+endpoint=ih172-base-span26-any
+for condition in direct extended no-thinking
+do
+    uv run --no-sync python -m "$mod.constraint_distance" "$dir" --endpoint "$endpoint" --condition "$condition" --workers 40 --mode collect
+    uv run --no-sync python -m "$mod.dispatch_comparison" --left "$dir" "$endpoint" release standard --right "$dir" "$endpoint" release "$condition"
+done
+uv run --no-sync python -m "$mod.dispatch_comparison" --left "$dir" "$endpoint" release extended --right "$dir" "$endpoint" release extended --right-cap 2048
+```
+
+## 2026-12-27 Test active request count and when to teach state updates
+
+### Hold the travel answer width fixed
+
+The [travel panel and two new SFT arms](https://github.com/marin-community/marin-logbooks/tree/2ddfefff2e153fbf69488a75f37e95e2f3416109/experiments/post_training/capabilities172) use synthetic records. The evaluation covers 30 trips with two versions each, six trips per edit operation. One early fact or preference flips, and only one final service changes. The edit either adds an option, switches it, withdraws a switch, makes an exception or applies a condition. The inventory assigns a new code to each option per trip. The requested output has 16 fields, with 00 for unbooked services. Every target takes 31 tokens with the release tokenizer.
+
+The primary comparison varies booked services from 1 through 2, 4, 8 and 16 over four user turns. All prompts still mention 16 services. Changing Book to Skip holds the number of instructions fixed within a trip. The experiment varies the number of positive selections, including how often the model can use a default. It does not isolate a pure memory capacity.
+
+* Compare one message, four turns, option-name reconstruction, and execution given the resolved options. The latter two are diagnostics with different output or input content.
+* At 2 and 16 active services also compare 2 against 8 turns, and move unrelated inventory before or after the first selection at matched length. The turn comparison includes the extra chat markers and acknowledgments.
+* Require both answers to pass on the same trip. Report the changed field and the other 15 fields separately. Keep cutoffs in the denominator. Bootstrap whole trips within operation. Treat operation breakdowns as exploratory.
+
+The direct 128-token control ran on `ih172-base-span26-any` with 72 workers. All 1,680 answers hit the cap, including the resolved-state control (215,040 generated tokens, private file SHA-256 `e3d55437fa9e815d8953a629657ab0d949c398f76bd2bf0ef9b0e2921cde7c39`). This condition cannot distinguish loads. After previews, Iris accepted a separate 54-minute batch server `/dlwh/ih172-base-travel27-any` at 05:21 UTC for the two larger budgets, with [source](https://github.com/marin-community/marin-logbooks/tree/08de654dda5251804983f26f977068ab7c16632c/experiments/post_training/capabilities172) and the same release and four-H100 configuration.
+
+```bash
+src=experiments/post_training/capabilities172
+mod=experiments.post_training.capabilities172
+uv run --no-sync python -m "$mod.travel_eval" scratch/travel27-base --endpoint ih172-base-span26-any --condition direct --receipt release --workers 72 --mode collect
+bash "$src/serve_transfer.sh" --any-region base-travel27 base
+for condition in standard extended
+do
+    uv run --no-sync python -m "$mod.travel_eval" scratch/travel27-base --endpoint ih172-base-travel27-any --receipt release --condition "$condition" --workers 80 --mode collect
+done
+```
+
+Use `--mode report` on completed panels. Add `--reference scratch/travel27-base ih172-base-travel27-any release standard` to compare a second condition with the release at 2,048 tokens.
+
+### Teach updates on display cards and measure transfer
+
+Both new arms use the same 1,024 synthetic four-turn chats with seed 17226, including an interim audience change endorsed by both editors. Each editor then proposes a different final value. The authorized editor may speak first or last. Explicit supervises a state record before the final artifact. Incremental also supervises the current state at each previous assistant turn. The user messages, visible replies and supervised final turn match across the two new arms. The earlier History and Reminder arms have shorter conversations, so they serve as external controls.
+
+| Arm | Total tokens before padding | Supervised tokens | Longest sequence | Training JSONL SHA-256 |
+| --- | ---: | ---: | ---: | --- |
+| Explicit | 415,822 | 165,649 | 452 | `02eff72c5235feb6715301ac200e4247e38de3f3155f5747282065cc5184f1d8` |
+| Incremental | 655,301 | 405,128 | 691 | `e1c3af43499d60b25ac92fa6c2164a5058bcba791f888a058f73df7bf934509c` |
+
+Local validation used the recipe's Levanter assistant mask and pinned release tokenizer on every conversation. Both fit the 1,024-token context. Incremental supplies 2.45 times as many supervised tokens and provides previous state records in training context. The contrast tests that combined intervention. The transfer prompts provide no state records from the training conversations.
+
+Both previews used version `2026.12.27.1`, the release initializer, four eight-H100 nodes, 16 updates of 64 examples, the same peak learning rate of 0.000002 and offline W&B. Iris accepted `/dlwh/ih172-cards-explicit-20261227-1` at 05:16 UTC. Its training child `run_levanter_train_lm-da55bcac` started four workers. Incremental remains conditional on verified completion and export of Explicit.
+
+```bash
+bash "$src/run_cards.sh" explicit preview
+bash "$src/run_cards.sh" incremental preview
+bash "$src/run_cards.sh" explicit submit
+```
