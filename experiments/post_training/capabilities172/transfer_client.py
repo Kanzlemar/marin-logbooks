@@ -37,6 +37,11 @@ class Task:
 
 
 @dataclass(frozen=True)
+class DirectTask(Task):
+    """Request a direct answer without opening a reasoning span."""
+
+
+@dataclass(frozen=True)
 class SampledTask:
     """A separately seeded sample of an independent conversation."""
 
@@ -147,7 +152,7 @@ def _request(task: Task | SampledTask, binding: Binding, budget: Budget) -> dict
         "temperature": 0,
         "top_p": 1.0,
         "max_tokens": budget.max_completion_tokens,
-        "chat_template_kwargs": {"enable_thinking": True},
+        "chat_template_kwargs": {"enable_thinking": not isinstance(task, DirectTask)},
     }
     if isinstance(task, SampledTask):
         request["temperature"] = task.temperature

@@ -106,15 +106,29 @@ def summarize(panel: list[Trial], rows: dict) -> dict:
     }
 
 
+def dispatch_panel(panel: list[Trial], condition: str) -> evaluation.Panel:
+    """Keep the original prompt order and bind each generation setting to its own file."""
+    tasks = [t.task for t in panel]
+    if condition == "direct":
+        tasks = [client.DirectTask(t.id, t.messages) for t in tasks]
+    budget = {"standard": BUDGET, "extended": client.Budget(4096, 4096, 8192), "direct": client.Budget(128, 4096, 8192)}[
+        condition
+    ]
+    return evaluation._panel("distance", budget, tasks)
+
+
 @click.command()
+@click.option("--condition", type=click.Choice(["standard", "extended", "direct"]), default="standard")
 @click.argument("directory", type=click.Path(path_type=Path))
 @click.option("--endpoint", required=True)
 @click.option("--receipt", type=click.Path(path_type=Path, exists=True, dir_okay=False))
 @click.option("--workers", type=click.IntRange(1, 96), default=48)
 @click.option("--mode", type=click.Choice(["preview", "collect", "report"]), required=True)
-def main(directory: Path, endpoint: str, receipt: Path | None, workers: int, mode: str) -> None:
+def main(directory: Path, endpoint: str, receipt: Path | None, workers: int, mode: str, condition: str) -> None:
     panel = trials()
-    plan = evaluation._panel("distance", BUDGET, [t.task for t in panel])
+    plan = dispatch_panel(panel, condition)
+    if condition != "standard":
+        directory = directory / condition
     rows = state_eval.collect_or_load(directory, [plan], evaluation.model(receipt), endpoint, workers, mode)
     if mode == "report":
         click.echo(json.dumps(summarize(panel, rows), sort_keys=True))
