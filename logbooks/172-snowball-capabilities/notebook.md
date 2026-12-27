@@ -2716,3 +2716,39 @@ Both extended runs used 80 clients. At 2,048 tokens Reminder used 56 and the rel
 ```bash
 uv run --no-sync python -m experiments.post_training.capabilities172.travel_eval scratch/travel27-reminder --endpoint ih172-reminder-span26-any --receipt scratch/reminder-hf26.manifest --condition extended --mode report --reference scratch/travel27-base ih172-base-travel27-any release extended
 ```
+
+## 2026-12-27 History and Reminder had similar travel scores at 2048 tokens
+
+History passed 47 of 270 trip pairs across nine short history conditions. Reminder passed 43. History gained 21 and lost 17 relative to Reminder. When both finished, each gained five pairs over the other. The paired difference of +1.5 percentage points (95% interval −3.0 to +5.9) leaves the effect of supplying the resolved answer during training uncertain.
+
+The release passed 26 pairs. History gained 33 pairs over the release and lost 12 (+7.8 points, +4.1 to +11.5). Every gain involved an unfinished release reply. On 11 of the 12 losses both models finished. History left 176 pairs incomplete, Reminder 177 and the release 233. The gap in completion limits what we can infer about recall.
+
+### Four user turns
+
+Each row counts pairs out of 30. Both versions must pass. The last four columns show History diagnostics. The final column supplies the resolved selections in a separate prompt.
+
+| Active services | Release | Reminder | History | Changed field | Other 15 fields | Incomplete | With selections |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 0 | 0 | 0 | 0 | 0 | 28 | 13 |
+| 2 | 0 | 0 | 0 | 1 | 1 | 28 | 10 |
+| 4 | 0 | 0 | 2 | 3 | 2 | 23 | 20 |
+| 8 | 0 | 3 | 4 | 4 | 5 | 24 | 13 |
+| 16 | 4 | 5 | 0 | 6 | 1 | 16 | 22 |
+
+Across these five primary conditions History passed 6 of 150, versus 8 for Reminder and 4 for the release. History minus Reminder was −1.3 points (−5.3 to +2.7), and History minus release was +1.3 points (−2.0 to +4.7). At 16 active services History passed 20 pairs in two turns, none in four and 17 in eight. That dip warrants checking at the larger budget. At two services History passed two pairs in both the two- and eight-turn conditions.
+
+### Collection and checks
+
+History generated 2,955,074 tokens with 820 cutoffs across 1,680 replies. The collector used 56 workers and retained all 340 replies from before preemption byte for byte. The validated private file has SHA-256 `0c17ad67ece2a5a4e95108828222a83f10d58197fdfbcef4cd80f39e9cb8a891`. We started the planned exploratory 4,096-token check on the same server with 80 workers and a separate file.
+
+```bash
+mod=experiments.post_training.capabilities172.travel_eval
+dir=scratch/travel27-history
+ep=ih172-history-span26-any
+receipt=scratch/history-hf26.manifest
+uv run --no-sync python -m "$mod" "$dir" --endpoint "$ep" --receipt "$receipt" --condition standard --mode report --reference scratch/travel27-base ih172-base-travel27-any release standard
+uv run --no-sync python -m "$mod" "$dir" --endpoint "$ep" --receipt "$receipt" --condition standard --mode report --reference scratch/travel27-reminder ih172-reminder-span26-any scratch/reminder-hf26.manifest standard
+uv run --no-sync python -m "$mod" "$dir" --endpoint "$ep" --receipt "$receipt" --condition extended --workers 80 --mode collect
+```
+
+Use the [paired calculation](#2026-12-27-most-reminder-travel-gains-came-from-unfinished-release-replies) with History as the right panel and each reference as the left panel. Resample the same 30 trips within edit operation, keeping all conditions of a trip together.
