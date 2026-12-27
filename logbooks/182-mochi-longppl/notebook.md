@@ -336,3 +336,20 @@ The [controlled build](https://github.com/marin-community/marin-logbooks/commit/
 ### Extend the earlier Mochiko comparison
 
 Use `extension --archive ARCHIVE --scores SCORES --books BOOKS.gz --code CODE.gz` then add `--parent-attempt 1` for the new Mochi results. Report changes from the parents using all continuation bytes and paired resampling, with each source contributing half. Show change in short and full loss alongside the change in gain to distinguish improvements with context from degradation on the suffix. Pilot score filenames and averaging conventions follow the previous forecast.
+
+### Ladder and 397B comparison
+
+[Extension analysis](https://github.com/marin-community/marin-logbooks/commit/ec29751cd7c7ab5202b7b84a9d12d7113d077968), output SHA256 `a16674ddd1476854eac6c3cc819f6cfd0ecd343925ecad959eeea16c3f88c705`. Endpoint minus parent in thousandths of a bit per byte. The endpoint averages four saves. The parent is a single checkpoint at each width. Negative changes in loss and positive changes in gain are improvements.
+
+| Width | Full loss | 4K loss | 4K gain [95%] | 64K loss | 64K gain [95%] |
+|---|---:|---:|---:|---:|---:|
+| 768 | −4.85 | −2.43 | 2.42 [1.76, 3.15] | −2.89 | 1.95 [1.38, 2.52] |
+| 1024 | −4.66 | −1.01 | 3.64 [2.85, 4.49] | −2.19 | 2.47 [1.85, 3.14] |
+| 1536 | −7.91 | −0.22 | 7.69 [6.11, 9.40] | −1.09 | 6.82 [5.40, 8.42] |
+| 2048 | −4.60 | −0.81 | 3.79 [2.96, 4.72] | −1.04 | 3.56 [2.79, 4.34] |
+
+The 4K gains after extension were .05001, .04934, .04631 and .04667 BPB. D1536 started at just .03862 versus .04288 at D2048. The jump in D1536 improvement comes in part from the starting point. The data support improving loss with extension at every width but do not show monotone growth in the benefit.
+
+Launched the [parent, endpoint and 35B control](https://github.com/marin-community/marin-logbooks/commit/ccdd1be93895309e1f1725caa4b5e3bc269a113b) as `lp182-mochi-parent-1`, `lp182-mochi-end-1` and `lp182-q35-controls-1`. The controlled panel matched its compressed checksum after upload.
+
+**Larger comparator.** Use the [official 397B-A17B FP8 weights](https://huggingface.co/Qwen/Qwen3.5-397B-A17B-FP8/tree/ea5b4f81096f3901c91dea97f81324302495781d), a post-trained, quantized model. No public base variant at this size was found. The two Qwen tokenizer fingerprints matched after disabling normalization. Score raw continuation token IDs, one temporary East 02A node (8 H100s, 64 CPU, 1100 GB RAM and 1200 GB disk, six-hour limit). Create an isolated Python 3.12 environment with vLLM 0.34.0 and run `large_qwen --worker-python /tmp/lp182-vllm/bin/python --controls CONTROLS --job lp182-q397-1` from the GPU environment. TP8, chunked prefill, compilation and graphs enabled. Some natural sequences fill 262,144 positions, so score the last label from its requested decode log probability. Check the shortcut against ordinary prompt log probabilities on a short prefix first. No permanent model replica. Both precision and post-training can influence comparison with the smaller control.
