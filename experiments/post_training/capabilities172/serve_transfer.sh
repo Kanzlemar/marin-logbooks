@@ -16,8 +16,13 @@ elif [[ ${1:-} == --state ]]; then
     timeout_hours=0.34
     shift
 fi
+suffix=
+if [[ ${1:-} == --any-region ]]; then
+    suffix=-any
+    shift
+fi
 if [[ $# -lt 2 || $# -gt 3 || ! "$1" =~ ^[a-z0-9-]+$ || ( $# == 3 && "$3" != --dry-run ) ]]; then
-    echo 'Usage: serve_transfer.sh [--supplement|--state|--revision] RUN_TAG base|pretrained|TERMINAL_JSON [--dry-run]' >&2
+    echo 'Usage: serve_transfer.sh [--supplement|--state|--revision] [--any-region] RUN_TAG base|pretrained|TERMINAL_JSON [--dry-run]' >&2
     exit 2
 fi
 unset HF_TOKEN WANDB_API_KEY
@@ -48,8 +53,12 @@ PY
 )"
     flags=(--tokenizer "$base@$revision")
 fi
+placement=(--target-cluster "$target")
+if [[ -n "$suffix" ]]; then
+    placement=()
+fi
 uv run --no-sync marin-serve iris "$model" --served-model-name "$model" \
-    --name "ih172-$1" --cluster marin --target-cluster "$target" --priority batch \
+    --name "ih172-$1$suffix" --cluster marin "${placement[@]}" --priority batch \
     --gpu H100x4 --cpu 32 --memory 256g --disk 320g \
     --tensor-parallel-size 1 --data-parallel-size 4 --vllm-source marin-fork \
     --vllm-arg=--reasoning-parser=grug --vllm-arg=--enable-expert-parallel \
