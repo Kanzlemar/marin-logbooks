@@ -1,0 +1,302 @@
+# Copyright The Marin Authors
+# SPDX-License-Identifier: Apache-2.0
+
+import argparse
+import asyncio
+import json
+import os
+import re
+import subprocess
+import sys
+import time
+from collections import Counter, defaultdict
+from pathlib import Path
+from tempfile import TemporaryDirectory
+
+from iris.client.client import iris_ctx
+from iris.cluster.client.job_info import get_job_info
+from iris.resources.state import JobState
+from pydantic import TypeAdapter
+from rigging.filesystem.storage_path import StoragePath
+from rigging.secrets import get_secret
+from rolloutengine.agents.pi.worker import WORKER_PI_VERSION, _pi_package
+from taskforge.llm.client import ModelUnavailable
+from taskforge.llm.glm_client import GlmClient
+from taskforge.llm.policy import EffortPlacement, LLMPolicy, LLMProviderConfig
+from taskforge.policy import load_policy
+from taskforge.wiring import endpoint_source
+
+MODULES = ("numpy", "pandas", "scipy", "sklearn", "matplotlib")
+HERE = Path(__file__).parent
+POOL_METRICS = re.compile(rb"MACHINE_POOL created=(\d+) reused=(\d+) reset_failures=(\d+) peak=(\d+)")
+
+
+def load(root, path):
+    return json.loads((root / path).read_text())
+
+
+def agentic_groups(root, encoder_receipt):
+    writer = root / "w0/writer-p9-v6"
+    rows = load(root, "p0/w0-structural-admission-v2.json")
+    images = {item["image"]: item for item in load(root, "p0/image-preflight-v1.json")}
+    encoder = load(writer, encoder_receipt)
+    flags = frozenset(encoder["flagged_seed_ids"])
+    seen = set()
+    counts = Counter()
+    outcomes = Counter()
+    cohorts = defaultdict(list)
+    for row in rows:
+        family = row["family"]
+        if row["reason"]:
+            outcomes[f"{family}/{row['reason']}"] += 1
+            continue
+        image = images.get(row["image"], {})
+        if image.get("startup") != "ready":
+            outcomes[f"{family}/image_unavailable"] += 1
+            continue
+        if image.get("guest_pi"):
+            outcomes[f"{family}/canonical_pi_lacks_persistent_guest_process"] += 1
+            continue
+        if family == "ds-1000" and not all(image.get("modules", {}).get(name, False) for name in MODULES):
+            outcomes[f"{family}/missing_ds_modules"] += 1
+            continue
+        if encoder["families"].get(family, {}).get("submitted") != 20:
+            outcomes[f"{family}/encoder_pending"] += 1
+            continue
+        if row["seed"] in flags:
+            outcomes[f"{family}/encoder_flagged"] += 1
+            continue
+        if counts[family] >= 5:
+            continue
+        resource = StoragePath(row["proposal"].removesuffix(".proposal.json") + ".resources") / "seed/env.json"
+        seed = json.loads(resource.read_text())
+        identity = (seed["source_id"], seed["task_id"])
+        if identity in seen:
+            continue
+        seen.add(identity)
+        role = "deepseek" if counts[family] % 2 == 0 else "mistral"
+        cohorts[family, role, row["image"]].append(row["proposal"])
+        counts[family] += 1
+    print("P0_AGENTIC_ADMISSION", json.dumps({"selected": counts, "excluded": outcomes}, sort_keys=True), flush=True)
+    return cohorts
+
+
+def chat_groups(root, families):
+    cohorts = defaultdict(list)
+    for family in families:
+        index = root / "p0/chat-briefs-v1" / family / "sample.json"
+        supplement = root / "p0/chat-briefs-supplement" / family / "sample.json"
+        if supplement.exists():
+            index = supplement
+        if not index.exists():
+            print("P0_CHAT_DEFERRED", family, "awaiting source seed", flush=True)
+            continue
+        sample = json.loads(index.read_text())["sample"]
+        for ordinal, item in enumerate(sample):
+            role = "deepseek" if ordinal % 2 == 0 else "mistral"
+            cohorts["chat", role, None].append(item["proposal"])
+    return cohorts
+
+
+def setup_pi(folder):
+    version = subprocess.run(["node", "--version"], check=True, capture_output=True, text=True).stdout.strip()
+    packages = [f"@earendil-works/pi-coding-agent@{WORKER_PI_VERSION}"]
+    if not version.startswith("v26."):
+        packages.insert(0, "node@26.0.0")
+    subprocess.run(["npm", "install", "--prefix", str(folder), "--no-audit", "--no-fund", *packages], check=True)
+    os.environ["PATH"] = str(folder / "node_modules/.bin") + os.pathsep + os.environ["PATH"]
+    _pi_package()
+
+
+async def transport(root):
+    policy = load_policy(Path("lib/taskforge/src/taskforge/policy/defaults"))
+    base = {
+        key.removeprefix("provider."): value
+        for key, value in policy.entries.items()
+        if key.startswith("provider.") and key not in ("provider.unavailable_wait", "provider.pool")
+    }
+    base.update(max_attempts=1, hold_timeout=0)
+    key = get_secret("GLM_API_KEY") or "unused"
+    messages = [{"role": "user", "content": "Return the single integer 7."}]
+    reports = {}
+    for role in ("deepseek", "mistral"):
+        cfg = json.loads((HERE / "overlays" / f"{role}-author.json").read_text())
+        model = cfg["author.model"]
+        placement = EffortPlacement(cfg["author.reasoning_effort_placement"])
+        source = endpoint_source(None, cfg["author.relay_job"], key, model, "high")
+        provider = TypeAdapter(LLMProviderConfig).validate_python({**base, "model": model})
+        async with GlmClient(source, provider, limit_output=False, effort=placement) as client:
+            try:
+                reply = await client.complete(messages, LLMPolicy(max_tokens=2048, max_continuations=0, temperature=0))
+                encoded = await client.tokenize({"messages": messages, "add_generation_prompt": True})
+            except ModelUnavailable as error:
+                report = {
+                    "model": model,
+                    "effort_placement": placement,
+                    "attempts": [attempt.outcome for attempt in error.attempts],
+                }
+            else:
+                report = {
+                    "model": model,
+                    "effort_placement": placement,
+                    "finish_reason": reply.finish_reason,
+                    "answer_is_seven": reply.content.strip().rstrip(".") == "7",
+                    "completion_tokens": reply.usage.completion_tokens,
+                    "tokenizer_ok": bool(encoded.get("tokens")),
+                }
+            reports[role] = report
+    (root / "p0/transport-v1.json").write_text(json.dumps(reports, sort_keys=True))
+    print("P0_TRANSPORT", json.dumps(reports, sort_keys=True), flush=True)
+
+
+async def sample_sandboxes(output, stop):
+    job = get_job_info()
+    assert job is not None
+    client = iris_ctx().client
+    prefix = job.job_id.to_wire() + "/shellbox-"
+    peak = samples = 0
+    while True:
+        try:
+            jobs = await asyncio.to_thread(client.list_jobs, state=JobState.RUNNING, prefix=prefix, limit=150)
+        except Exception as error:
+            print("P0_SANDBOX_SAMPLE_UNAVAILABLE", type(error).__name__, flush=True)
+        else:
+            samples += 1
+            peak = max(peak, len(jobs))
+        if stop.is_set():
+            break
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=15)
+        except TimeoutError:
+            continue
+    receipt = {"peak_running_sandboxes_sampled": peak, "samples": samples, "sample_seconds": 15}
+    (output / "sandbox-samples.json").write_text(json.dumps(receipt, sort_keys=True))
+    print("P0_SANDBOX_PEAK", json.dumps(receipt, sort_keys=True), flush=True)
+
+
+async def drive(root, output, groups, work, phase, prepare):
+    if phase == "agentic" and not prepare:
+        await transport(root)
+    gate = asyncio.Semaphore(3)
+
+    async def cohort(index, key, proposals):
+        family, role, image = key
+        policy = json.loads((HERE / "overlays" / f"{role}-author.json").read_text())
+        policy.update({
+            "proposals.environments": ["container", "reasoning"],
+            "proposals.verifications": ["code", "decision_model", "answer_in_box"],
+            "sandbox.agent_harness": "worker-pi",
+            "sandbox.task_images": [image] if image else [],
+            "adversary.roster": ["false_accept", "false_reject"],
+        })
+        name = f"{family}-{role}-{index:02d}"
+        folder = work / name
+        folder.mkdir()
+        overlay = folder / "overlay.json"
+        overlay.write_text(json.dumps(policy))
+        sample = folder / "sample.json"
+        sample.write_text(
+            json.dumps({"sample": [{"rank": index, "proposal": uri} for index, uri in enumerate(proposals, 1)]})
+        )
+        destination = output / name
+        (root / "p0" / "driver-inputs" / phase / name / "sample.json").write_text(sample.read_text())
+        print("P0_COHORT", name, len(proposals), flush=True)
+        if prepare:
+            return
+        async with gate:
+            if image:
+                pool, concurrency = "12", "2"
+            else:
+                pool, concurrency = "48", "8"
+            started = time.time()
+            driver = await asyncio.create_subprocess_exec(
+                sys.executable,
+                "-m",
+                "taskforge.driver",
+                "run",
+                "--inputs",
+                str(sample),
+                "--output",
+                str(destination),
+                "--policy",
+                str(overlay),
+                "--work-dir",
+                str(folder / "work"),
+                "--arm",
+                "S",
+                "--pool",
+                pool,
+                "--concurrency",
+                concurrency,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.STDOUT,
+                limit=1024 * 1024,
+            )
+            stats = {}
+            recoveries = 0
+            assert driver.stdout is not None
+            async for line in driver.stdout:
+                sys.stdout.buffer.write(line)
+                sys.stdout.buffer.flush()
+                if b"left in availability window, retrying in" in line:
+                    recoveries += 1
+                if metrics := POOL_METRICS.search(line):
+                    stats = dict(
+                        zip(("created", "reused", "reset_failures", "peak"), map(int, metrics.groups()), strict=True)
+                    )
+            status = await driver.wait()
+            receipt = {
+                "family": family,
+                "author": role,
+                "started": started,
+                "finished": time.time(),
+                "pool_capacity": int(pool),
+                "pool": stats,
+                "backoff_events": recoveries,
+                "exit_code": status,
+            }
+            (destination / "cohort-metrics.json").write_text(json.dumps(receipt, sort_keys=True))
+            print("P0_COHORT_METRICS", name, json.dumps(receipt, sort_keys=True), flush=True)
+            if status:
+                raise RuntimeError(f"P0 driver failed for {name}")
+
+    stop = asyncio.Event()
+    monitor = None if prepare else asyncio.create_task(sample_sandboxes(output, stop))
+    try:
+        results = await asyncio.gather(
+            *(cohort(i, key, tasks) for i, (key, tasks) in enumerate(groups.items(), 1)), return_exceptions=True
+        )
+    finally:
+        stop.set()
+        if monitor is not None:
+            await monitor
+    failures = [item for item in results if isinstance(item, Exception)]
+    if failures:
+        raise ExceptionGroup("P0 cohorts failed", failures)
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Stage or run an admitted P0 phase")
+    parser.add_argument("--root", required=True)
+    parser.add_argument("--output", required=True)
+    parser.add_argument("--phase", choices=("agentic", "chat"), required=True)
+    parser.add_argument("--encoder-receipt")
+    parser.add_argument("--chat-families", nargs="*")
+    parser.add_argument("--prepare", action="store_true")
+    args = parser.parse_args()
+    root = StoragePath(args.root)
+    groups = (
+        agentic_groups(root, args.encoder_receipt) if args.phase == "agentic" else chat_groups(root, args.chat_families)
+    )
+    if not groups:
+        raise ValueError(f"No admitted {args.phase} cohort")
+    with TemporaryDirectory(prefix="taskforge-188-p0-") as directory:
+        work = Path(directory)
+        if args.phase == "agentic" and not args.prepare:
+            setup_pi(work)
+        os.environ["GLM_RELAY_JOB"] = "/serve/teacher-deepseek-west-188"
+        asyncio.run(drive(root, StoragePath(args.output), groups, work, args.phase, args.prepare))
+
+
+if __name__ == "__main__":
+    main()

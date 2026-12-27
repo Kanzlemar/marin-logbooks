@@ -6,14 +6,17 @@
 import argparse
 import json
 from collections.abc import Iterator
+from dataclasses import replace
 
 from overlap import FIRST_PARTY_LICENSE, repair_license, repair_overlap
 from rigging.filesystem.storage_path import StoragePath
-from taskcompendium.models import TaskSpec
+from taskcompendium.grader import verifyit_package
+from taskcompendium.models import TaskSpec, VerifyitGrader, judge_spec
 from taskforge.model.workpiece import WORKPIECE, Terminal
 from taskforge.stages.rules import passed
 
 from experiments.datakit.decontam.prepare_eval_corpus import _write_parquet
+from experiments.post_training.task_curation.datasets.taskforge import HOSTED_COUNTERPARTS
 from experiments.post_training.task_curation.prebuilt import TASK_SPEC_COLUMN
 
 COUNTERPARTS = ("author", "solver", "adversary", "solve_review", "validation_judge", "qc_review", "rl_judge")
@@ -54,8 +57,18 @@ def record(entry: dict) -> dict:
         license_id = repair_license(upstream["license"], upstream["restricted"], overlap)
     persisted = WORKPIECE.dump_python(workpiece, mode="json")
     rounds = [item for item in persisted["evidence"] if item["task_digest"] == submission.digest]
+    task = submission.task
+    if (judge := judge_spec(task.grader)) is not None:
+        if not isinstance(task.grader, VerifyitGrader) or task.grader.placement is not None:
+            raise ValueError(f"Expected a host judge for {workpiece.id}")
+        if author not in HOSTED_COUNTERPARTS or judge.model not in ("", counterpart):
+            raise ValueError(f"Cannot bind the hosted counterpart for {workpiece.id}")
+        hosted = HOSTED_COUNTERPARTS[author]
+        package = verifyit_package(replace(judge, model=hosted))
+        task = task.model_copy(update={"grader": package.grader})
+        roles["rl_judge"]["endpoint_model"] = hosted
     return {
-        TASK_SPEC_COLUMN: submission.task.model_dump_json(),
+        TASK_SPEC_COLUMN: task.model_dump_json(),
         "family": entry["family"],
         "benchmark": entry["benchmark"],
         "mode": entry["mode"],

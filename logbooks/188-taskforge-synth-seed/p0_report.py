@@ -1,0 +1,99 @@
+# Copyright The Marin Authors
+# SPDX-License-Identifier: Apache-2.0
+
+import argparse
+import asyncio
+import json
+from collections import Counter, defaultdict
+
+from rigging.filesystem.storage_path import StoragePath
+from rolloutengine.models import GradedRollout
+from taskforge.driver import input_key
+from taskforge.effects.events import Resolved, Retrying
+from taskforge.effects.log import JsonlSink
+from taskforge.model.llm import Completion
+from taskforge.model.workpiece import WORKPIECE
+from taskforge.resources.rollouts import SolverRollout
+
+
+def tokens(event):
+    if isinstance(event.value, Completion):
+        return event.value.usage.completion_tokens
+    if isinstance(event.value, GradedRollout):
+        return sum(
+            step.turn.usage.completion_tokens
+            for conversation in event.value.rollout.conversations
+            for step in conversation.steps
+            if step.turn.usage
+        )
+    return 0
+
+
+async def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--root", required=True)
+    parser.add_argument("--phase", required=True, choices=("agentic", "chat"))
+    parser.add_argument("--runs", required=True)
+    args = parser.parse_args()
+    root = StoragePath(args.root)
+    runs = StoragePath(args.runs)
+    cohorts = (root / "p0/driver-inputs" / args.phase).glob("*/sample.json")
+    here = defaultdict(Counter)
+    transcripts = []
+    receipt = []
+    for sample in cohorts:
+        run = runs / sample.parent.name
+        metrics = run / "cohort-metrics.json"
+        if metrics.exists():
+            receipt.append(json.loads(metrics.read_text()))
+        for row in json.loads(sample.read_text())["sample"]:
+            key = input_key(row["proposal"])
+            family = key.parts[0]
+            counts = here[family]
+            counts["scheduled"] += 1
+            result = run / str(key)
+            status = result / "workpiece.json"
+            if not status.exists():
+                continue
+            workpiece = WORKPIECE.validate_json(status.read_text())
+            counts[f"terminal:{workpiece.terminal or 'in_progress'}"] += 1
+            for evidence in workpiece.evidence:
+                if evidence.lowering_error:
+                    counts[f"lowering:{evidence.lowering_cause or 'unknown'}"] += 1
+                for trial in evidence.solver:
+                    outcome = trial.grade.status if trial.grade else "no_grade"
+                    counts[f"solver:{trial.cause or outcome}"] += 1
+                for control in evidence.controls:
+                    counts["controls:met" if control.met else "controls:unmet"] += 1
+                for adversary in evidence.adversary:
+                    counts[f"adversary:{adversary.status}"] += 1
+            for decision in workpiece.decisions:
+                counts[f"decision:{decision.kind}"] += 1
+                if category := getattr(decision, "category", None):
+                    counts[f"rejection:{category}"] += 1
+            events = result / "events.jsonl"
+            if not events.exists():
+                continue
+            transcripts.append(str(events))
+            for record in await JsonlSink(str(events)).read():
+                event = record.event
+                if isinstance(event, Retrying):
+                    counts["effect_retries"] += 1
+                if isinstance(event, Resolved) and not event.replayed:
+                    counts["completion_tokens"] += tokens(event)
+                    if isinstance(event.request, SolverRollout):
+                        counts[f"harness:{event.request.spec.harness}"] += 1
+    summary = {"phase": args.phase, "families": here, "cohorts": receipt, "transcripts": transcripts}
+    if receipt:
+        wall = max(item["finished"] for item in receipt) - min(item["started"] for item in receipt)
+        completions = sum(counts["completion_tokens"] for counts in here.values())
+        summary["wall_seconds"] = wall
+        summary["completion_mtok_per_hour"] = completions * 3600 / (wall * 1_000_000)
+        summary["largest_pool_peak"] = max(item["pool"].get("peak", 0) for item in receipt)
+        summary["sum_of_pool_peaks"] = sum(item["pool"].get("peak", 0) for item in receipt)
+    (runs / "p0-report.json").write_text(json.dumps(summary, sort_keys=True, indent=2))
+    print("P0_REPORT", json.dumps({key: value for key, value in summary.items() if key != "transcripts"}), flush=True)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())
