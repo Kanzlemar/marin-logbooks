@@ -24,6 +24,7 @@ from experiments.post_training.hierarchy163 import edit_study
 SOURCE_DIGEST = "ee7b8da9e381df27b9e3f7758a159ab2bdaa4dbaa910546cbbc47e0cb44e4f59"
 # Pin each checked SFT manifest after the training and export audits.
 CARDS_EXPORTS = {
+    "8d16f8aa35fb61bc6cff115dbc751579b7487462ad2fcf2fff24d897f29de81a": "incremental-span27",
     "207513252dbd348a660c6f4c4cf7cfbeafdaecaae01b12d819484c97fcf9440d": "explicit-span27",
     "3b174153fb38eded164667bfac228d74b7bde06d6cdbcd27e493d85aaa210c9b": "reminder-span26",
     "34758338be6fb668a0cd02f4b8247bd8ebaa87dac5cfc67be087add445d73de8": "history-span26",
