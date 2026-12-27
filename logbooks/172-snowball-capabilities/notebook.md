@@ -2994,3 +2994,30 @@ On GSM8K, brief saved 12.0% of reasoning tokens even on the 243 jointly correct 
 [Training](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-compact-short-eccadaa9-62953661) finished at 22:46 UTC. The coordinator and all four trainer tasks succeeded with zero failures or preemptions. Finelog reported finite training loss for every step from 0 through 15, starting at 0.35628 and ending at 0.28040. The step 15 Hugging Face export contained a Grug MoE configuration and 79 nonempty weight shards matching its index, totaling 268,315,593,568 bytes. The metadata manifest SHA-256 is `e9cc108966c7bcd544a106e30d63617b67a1082b16f66cb186834fbd9e2ff63f`. XLA logged coordination warnings during shutdown. All four workers exited with code zero and the separate export checks passed.
 
 Iris accepted the [random-correct control](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-compact-random-eccadaa9-62953661) at 22:51 UTC in Reno, after verification. It uses the [same launcher](https://github.com/marin-community/marin-logbooks/blob/07dfebfd34c72ed9c5a9999284b7d2d188e14a01/experiments/post_training/capabilities172/run_compact.sh), file hashes and hyperparameters as the [first run](#2026-12-27-shortest-correct-samples-saved-23-percent-of-training-reasoning-tokens), with `random` in place of `short`. It trains on a uniformly selected correct response to each of the same 512 prompts. The comparison will use the [general tasks](#2026-12-27-can-shorter-reasoning-transfer-across-tasks) first and the original pilot tasks second. The checkpoint audit establishes readiness for inference. We still need the held-out results to measure reasoning cost.
+
+## 2026-12-27 Shorter traces on GSM8K and fewer correct Python traces
+
+The [shortest-correct model](#2026-12-27-the-shortest-correct-checkpoint-passed-verification) used 12.1% fewer reasoning tokens than the release without a cue. It answered 21 more questions correctly. Packing alone accounts for 22 additional correct answers. The [matched control](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-compact-random-eccadaa9-62953661) is still exporting. Until that comparison, the effect of selecting the shortest solutions remains open.
+
+| Task | Release correct | Short correct | Release → short cutoffs | Reasoning tokens saved | Paired accuracy change in points (95% interval) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GSM8K | 244/256 | 245/256 | 0 → 0 | 32.6% | +0.4 (−0.8 to +2.0) |
+| Python loops | 95/96 | 88/96 | 0 → 0 | 19.0% | −7.3 (−13.5 to −2.1) |
+| Packing | 4/96 | 26/96 | 92 → 70 | 9.3% | +22.9 (+14.6 to +31.3) |
+| Ordering | 7/96 | 12/96 | 88 → 78 | 4.8% | +5.2 (−1.0 to +11.5) |
+| All | 350/544 | 371/544 | 180 → 148 | 12.1% | +3.9 (+1.8 to +6.1) |
+
+All 22 packing gains came from questions where the release ran out of tokens. Python lost eight correct answers and gained one, with no cutoffs. The Python regression also appeared with the brief cue (95 to 83) and scratchpad cue (94 to 79). These cues reuse the same questions. The intervals resample paired questions within task and do not measure training seed variation.
+
+Across 544 unprompted questions, reasoning fell from 1,096,809 to 964,409 tokens. Mean change was −243 tokens per question (95% interval −285 to −202). Total completion tokens fell from 1,103,619 to 969,771. On the 339 problems both models solved, reasoning fell 23.6% and total generation fell 23.7%. The 243 jointly solved GSM8K questions used 32.2% fewer reasoning tokens. The original model's high cutoff rate makes comparisons on jointly solved packing and ordering problems especially uncertain (four and five pairs).
+
+The [evaluation server](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-compact27-short-any) became ready after the first readiness check timed out. The collector had sent no questions. After verifying the server identity, the new collector saved one private first answer for each of 544 problems per condition. All 1,632 responses had parsed reasoning. Finelog reported 16 finite loss values for the control, from 0.35545 to 0.29311.
+
+[Comparison code](https://github.com/marin-community/marin-logbooks/blob/3a88143d4f41c45f608961232ad02a9158771161/experiments/post_training/capabilities172/compact_general.py) and command for the private records
+
+```bash
+uv run --no-sync python -m experiments.post_training.capabilities172.compact_general \
+    --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json \
+    --mode report --left scratch/compact27/base ih172-compact27-base-any release \
+    --right scratch/compact27/short ih172-compact27-short-any scratch/compact27/short.manifest
+```
