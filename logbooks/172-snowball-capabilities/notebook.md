@@ -2371,3 +2371,45 @@ src=experiments/post_training/capabilities172
 bash "$src/run_cards.sh" incremental submit
 bash "$src/serve_transfer.sh" --any-region explicit-span27 scratch/explicit-hf27.manifest
 ```
+
+## 2026-12-27 Explicit State often applied a change regardless of permission
+
+Explicit State gave the proposed replacement under **both** authority assignments on 40 of 48 nearby dispatches. The release did this once. Each pair holds the proposal fixed and switches who can approve it. Explicit passed both decisions on 2 pairs, down from 43. Of the 41 losses, 40 had two completed replies from Explicit. This regression persists even though Explicit finished more replies overall.
+
+| Dispatch task | Release /48 | Explicit /48 | Explicit wins | Explicit losses | Paired 95% interval for change in points |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Read short | 26 | 22 | 10 | 14 | −27.1 to +12.5 |
+| Read near | 1 | 16 | 16 | 1 | +16.7 to +45.8 |
+| Read far | 6 | 8 | 7 | 5 | −10.4 to +18.8 |
+| Carry short | 48 | 20 | 0 | 28 | −72.9 to −43.8 |
+| Carry near | 18 | 41 | 26 | 3 | +31.2 to +64.6 |
+| Carry far | 43 | 20 | 0 | 23 | −62.5 to −33.3 |
+| Permission short | 43 | 29 | 1 | 15 | −43.8 to −14.6 |
+| Permission near | 43 | 2 | 0 | 41 | −93.8 to −75.0 |
+| Permission far | 21 | 5 | 4 | 20 | −50.0 to −16.7 |
+| Permission in one turn | 48 | 48 | 0 | 0 | 0 to 0 |
+| Final values supplied | 48 | 48 | 0 | 0 | 0 to 0 |
+
+At the same 2,048-token cap, Explicit used 294,783 generated tokens and hit the cap 93 times across 1,056 prompts. The release used 969,900 tokens and hit the cap 279 times. All 26 near carry wins and all 16 near read wins came from pairs where the release left an answer incomplete. On far permission, Explicit returned the replacement twice on 28 pairs. The short one-turn and supplied-value controls stayed at ceiling. Treat the intervals as descriptive across these comparisons, with one training seed and one decode per request.
+
+### Booking totals and quantity rules
+
+On development bookings Explicit solved both direct requests on all 72 cases. It passed all six variants on 12 cases, down from 72 for the release (−83.3 points, paired 95% interval −90.3 to −75.0). Of 60 losses, 37 included an incomplete response and 23 had six completed replies. On indirect revisions 70 replies parsed with correct counts and unchanged fields. Only 30 of those had the correct total. The scoring checks count, total and preserved fields independently.
+
+On the fresh quantity panel Explicit passed both direct calculations for all 96 problems. Across eight forms, correct opposing-rule pairs rose from 14 to 29 of 768 (+1.95 points, 95% interval +0.65 to +3.26, resampling whole problems within domain). Explicit still chose the replacement twice on 644 pairs. No problem passed every form. The small gain on this task did not generalize to multi-turn dispatch permissions.
+
+### Reproduction
+
+The [pinned Explicit client](https://github.com/marin-community/marin-logbooks/tree/bdee3624c51b6123b42519ccaa3598cbe50ba5a8/experiments/post_training/capabilities172) ran 24 workers on each panel below, alongside 48 for travel. We validated the saved first replies against the exact requests, endpoint, model and budget. Private file SHA-256 digests are `109fbf9e6a749364bace40e999b077c2cf5fdc65cef074a17ea5c791a400fafb` for dispatches, `fc5acd724cfba13f57c9c0e41b24837dbb472600594cc1fcf12230cb3c002cef` for rules and `9e10dde6394aa03e5f6cb1897413f07977bbc79239f6aaa4821d2dc111bf24d0` for bookings.
+
+```bash
+mod=experiments.post_training.capabilities172
+dir=scratch/span27-explicit
+ep=ih172-explicit-span27-any
+receipt=scratch/explicit-hf27.manifest
+uv run --no-sync python -m "$mod.dispatch_comparison" --left scratch/span26-base ih172-base-span26-any release standard --right "$dir" "$ep" "$receipt" standard
+uv run --no-sync python -m "$mod.rule_comparison" --left ih172-base-newdev release scratch/base-fresh-rule_factorial --right "$ep" "$receipt" "$dir"
+uv run --no-sync python -m "$mod.booking_eval" "$dir" --endpoint "$ep" --receipt "$receipt" --split dev --mode report
+```
+
+For the replacement counts, group [dispatch trials](../../experiments/post_training/capabilities172/constraint_distance.py) in each bind condition by case. The authorized variant has index equal to the case number modulo two. Count pairs where its answer equals the target and the other equals its foil, with both finished. For booking completion use the joint `all` outcome from `booking_eval.measures` and count `incomplete` directly.
