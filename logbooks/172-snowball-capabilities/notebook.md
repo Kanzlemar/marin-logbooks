@@ -2313,3 +2313,47 @@ bash "$src/run_cards.sh" explicit preview
 bash "$src/run_cards.sh" incremental preview
 bash "$src/run_cards.sh" explicit submit
 ```
+
+## 2026-12-27 Both trained models usually chose the replacement under opposite rules
+
+On the [fresh quantity problems](../../experiments/post_training/capabilities172/rule_factorial.py), History and Reminder still chose the proposed replacement under both rules in about nine out of ten pairs. Both completed more answers than the release. Neither showed a clear improvement in choosing the authorized quantity.
+
+| Model | Both calculations /96 | Both rules correct /768 | Replacement twice /768 | Cutoffs /1,728 replies | All six booking variants /72 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Release | 96 | 14 | 651 | 107 | 72 |
+| History | 95 | 16 | 686 | 44 | 70 |
+| Reminder | 96 | 19 | 680 | 57 | 69 |
+
+For the same proposed change, one policy requires the original quantity and the other requires the replacement. We required the exact integer under both policies. Each of 96 problems appears in eight forms that vary wording, reminder and sentence order. No model passed all eight forms for any problem. Across forms the mean paired change from the release was +0.26 percentage points for History (95% interval −1.04 to +1.56) and +0.65 for Reminder (−0.52 to +1.82). Reminder minus History was +0.39 (−0.65 to +1.43). The [comparison](../../experiments/post_training/capabilities172/rule_comparison.py) resamples whole problems within domain. The intervals describe item variation for these runs. We used one training seed and one decode per request.
+
+All three passed every development booking in the four branches with a prior answer. Every regression came from direct original or revised requests. The whole-case changes from the release were −2.8 points for History (−6.9 to 0) and −4.2 for Reminder (−9.7 to 0). This panel has little room to detect gains. The earlier results on different booking and permission panels use different problems and scoring groups. Use only the matched release rows for these comparisons.
+
+### Audit and reproduction
+
+The [Reno servers](#2026-12-27-iris-placed-all-three-evaluation-jobs-in-reno) loaded the verified exports. The [clients](https://github.com/marin-community/marin-logbooks/tree/08de654dda5251804983f26f977068ab7c16632c/experiments/post_training/capabilities172) used 24 workers per panel. The additional travel panel used 56 workers per model. Each replay checked model identity, request hash and endpoint. Responses remain private. The table gives SHA-256 digests for each completed file.
+
+| Endpoint | Panel | SHA-256 |
+| --- | --- | --- |
+| ih172-base-newdev | Rules | `bd072f036488e555c082de82f999dbe811ed73366ce4a909ddb25123916af385` |
+| ih172-base-booking | Booking dev | `876d16c5243cb0301683ac08be60a253a491f683493e826ae5a5d73d7566ce8d` |
+| ih172-history-span26-any | Rules | `ade85be9468efe6056b365022218389b08cff0079ba5c47c72a5c2fa6d528a7a` |
+| ih172-history-span26-any | Booking dev | `0eb09b94169006e0c34061292505a532b3b302f2054a97fe9e033fb018bad8c0` |
+| ih172-reminder-span26-any | Rules | `dc1cf336a2fba38c053ef4aa276bef16456f02bb9f388a18f261917e0e0f99d4` |
+| ih172-reminder-span26-any | Booking dev | `738f5be46ebd5b2fff7d672581f4887a6394d8a9e76d27431284c0cb56116c3a` |
+
+```bash
+mod=experiments.post_training.capabilities172
+for arm in history reminder
+do
+    dir="scratch/span26-$arm"
+    endpoint="ih172-$arm-span26-any"
+    receipt="scratch/$arm-hf26.manifest"
+    uv run --no-sync python -m "$mod.rule_comparison" --left ih172-base-newdev release scratch/base-fresh-rule_factorial --right "$endpoint" "$receipt" "$dir"
+    uv run --no-sync python -m "$mod.rule_factorial" "$dir" --endpoint "$endpoint" --receipt "$receipt" --mode report
+    uv run --no-sync python -m "$mod.booking_eval" "$dir" --split dev --endpoint "$endpoint" --receipt "$receipt" --mode report
+done
+```
+
+For booking contrasts use [booking_eval.measures](../../experiments/post_training/capabilities172/booking_eval.py) on the dev split and pass the `all` groups to `progress.paired`. For rules, sum `patterns` over the eight cells.
+
+At 05:27 UTC Iris preempted both servers. The dispatch and travel collectors stopped on HTTP 502. We verified and backed up 787 History and 793 Reminder dispatch replies and 340 travel replies per model. The two complete panels above finished before preemption. Iris requeued the original jobs. Resume missing items only after verifying the model on each endpoint.
