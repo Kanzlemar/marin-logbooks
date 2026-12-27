@@ -2699,3 +2699,20 @@ history=(scratch/span26-history ih172-history-span26-any scratch/history-hf26.ma
 uv run --no-sync python -m "$mod" --left scratch/span26-base ih172-base-span26-any release standard --right "${history[@]}"
 uv run --no-sync python -m "$mod" --left "${history[@]}" --right scratch/span26-reminder ih172-reminder-span26-any scratch/reminder-hf26.manifest standard
 ```
+
+## 2026-12-27 The release overtook Reminder on travel at 4096 tokens
+
+Reminder passed 75 of 270 short history pairs and the release passed 114. At 2,048 tokens the scores were 43 and 26 respectively. Both improved with the larger budget, but the release gained 88 pairs on net compared with 32 for Reminder. The longer comparison was exploratory and used independent decodes.
+
+| Token limit | Release passes | Reminder passes | Release incomplete | Reminder incomplete | Reminder minus release in points (95% interval) |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 2,048 | 26 | 43 | 233 | 177 | +6.3 (+2.2 to +10.7) |
+| 4,096 | 114 | 75 | 78 | 18 | −14.4 (−19.6 to −9.3) |
+
+At 4,096 tokens, Reminder gained 32 pairs and lost 71 against the release. Both models finished on 14 gains and 67 losses. Restricting the comparison to the five four-turn conditions gave 20 passes for Reminder and 40 for the release out of 150 (−13.3 points, −19.3 to −8.0). At 1, 2, 4, 8 and 16 active services Reminder passed 1, 4, 7, 2 and 6 pairs out of 30 respectively. Neither budget shows a steady decline with more active services.
+
+Both extended runs used 80 clients. At 2,048 tokens Reminder used 56 and the release used 80. Across all 1,680 extended replies, Reminder hit the limit 120 times and generated 3,709,595 tokens. The validated private file has SHA-256 `af693ad3d6deb05f660ba36c430d930ca2d6f11769ea88bcf647ff5a9137d93e`. For the intervals, use the [same paired calculation](#2026-12-27-most-reminder-travel-gains-came-from-unfinished-release-replies) with `condition = "extended"`. Each resample keeps all conditions from each trip together.
+
+```bash
+uv run --no-sync python -m experiments.post_training.capabilities172.travel_eval scratch/travel27-reminder --endpoint ih172-reminder-span26-any --receipt scratch/reminder-hf26.manifest --condition extended --mode report --reference scratch/travel27-base ih172-base-travel27-any release extended
+```
