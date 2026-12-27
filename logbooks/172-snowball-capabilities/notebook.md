@@ -2480,3 +2480,33 @@ We previewed 1,056 dispatch requests, 1,728 rule requests, 432 development booki
 ```bash
 bash experiments/post_training/capabilities172/serve_transfer.sh --any-region incremental-span27 scratch/incremental-hf27.manifest
 ```
+
+## 2026-12-27 Explicit State finished more travel replies but gained only two correct pairs
+
+At 2,048 tokens, Explicit State passed 28 of 270 trip pairs across the nine short history conditions. The release passed 26. All 15 gains came on trips where the release left at least one reply unfinished. Of 13 losses, six involved unfinished Explicit State replies. The number of incomplete pairs fell from 233 to 180. These totals count the same 30 trips nine times.
+
+### Four user turns
+
+Each count requires both versions of a trip to pass out of 30. The changed field and the other 15 fields are scored separately. Arrows run from the release to Explicit State. The last column shows how many release pairs passed when we supplied the resolved selections.
+
+| Active services | Whole trip | Changed field | Other fields | Incomplete pairs | Release with selections |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 0 → 1 | 0 → 3 | 0 → 1 | 30 → 24 | 7 |
+| 2 | 0 → 0 | 0 → 5 | 0 → 1 | 30 → 20 | 3 |
+| 4 | 0 → 0 | 0 → 2 | 0 → 0 | 30 → 23 | 7 |
+| 8 | 0 → 2 | 0 → 4 | 0 → 2 | 30 → 26 | 9 |
+| 16 | 4 → 3 | 8 → 6 | 6 → 3 | 19 → 19 | 23 |
+
+On the release, moving from one to 16 active services gained 13.3 percentage points (paired 95% interval +3.3 to +23.3). All four wins came from unfinished pairs. Even with selections supplied, accuracy varied with the number of default fields. We cannot separate recall from completion and output composition here.
+
+### Two and eight user turns
+
+At two active services, both models passed one pair in two turns and none in eight. At 16 services they passed 9 and 10 in two turns and 12 and 11 in eight, respectively. The eight-turn difference of −3.3 points (paired 95% interval −23.3 to +16.7) hides six gains and seven losses. Intervals resample trips within edit operation.
+
+Across all 1,680 replies, 1,277 release replies and 875 Explicit State replies hit the cap. The release used 3,281,968 completion tokens with 80 concurrent clients, compared with 2,702,161 with 48 clients for Explicit State. Concurrent decoding can affect results. The release collector on `ih172-base-travel27-any` saved the first answers privately (SHA-256 `559fb8bce11134ec8b9a909f36b57fd80ae42e3847f050c53b9cd7b8fdc2ccc8`). The [travel plan](#hold-the-travel-answer-width-fixed) gives the collection commands. Sum the nine `/short/history` rows for the descriptive totals.
+
+```bash
+mod=experiments.post_training.capabilities172.travel_eval
+uv run --no-sync python -m "$mod" scratch/travel27-base --endpoint ih172-base-travel27-any --receipt release --condition standard --mode report
+uv run --no-sync python -m "$mod" scratch/travel27-explicit --endpoint ih172-explicit-span27-any --receipt scratch/explicit-hf27.manifest --condition standard --mode report --reference scratch/travel27-base ih172-base-travel27-any release standard
+```
