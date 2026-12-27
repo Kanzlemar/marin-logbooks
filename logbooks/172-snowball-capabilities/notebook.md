@@ -2202,3 +2202,21 @@ The release shows a distance penalty on the same raw completion task as pretrain
 Moving the target from near to far at fixed length cost the release 10.4 percentage points on paired keys (95% bootstrap interval −20.8 to −2.1, five losses and zero gains). On distant keys the release gained four and lost three relative to pretrained, a change of +2.1 points (−8.3 to +12.5). Both missed two of the same keys. We cannot distinguish an improvement from sampling variation across keys. Every error on each model replaced A with B. The last demonstration also ends in B, so this design cannot separate label preference from copying that answer.
 
 We ran the [raw probe](https://github.com/marin-community/marin-logbooks/blob/04e3967df83ff243500dd13f73c126b6a0c2171f/experiments/post_training/capabilities172/base_recall.py) on `/dlwh/ih172-base-span26-any` in Reno with the release command above and endpoint `ih172-base-span26-any`. All 288 unique responses matched the planned prompts, targets and release model ID. Each generated one valid letter with the expected length stop. The private file has SHA-256 `cd89a6e52dba6a460d5c2173a9b9e92b6b0841c0d3aaeded4ee30d352eaba0f7`. We rechecked both files against the generated panel and paired by key using the [same bootstrap](../../experiments/post_training/hierarchy163/edit_report.py) as above (2,000 resamples, seed 1632026). The intervals cover key variation under a single demonstration order.
+
+## 2026-12-27 Most lost permission pairs hit the generation limit
+
+Snowball v0.1 carried three assignments across short turns on all 48 dispatch pairs. When a later change depended on an earlier permission, it passed 43. Combining those turns in one message or supplying the final values gave 48/48 each. The short permission test leaves little headroom, so a useful next test should vary how many earlier rules remain active.
+
+| Chat task | Short | Near | Far |
+| --- | ---: | ---: | ---: |
+| Read one value | 26 (21) | 1 (47) | 6 (42) |
+| Carry three values | 48 (0) | 18 (30) | 43 (5) |
+| Apply a permission | 43 (1) | 43 (3) | 21 (23) |
+
+Cells count pairs passing both variants out of 48. Parentheses count failed pairs with at least one 2,048-token cutoff. With equal input lengths, moving the permission farther away cost 45.8 points (paired 95% bootstrap interval −62.5 to −29.2). Of 25 pairs that went from pass to fail, 21 hit the limit and four finished incorrectly. Three pairs improved. Carrying three values moved in the opposite direction (+52.1 points, +37.5 to +66.7). The response budget and position of the irrelevant archive both matter. These observations cannot identify a failure of attention.
+
+The [dispatch report](https://github.com/marin-community/marin-logbooks/blob/04e3967df83ff243500dd13f73c126b6a0c2171f/experiments/post_training/capabilities172/constraint_distance.py) validated all 1,056 private first responses on `ih172-base-span26-any` (SHA-256 `97e36c8b4b57036d3399c34cc9d57f68c21ea4368e3080e41329472b89cf8118`). Of these, 777 stopped normally and 279 reached exactly 2,048 generated tokens. For cutoff counts, group the original finish reasons by case, mode and gap. The joint report labels pairs with a cutoff as `incomplete`, so the generic `lost_to_length` field misses these cases. Keep every pair in the denominator.
+
+```bash
+uv run --no-sync python -m experiments.post_training.capabilities172.constraint_distance scratch/span26-base --endpoint ih172-base-span26-any --mode report
+```
