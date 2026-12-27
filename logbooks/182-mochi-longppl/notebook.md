@@ -412,3 +412,34 @@ On 2026-12-27 at 21:34 UTC, Iris canceled `lp182-q397-1` and `lp182-q35-controls
 | `lp182-q35-controls-rno-1` | 4 | [35B](https://github.com/marin-community/marin-logbooks/commit/ccdd1be93895309e1f1725caa4b5e3bc269a113b) | `lp182-q35-controls-rno-1.jsonl` with 650 rows |
 
 Verified the saved launch arguments against the originals. Only the cluster, job names and output names changed. Inputs and score storage remain in the same East 2A bucket. Use these filenames for the controlled, difficulty and common-target comparisons above.
+
+### Qwen 35B and Mochi on the same controls
+
+On 2026-12-27, `lp182-q35-controls-rno-1` completed all 650 trials. The score file `lp182-q35-controls-rno-1.jsonl` has SHA256 `bf3bb29e937c2ba2adf0c40eaf6f75a807d6f948bc0a5479ad8209caedaec318`. Verified the pinned Qwen3.5-35B-A3B-Base revision `0f0813072d2358973511097385626f21fcb6d422`, unique trial keys, finite token losses and their sums. Every prompt hash, target hash, target byte count and corpus digest matched both Mochi files. The worker logged a Torch fallback during initialization.
+
+**Real MRCR.** On 66 examples (22 each with two, four and eight needles), 0.04806 of Qwen’s 0.04878 BPB gain advantage came from its higher loss with only 4K context. Full-answer perplexity was 1.02954 for Mochi and 1.02660 for Qwen. Perplexity uses each model’s own tokens. The table compares matched answer bytes. Differences are Qwen minus endpoint Mochi with paired 95% bootstrap intervals from 10,000 resamples.
+
+| Metric | Mochi | Qwen 35B | Difference [95% interval] |
+|---|---:|---:|---:|
+| 4K loss (BPB) | 0.30389 | 0.35195 | +0.04806 [0.04202, 0.05478] |
+| Full loss (BPB) | 0.00861 | 0.00789 | −0.00072 [−0.00173, 0.00031] |
+| 4K minus full (BPB) | 0.29528 | 0.34406 | +0.04878 [0.04259, 0.05558] |
+| Removed turn minus full (BPB) | 0.29262 | 0.33908 | +0.04646 [0.04039, 0.05324] |
+| Oracle-normalized recovery | 98.16% | 98.65% | +0.49 pp [−0.02, 0.99] |
+
+The removal penalty also depends on how well the model can predict the answer without the requested turn. Dividing that penalty by query-only minus oracle loss puts both models near the same ceiling. The interval includes zero for both recovery and full loss.
+
+**Random lookup.** On 64 tracking-number questions, both models exactly recovered 64/64 intact and 64/64 placebo answers under teacher forcing. Both matched the original answer on 0/64 after a relevant swap. The 4K loss difference was +0.00055 BPB [−0.01224, 0.01309]. Qwen gave the correct answer more probability with full context (0.01540 versus 0.05215 BPB, difference −0.03675 [−0.04172, −0.03207]). Swapping the requested key instead of unrelated keys raised original-answer loss by 1.08843 BPB for Qwen and 0.84760 for Mochi, a difference of +0.24083 [0.20664, 0.27683]. This measures sensitivity to the remote binding. The score does not test whether the model produced the newly assigned number.
+
+Reproduce with the frozen controls and the downloaded scores in `$s` using the [published analysis](https://github.com/marin-community/marin-logbooks/tree/6f3c1ecaa19fae679ba3ab9d9dce4a4950600d55/logbooks/182-mochi-longppl).
+
+```bash
+uv run --no-sync python -m logbooks.182-mochi-longppl.controlled analyze \
+  --corpus /tmp/lp182-controls.jsonl.gz \
+  "$s/lp182-mochi-end-1-controls.jsonl" "$s/lp182-q35-controls-rno-1.jsonl" \
+  "$s/lp182-mochi-parent-1-controls.jsonl" > comparison.json
+```
+
+The analysis output has SHA256 `e5d67e9396f4d2f988c9a72bdd164a8fc0cb2be3fd5f1fe6acdb38dab0f706d6`.
+
+**397B failure.** `lp182-q397-rno-1` prepared 650 controls, 288 book trials and 189 code trials and downloaded the pinned weights. The isolated environment installed `vllm==0.34.0` with `torch==2.14.0+cpu`. Importing the vLLM CUDA extension failed with `ImportError: libcudart.so.13: cannot open shared object file` before scoring. The score prefix contained no 397B outputs. The 397B difficulty comparison and three-model common-target analysis remain unmeasured. No retry was launched. A future attempt should pin a compatible CUDA build of PyTorch and verify the vLLM import and CUDA availability before downloading weights.
