@@ -2781,3 +2781,43 @@ uv run --no-sync python -m "$mod" --left scratch/span27-explicit ih172-explicit-
 ```
 
 At 10:16 UTC the other Incremental collectors stopped on HTTP 502. We verified and preserved 311 booking, 928 rule and 873 travel replies. Earlier, Iris preempted History a second time after all its primary panels finished. The exploratory History run retained 256 of 1,680 longer travel replies (SHA-256 `ee33cf7d5000647303a28c07fe05218d3f05dbe6458920f7ca21f9099f79fc96`). We excluded this partial panel. The longer History versus Reminder contrast remains unresolved.
+
+## 2026-12-27 Incremental struggled even on direct controls
+
+Incremental answered both direct versions of only 4 of 72 development bookings. Explicit State and the release passed all 72. At the 4,096-token limit, 55 Incremental cases had an unfinished direct reply and 13 had two finished replies with at least one wrong answer. The paired difference from Explicit State was −94.4 percentage points (95% interval −98.6 to −88.9). All 72 cases had an unfinished reply somewhere across the six variants, so the zero score on the full set cannot isolate revision errors.
+
+| Test | Release | Explicit State | Incremental |
+| --- | ---: | ---: | ---: |
+| Both direct booking variants out of 72 | 72 | 72 | 4 |
+| All six booking variants out of 72 | 72 | 12 | 0 |
+| Both direct quantity controls out of 96 | 96 | 96 | 17 |
+| Both opposing rules out of 768 | 14 | 29 | 19 |
+| Four-turn travel pairs out of 150 | 4 | 6 | 0 |
+| All short history travel pairs out of 270 | 26 | 28 | 12 |
+
+On the quantity panel, Incremental chose the replacement under both rules on 62 pairs versus 644 for Explicit State. That drop alone would be misleading. The number of unfinished pairs rose from 82 to 593 at the 1,024-token limit. Even the direct controls had 73 unfinished pairs. The difference in paired rule accuracy was −1.30 points versus Explicit State (−2.86 to +0.26) and +0.65 versus the release (−0.52 to +1.95). The eight forms of each quantity problem stayed together during resampling.
+
+At 2,048 tokens, Incremental passed 12 travel pairs across nine short history conditions on the same 30 trips. All 12 successes came with 16 active services, eight at two turns and four at eight turns. It lost 21 pairs and gained five against Explicit State, a difference of −5.9 points (−8.1 to −3.7). Incremental left an unfinished reply on 16 losses. Among pairs both models finished, it lost five and gained two. On the five four-turn conditions alone the difference was −4.0 points (−6.7 to −1.3). These comparisons give little support for using this training recipe. They cannot separate the extra supervision from the placement of the state records.
+
+### Collection and reproduction
+
+Iris resumed the original worker after one preemption. The [client](https://github.com/marin-community/marin-logbooks/tree/408cc369c1fdd8edfcebc6eafe92cafa7fa0ef86/experiments/post_training/capabilities172) verified the served export and filled only 121 missing booking, 800 rule and 807 travel replies, using 24, 24 and 48 workers respectively. Each file retained its original bytes as a prefix. All 4,896 primary replies including dispatch passed validation. The exploratory 4,096-token travel collection started on the same server with 80 workers.
+
+| Private panel | Replies | Hit limit | Completion tokens | SHA-256 |
+| --- | ---: | ---: | ---: | --- |
+| Booking dev | 432 | 230 | 996,578 | `d5cedac66d4a6aee67a0461846e38fb07780dbd52852a96f6b1113aa5e8b024c` |
+| Rules | 1,728 | 1,005 | 1,117,876 | `a29dcbbbeda743b771dd22f7a04e396b4ceaea00d6309f09e3b9c44f97a348ea` |
+| Travel standard | 1,680 | 1,085 | 2,595,004 | `1d5a12881c74823d8cff1c0881a5f1473c0bd4a31ef15d184ececbc7ebf83ca7` |
+
+```bash
+mod=experiments.post_training.capabilities172
+dir=scratch/span27-incremental
+ep=ih172-incremental-span27-any
+receipt=scratch/incremental-hf27.manifest
+uv run --no-sync python -m "$mod.booking_eval" "$dir" --endpoint "$ep" --receipt "$receipt" --split dev --mode report
+uv run --no-sync python -m "$mod.rule_comparison" --left ih172-base-newdev release scratch/base-fresh-rule_factorial --right "$ep" "$receipt" "$dir"
+uv run --no-sync python -m "$mod.rule_comparison" --left ih172-explicit-span27-any scratch/explicit-hf27.manifest scratch/span27-explicit --right "$ep" "$receipt" "$dir"
+uv run --no-sync python -m "$mod.travel_eval" scratch/travel27-incremental --endpoint "$ep" --receipt "$receipt" --condition standard --mode report --reference scratch/travel27-explicit ih172-explicit-span27-any scratch/explicit-hf27.manifest standard
+```
+
+Pass the `direct` groups from `booking_eval.measures` to `progress.paired`. Count incomplete pairs from the joint finish flags. Use the [paired travel calculation](#2026-12-27-most-reminder-travel-gains-came-from-unfinished-release-replies) with Explicit State on the left and Incremental on the right, resampling trips within edit operation.
