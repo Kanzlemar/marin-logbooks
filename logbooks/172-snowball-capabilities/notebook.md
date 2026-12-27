@@ -2413,3 +2413,29 @@ uv run --no-sync python -m "$mod.booking_eval" "$dir" --endpoint "$ep" --receipt
 ```
 
 For the replacement counts, group [dispatch trials](../../experiments/post_training/capabilities172/constraint_distance.py) in each bind condition by case. The authorized variant has index equal to the case number modulo two. Count pairs where its answer equals the target and the other equals its foil, with both finished. For booking completion use the joint `all` outcome from `booking_eval.measures` and count `incomplete` directly.
+
+## 2026-12-27 Explicit State hit the generation limit on 875 of 1,680 travel requests
+
+With four turns, Explicit State solved both versions of at most three trips out of 30 at any tested count. Between 19 and 26 pairs in each row had at least one incomplete response. The results leave little room to distinguish effects of active service count at 2,048 tokens.
+
+| Active services | Both itineraries correct | Changed field correct in both | Other 15 fields correct in both | Incomplete pairs | Both correct given resolved options |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 1 | 1 | 3 | 1 | 24 | 6 |
+| 2 | 0 | 5 | 1 | 20 | 6 |
+| 4 | 0 | 2 | 0 | 23 | 10 |
+| 8 | 2 | 4 | 2 | 26 | 9 |
+| 16 | 3 | 6 | 3 | 19 | 19 |
+
+Every column counts pairs out of 30. The last column uses a separate prompt with the resolved selections supplied. Going from 1 to 16 active services yielded three wins and one loss (+6.7 percentage points, paired 95% interval −6.7 to +20.0). Even the supplied-selection condition varied with count, so we cannot attribute this pattern to remembering instructions.
+
+The [travel client](https://github.com/marin-community/marin-logbooks/blob/bdee3624c51b6123b42519ccaa3598cbe50ba5a8/experiments/post_training/capabilities172/travel_eval.py) verified all 1,680 private first answers on `ih172-explicit-span27-any` (SHA-256 `68e418f2dcc4896b94aafa634a96f6a7423c7ee8e60d6c591e193d7b2413281b`, 2,702,161 generated tokens). After seeing the cutoffs we added an exploratory 4,096-token comparison to the same running server. Use the same comparison for Incremental if its endpoint has time after the primary panels. Keep the 2,048-token results as the primary comparison. Changing concurrency and decoding again can also affect answers.
+
+```bash
+mod=experiments.post_training.capabilities172.travel_eval
+dir=scratch/travel27-explicit
+ep=ih172-explicit-span27-any
+receipt=scratch/explicit-hf27.manifest
+uv run --no-sync python -m "$mod" "$dir" --endpoint "$ep" --receipt "$receipt" --condition standard --workers 48 --mode collect
+uv run --no-sync python -m "$mod" "$dir" --endpoint "$ep" --receipt "$receipt" --condition standard --mode report
+uv run --no-sync python -m "$mod" "$dir" --endpoint "$ep" --receipt "$receipt" --condition extended --workers 80 --mode collect
+```
