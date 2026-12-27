@@ -37,10 +37,10 @@ def test_incomplete_correct_looking_answer_does_not_pass():
 def test_dispatch_budget_interventions_keep_the_original_requests_aligned():
     trials = distance.trials()
     binding = distance.client.Binding.released_base()
-    plans = [distance.dispatch_panel(trials, key) for key in ("standard", "direct", "extended")]
+    plans = [distance.dispatch_panel(trials, key) for key in ("standard", "direct", "extended", "no-thinking")]
     for tasks in zip(*(p.tasks for p in plans), strict=True):
         assert len({task.id for task in tasks}) == 1
         requests = [distance.client._request(t, binding, p.budget) for t, p in zip(tasks, plans, strict=True)]
-        assert [r.pop("max_tokens") for r in requests] == [2048, 128, 4096]
-        assert [r.pop("chat_template_kwargs")["enable_thinking"] for r in requests] == [True, False, True]
-        assert requests[0] == requests[1] == requests[2]
+        assert [r.pop("max_tokens") for r in requests] == [2048, 128, 4096, 2048]
+        assert [r.pop("chat_template_kwargs")["enable_thinking"] for r in requests] == [True, False, True, False]
+        assert requests[0] == requests[1] == requests[2] == requests[3]

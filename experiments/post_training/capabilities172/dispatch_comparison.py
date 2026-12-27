@@ -1,0 +1,54 @@
+# Copyright The Marin Authors
+# SPDX-License-Identifier: Apache-2.0
+
+"""Compare complete dispatch panels, counting cutoff transitions on paired variants."""
+
+import json
+from collections import Counter, defaultdict
+from pathlib import Path
+
+import click
+
+from experiments.post_training.capabilities172 import constraint_distance as distance
+from experiments.post_training.capabilities172 import progress, state_eval
+from experiments.post_training.capabilities172 import transfer_eval as evaluation
+
+
+def paired_results(left: list[progress.Outcome], right: list[progress.Outcome]) -> dict:
+    """Distinguish incomplete pairs from completed mistakes in each direction."""
+    a, b = progress.by_case(left), progress.by_case(right)
+    result = progress.paired(left, right)
+    del result["lost_to_length"]
+    result["gains_from_incomplete"] = sum(a[k].finish != "stop" and b[k].correct for k in a)
+    result["losses_to_incomplete"] = sum(a[k].correct and b[k].finish != "stop" for k in a)
+    return result
+
+
+def read(directory: Path, endpoint: str, receipt: str, condition: str) -> dict[str, list[progress.Outcome]]:
+    """Check the exact model, settings and request hashes before pairing first replies."""
+    binding = evaluation.model(None if receipt == "release" else Path(receipt))
+    trials = distance.trials()
+    plan = distance.dispatch_panel(trials, condition)
+    path = directory if condition == "standard" else directory / condition
+    rows = state_eval.collect_or_load(path, [plan], binding, endpoint, 1, "report")
+    finish = Counter(row["finish_reason"] for row in rows.values())
+    if finish.keys() - {"length", "stop"}:
+        raise ValueError(f"Unexpected finish reasons {finish}")
+    groups = defaultdict(lambda: defaultdict(list))
+    for trial in trials:
+        _, variant, mode, gap = trial.task.id.split("/")
+        groups[f"{mode}/{gap}"][variant].append(distance.score(trial, rows[trial.task.id]))
+    return {k: progress.all_pass(v) for k, v in groups.items()}
+
+
+@click.command()
+@click.option("--left", type=(Path, str, str, str), required=True, metavar="DIRECTORY ENDPOINT RECEIPT CONDITION")
+@click.option("--right", type=(Path, str, str, str), required=True, metavar="DIRECTORY ENDPOINT RECEIPT CONDITION")
+def main(left: tuple[Path, str, str, str], right: tuple[Path, str, str, str]) -> None:
+    """Compare budgets within a model or trained models at the same budget."""
+    a, b = read(*left), read(*right)
+    click.echo(json.dumps({key: paired_results(a[key], b[key]) for key in a}, sort_keys=True))
+
+
+if __name__ == "__main__":
+    main()

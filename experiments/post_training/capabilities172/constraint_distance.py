@@ -109,16 +109,19 @@ def summarize(panel: list[Trial], rows: dict) -> dict:
 def dispatch_panel(panel: list[Trial], condition: str) -> evaluation.Panel:
     """Keep the original prompt order and bind each generation setting to its own file."""
     tasks = [t.task for t in panel]
-    if condition == "direct":
+    if condition in ("direct", "no-thinking"):
         tasks = [client.DirectTask(t.id, t.messages) for t in tasks]
-    budget = {"standard": BUDGET, "extended": client.Budget(4096, 4096, 8192), "direct": client.Budget(128, 4096, 8192)}[
-        condition
-    ]
+    budget = {
+        "standard": BUDGET,
+        "no-thinking": client.Budget(2048, 4096, 8192),
+        "extended": client.Budget(4096, 4096, 8192),
+        "direct": client.Budget(128, 4096, 8192),
+    }[condition]
     return evaluation._panel("distance", budget, tasks)
 
 
 @click.command()
-@click.option("--condition", type=click.Choice(["standard", "extended", "direct"]), default="standard")
+@click.option("--condition", type=click.Choice(["standard", "extended", "direct", "no-thinking"]), default="standard")
 @click.argument("directory", type=click.Path(path_type=Path))
 @click.option("--endpoint", required=True)
 @click.option("--receipt", type=click.Path(path_type=Path, exists=True, dir_okay=False))
