@@ -2955,3 +2955,18 @@ bash experiments/post_training/capabilities172/run_compact.sh short submit \
     eccadaa903e04ae7d11eda1574c5d99ba1e9847d82bcecc5048f559e23fb304a \
     6295366110ff4bd51d4ef950859ee12ff17433a4ef0d67f6985c0f497b673dab
 ```
+
+## 2026-12-27 Can shorter reasoning transfer across tasks?
+
+General reasoning efficiency is the primary question. The original tasks remain a pilot. Excluding order edits leaves 192 release questions, all solved with and without the brief cue. Parsed reasoning fell from 121,716 to 110,580 tokens (9.1%). This comparison was chosen after seeing the original results. These easy tasks alone cannot establish that shorter reasoning preserves accuracy. The practice mix already submitted includes 395 non-edit questions of 512.
+
+Before collecting the broader panel, fix three conditions at the same 4,096-token completion limit. Give the original prompt, add the existing brief cue, or ask for a compact scratchpad with the usual final answer. Compare each cue with plain on the release, then compare uncued shortest-correct SFT against uncued random-correct SFT and the release. Keep other interactions exploratory. Include all first answers and report cutoffs, changes in correctness, parsed reasoning tokens and total generation cost by task. Also compare reasoning cost on questions solved by both sides. A drop in total tokens with a loss in accuracy is a tradeoff. A useful candidate should cut both reasoning and total cost on solved pairs while preserving accuracy across tasks. Check uncertainty before scaling.
+
+Use 256 original GSM8K test questions from the pinned subset (native flexible scoring, no added answer instruction) and 96 fresh cases each of backpack optimization, two-variable Python loops and counting orders subject to constraints. These use exact integer answers. No compliance or travel tasks enter this panel. GSM8K serves only for evaluation and has appeared in earlier #172 comparisons. The synthetic tasks provide unseen templates. Open-ended writing and code generation remain untested. Save responses privately. The release endpoint can serve the extra prompts before its timer expires.
+
+```bash
+uv run --no-sync python -m experiments.post_training.capabilities172.compact_general \
+    --gsm scratch/gsm/main/test-00000-of-00001.parquet \
+    --tokenizer scratch/tokenizer/tokenizer.json \
+    --mode collect --left scratch/compact27/base ih172-compact27-base-any release
+```
