@@ -12,7 +12,7 @@ from collections.abc import Iterator
 from pathlib import Path
 
 from allowlist import Source, pinned_image, prompt_text, task_rows
-from families import FAMILIES, REPAIR_SOURCES, FamilySpec
+from families import FAMILIES, REBENCH, REPAIR_SOURCES, TERMINAL_HORIZON, FamilySpec
 from repair_inputs import original_allowed
 from rigging.filesystem.storage_path import StoragePath
 from taskforge.content_hash import digest
@@ -31,7 +31,7 @@ from taskforge.proposal import (
 )
 
 SAMPLE_PER_FAMILY = 20
-FULL_TASK_PROJECTIONS = frozenset({"shunzou05:TerminalHorizon-Environment/train"})
+FULL_TASK_PROJECTIONS = frozenset({TERMINAL_HORIZON, REBENCH})
 REPAIRS_PER_SOURCE = 5
 
 
@@ -44,7 +44,9 @@ def eligible_tasks(sources: tuple[str, ...], catalog: dict[str, Source]) -> Iter
         if not source.final_tasks_sha256:
             print("W0_SOURCE_SKIPPED", source.id, "missing Atlas snapshot hash", flush=True)
             return
-        for task in task_rows(source.final_tasks_uri, full_task=source.id in FULL_TASK_PROJECTIONS):
+        for task in task_rows(
+            source.final_tasks_uri, full_task=source.id in FULL_TASK_PROJECTIONS, sealed_rebench=source.id == REBENCH
+        ):
             if task.get("id"):
                 yield source, task
 
@@ -65,21 +67,35 @@ def env_record(source: Source, task: dict, scenario: str, knobs: dict[str, str])
     atlas = task.get("_atlas") or {}
     grader = task.get("grader") or atlas.get("grader") or {}
     metadata = atlas.get("metadata") or {}
+    native = atlas.get("native") or {}
     return {
         "source_id": source.id,
         "source_revision": source.dataset_revision or origin.get("revision"),
         "snapshot_sha256": source.final_tasks_sha256,
         "task_id": task["id"],
         "docker_image": pinned_image(task),
-        "repository": labels.get("repository") or labels.get("repo") or origin.get("repo") or metadata.get("repo"),
+        "pinned_build_bases": native.get("pinned_build_bases", ()),
+        "repository": (
+            native.get("repository")
+            or labels.get("repository")
+            or labels.get("repo")
+            or origin.get("repo")
+            or metadata.get("repo")
+        ),
         "commit": (
-            labels.get("base_commit")
+            native.get("commit")
+            or labels.get("base_commit")
             or labels.get("commit")
             or origin.get("commit")
             or metadata.get("base_commit")
             or metadata.get("commit")
         ),
-        "test_command": grader.get("argv") or labels.get("test_command") or metadata.get("test_command"),
+        "test_command": (
+            native.get("test_command")
+            or grader.get("argv")
+            or labels.get("test_command")
+            or metadata.get("test_command")
+        ),
         "taxonomy_leaf": scenario,
         "knobs": knobs,
     }

@@ -22,6 +22,7 @@ REBENCH = "SWE-rebench:ibragim-bad/SWE-rebench-V2.1@sealed-20261124"
 OPENSWE = "TaskTrove:GAIR__OpenSWE__openswe_oss"
 FACET = "FACET-Terminal:FACET-Terminal/FACET-Terminal-Tasks-6k"
 NL2BASH = "TaskTrove:DCAgent2__nl2bash-tasks-cleaned-oracle-v2"
+TERMINAL_HORIZON = "shunzou05:TerminalHorizon-Environment/train"
 SWE_KNOBS = (
     ("files", ("1", "2-3", "4-8")),
     ("issue style", ("precise", "symptoms only")),
@@ -30,7 +31,7 @@ SWE_KNOBS = (
 FAMILIES = (
     FamilySpec(
         "tb2",
-        ("shunzou05:TerminalHorizon-Environment/train", "TaskTrove:smartie-calibforge-rebuilt-v1"),
+        (TERMINAL_HORIZON, "TaskTrove:smartie-calibforge-rebuilt-v1"),
         "An operator investigates and resolves an offline incident using the shell.",
         "Seeded setup data, an executable oracle, and hidden final-state tests.",
         "pytest checks independently computed final state. The oracle passes and no-op and partial controls fail.",
@@ -43,7 +44,7 @@ FAMILIES = (
     ),
     FamilySpec(
         "ot-tblite",
-        (NL2BASH, "TaskTrove:smartie-calibforge-rebuilt-v1"),
+        (NL2BASH, "TaskTrove:smartie-calibforge-rebuilt-v1", TERMINAL_HORIZON),
         "An administrator completes a bounded offline shell task.",
         "Create a small deterministic starting workspace and an executable oracle.",
         "pytest checks exact final state. A no-op and a superficially plausible shortcut fail.",

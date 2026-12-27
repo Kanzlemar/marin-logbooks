@@ -5,11 +5,22 @@
 
 import json
 import re
+import shlex
 from collections.abc import Iterator
 from dataclasses import dataclass
 
 import pyarrow.parquet as pq
 from rigging.filesystem.buckets import filesystem_for
+from taskcompendium.importers.harbor.dockerfile import dockerfile_images
+from taskcompendium.models import TaskSpec
+from taskcompendium.runtime.resources import resource_bytes
+
+from experiments.post_training.task_curation.datasets.swe_rebench_v2.checkout import BASE_ONLY_CHECKOUT
+from experiments.post_training.task_curation.datasets.swe_rebench_v2.grader_warmup import (
+    SOURCE_INPUT,
+    native_grader_test,
+)
+from experiments.post_training.task_curation.datasets.swe_rebench_v2.sealed import sealed_task
 
 IMAGE = re.compile(r"[^\s@]+@sha256:[0-9a-f]{64}")
 COLUMNS = ("task_spec", "task_json", "lowered_task_spec")
@@ -32,7 +43,7 @@ class Source:
         return self.status == "Available" and not self.is_benchmark and self.intended_use == "train"
 
 
-def task_rows(uri: str, *, full_task: bool = False) -> Iterator[dict]:
+def task_rows(uri: str, *, full_task: bool = False, sealed_rebench: bool = False) -> Iterator[dict]:
     """Read bounded Atlas projections; a single task column can contain large file bundles."""
     filesystem, key = filesystem_for(uri)
     with filesystem.open(key, "rb", block_size=2**20, cache_type="none") as stream:
@@ -57,16 +68,45 @@ def task_rows(uri: str, *, full_task: bool = False) -> Iterator[dict]:
                     task = document.get("task", document)
                     meta = row.get("metadata_json") or {}
                     grader = row.get("grader_config_json") or {}
+                    native = sealed_environment(data) if sealed_rebench and isinstance(data, str) else {}
                     task.pop("resources", None)
                     task["_atlas"] = {
                         "metadata": json.loads(meta) if isinstance(meta, str) else meta,
                         "grader": json.loads(grader) if isinstance(grader, str) else grader,
                         "image": row.get("env_digest"),
                         "prompt": row.get("prompt"),
+                        "native": native,
                     }
                     if not task.get("id"):
                         task["id"] = row.get("task_id")
                     yield task
+
+
+def sealed_environment(document: str) -> dict:
+    """Read the pinned native checkout and image evidence through Atlas's existing importer."""
+    wrapper = TaskSpec.model_validate_json(document)
+    task = sealed_task(document)
+    requirements = task.environment_requirements
+    checkout = None
+    for command in requirements.setup_commands:
+        argv = shlex.split(command)
+        if len(argv) == 3 and argv[:2] == ["bash", "-c"]:
+            checkout = BASE_ONLY_CHECKOUT.search(argv[2])
+            if checkout:
+                break
+    packaged = next((item for item in wrapper.resources.verifier if item.path == SOURCE_INPUT), None)
+    build = requirements.docker_build
+    base_images = ()
+    if build is not None:
+        dockerfile = next(resource for resource in build.files if resource.path == "Dockerfile")
+        base_images = dockerfile_images(resource_bytes(dockerfile).decode())
+    return {
+        "repository": checkout["url"] if checkout else None,
+        "commit": checkout["base"] if checkout else None,
+        "test_command": native_grader_test(resource_bytes(packaged)).command if packaged else None,
+        "docker_image": requirements.docker_image,
+        "pinned_build_bases": base_images,
+    }
 
 
 def pinned_image(task: dict) -> str | None:
@@ -77,6 +117,7 @@ def pinned_image(task: dict) -> str | None:
         atlas.get("image"),
         metadata.get("docker_image"),
         metadata.get("image"),
+        (atlas.get("native") or {}).get("docker_image"),
     )
     return next((image for image in images if isinstance(image, str) and IMAGE.fullmatch(image)), None)
 
