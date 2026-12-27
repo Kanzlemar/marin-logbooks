@@ -98,6 +98,8 @@ def scan(w0: str, references: str, *, device: str | None = None) -> dict:
         ),
     }
     name = f"seed-decon-encoder-{device}.json" if device else "seed-decon.json"
+    if device:
+        result["flagged_seed_ids"] = [seeds[index]["id"] for index in sorted(flagged)]
     (writer / name).write_text(json.dumps(result, indent=2, sort_keys=True))
     return result
 
@@ -127,8 +129,16 @@ def score_candidates(pairs: list[dict], items: dict[str, str], device: str) -> C
     with TemporaryDirectory() as directory:
         pq.write_table(pa.Table.from_pylist(rows), Path(directory) / "items.parquet")
         scorer = decon_models().load(directory, device)
-        scores = scorer(pd.DataFrame(pairs))
-    return Counter(pair["seed"] for pair, score in zip(pairs, scores, strict=True) if score >= CUTOFF)
+        frame = pd.DataFrame(pairs)
+        unique = frame.drop_duplicates(["item", "right"]).loc[:, ["item", "right"]].reset_index(drop=True)
+        flagged = []
+        print("ENCODER_PAIRS", len(frame), "unique", len(unique), flush=True)
+        for offset in range(0, len(unique), 256):
+            batch = unique.iloc[offset : offset + 256]
+            flagged.append(batch.loc[scorer(batch) >= CUTOFF])
+            print("ENCODER_PROGRESS", min(offset + len(batch), len(unique)), len(unique), flush=True)
+    matched = frame.merge(pd.concat(flagged), on=["item", "right"])
+    return Counter(matched["seed"])
 
 
 def retrieval(w0: str, references: str) -> dict:
@@ -178,7 +188,10 @@ def main() -> None:
     result = scan(args.w0, args.references, device=args.device)
     print(
         "W0_SEED_DECON",
-        json.dumps({key: value for key, value in result.items() if key != "references"}, sort_keys=True),
+        json.dumps(
+            {key: value for key, value in result.items() if key not in {"references", "flagged_seed_ids"}},
+            sort_keys=True,
+        ),
         flush=True,
     )
 
