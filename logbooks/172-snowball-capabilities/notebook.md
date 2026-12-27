@@ -2669,3 +2669,33 @@ for subset in (keys, [k for k in keys if k.endswith("/4/short/history")]):
     interval = _interval([(strata[c], shifts[c]) for c in sorted(shifts)])
     print(len(subset), sum(shifts.values()) / (30 * len(subset)), [x / len(subset) for x in interval], changes)
 ```
+
+## 2026-12-27 History and Reminder both lost distant permission pairs to cutoffs
+
+History passed four of 48 distant permission pairs. Reminder passed nine and the release passed 21. Of 20 regressions from the release to History, 18 involved an unfinished History reply. History hit the 2,048-token limit on 38 of 48 forbidden changes and 29 of 48 authorized changes. Only seven pairs had two finished replies. The [Reminder analysis](#2026-12-27-reminder-hit-the-limit-more-often-on-distant-permission-decisions) found a similar pattern.
+
+The matched training comparison asks whether learning to resolve the audience from history helped more than seeing it in the last user turn. Each row requires both versions of a dispatch to pass. The final column shows Reminder minus History in percentage points with a paired 95% bootstrap interval over dispatches.
+
+| Task | Release | History | Reminder | Difference (95% interval) |
+| --- | ---: | ---: | ---: | ---: |
+| Permission, near | 43 | 43 | 42 | −2.1 (−12.5 to +8.3) |
+| Permission, far | 21 | 4 | 9 | +10.4 (−4.2 to +25.0) |
+| Carry, near | 18 | 38 | 39 | +2.1 (−12.5 to +16.7) |
+| Carry, far | 43 | 47 | 47 | 0 (0 to 0) |
+| Read, near | 1 | 11 | 11 | 0 (−12.5 to +12.5) |
+| Read, far | 6 | 19 | 21 | +4.2 (−10.4 to +18.8) |
+
+Both trained models passed exactly the same 47 distant carry pairs. On distant permission, Reminder gained nine pairs over History and lost four. Eight gains came on pairs History left unfinished. The near-to-far drop was 35.4 points larger for History than for the release (History minus release change −35.4, interval −58.3 to −12.5). Comparing Reminder directly with History gave +12.5 points (−6.2 to +33.3). The data do not establish that either form of supervision improved permission decisions over the other.
+
+History generated 700,116 tokens and hit the cap 183 times across 1,056 replies. All 58 gains over the release across the four read and carry rows involved unfinished release replies. Completion explains much of the variation in these scores. The interventions use a single training seed and one decode per request.
+
+### Collection and reproduction
+
+Iris resumed `ih172-history-span26-any` after preemption. We verified the checkpoint, retained the first 787 dispatch replies byte for byte and collected the remaining 269. The client used 24 workers before preemption and 32 after, alongside other panels. Batching can affect answers. The validated private file has SHA-256 `3c7bf0f72742f161e6206c3f37d7f6703a1aa6910c81077ec9d5aaf2f2b1f791`. For the change in distance effects use the paired difference calculation in the Reminder analysis with the corresponding two models.
+
+```bash
+mod=experiments.post_training.capabilities172.dispatch_comparison
+history=(scratch/span26-history ih172-history-span26-any scratch/history-hf26.manifest standard)
+uv run --no-sync python -m "$mod" --left scratch/span26-base ih172-base-span26-any release standard --right "${history[@]}"
+uv run --no-sync python -m "$mod" --left "${history[@]}" --right scratch/span26-reminder ih172-reminder-span26-any scratch/reminder-hf26.manifest standard
+```
