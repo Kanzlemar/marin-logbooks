@@ -1,0 +1,18 @@
+{
+  "adversary.model": "teacher-deepseek-v4.1-flash-1214",
+  "adversary.model_slots": 64,
+  "adversary.reasoning_effort_placement": "chat_template",
+  "adversary.relay_job": "/serve/teacher-deepseek-west-188",
+  "author.model": "teacher-mistral-5-flash-preview",
+  "author.model_slots": 256,
+  "author.reasoning_effort_placement": "top_level",
+  "author.relay_job": "/serve/teacher-mistral-west-188",
+  "judge.model": "teacher-deepseek-v4.1-flash-1214",
+  "judge.model_slots": 64,
+  "judge.reasoning_effort_placement": "chat_template",
+  "judge.relay_job": "/serve/teacher-deepseek-west-188",
+  "solver.model": "teacher-deepseek-v4.1-flash-1214",
+  "solver.model_slots": 64,
+  "solver.reasoning_effort_placement": "chat_template",
+  "solver.relay_job": "/serve/teacher-deepseek-west-188"
+}
