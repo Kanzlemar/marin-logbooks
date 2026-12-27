@@ -8,6 +8,7 @@ import hashlib
 import json
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import asdict, dataclass
+from enum import Enum
 from pathlib import Path
 from typing import Any
 
@@ -20,6 +21,11 @@ from vendor.skyrl.marinskyrl.resource_locator import join_resource_path
 BASE_MODEL = "open-athena/Marin-Snowball-67B-A2B-v0.1"
 BASE_REVISION = "adc0078a19a4383bc998fcdb43867b3360baf5f3"
 Transport = Callable[[str, dict[str, Any] | None], Awaitable[dict[str, Any]]]
+
+
+class ReasoningStorage(Enum):
+    DISCARD = "discard"
+    PRIVATE = "private"
 
 
 def _digest(value: Any) -> str:
@@ -300,21 +306,30 @@ async def run(
     transport: Transport,
     *,
     workers: int = 1,
+    reasoning: ReasoningStorage = ReasoningStorage.DISCARD,
 ) -> dict[str, dict[str, Any]]:
-    """Run pending cases against an already running server, saving only visible answers.
+    """Run pending cases against an already running server, discarding reasoning unless explicitly retained.
 
     Transport accepts a route and optional JSON body. The endpoint is a caller-provided
     stable server identity; the API model listing does not attest to weight bytes.
     """
     if workers < 1:
         raise ValueError("At least one worker is required")
+    retain = reasoning is ReasoningStorage.PRIVATE
+    if retain and (output.parent.stat().st_mode & 0o077 or (output.exists() and output.stat().st_mode & 0o077)):
+        raise ValueError("Model traces require a private directory and file")
     rows = load_rows(output, tasks, binding, budget, endpoint)
+    if any(("reasoning_content" in row) != retain for row in rows.values()):
+        raise ValueError("Reasoning retention changed on resume")
     models = await transport("/models", None)
     if binding.api_model not in {item["id"] for item in models["data"]}:
         raise ValueError("Server does not advertise the bound model ID")
     identity = _panel_identity(tasks, binding, budget, endpoint)
     pending = (task for task in tasks if task.id not in rows)
     with output.open("a", encoding="utf-8") as stream:
+
+        if retain:
+            output.chmod(0o600)
 
         async def worker() -> None:
             for task in pending:
@@ -349,6 +364,12 @@ async def run(
                         "request_budget_exceeded": prompt + completion > budget.max_request_tokens,
                     },
                 }
+                if retain:
+                    message = choice["message"]
+                    trace = message.get("reasoning") or message.get("reasoning_content") or ""
+                    if not isinstance(trace, str) or (has_reasoning and not trace):
+                        raise ValueError("Expected a separate reasoning field from the Grug parser")
+                    row["reasoning_content"] = trace
                 stream.write(json.dumps(row, ensure_ascii=False) + "\n")
                 stream.flush()
                 rows[task.id] = row

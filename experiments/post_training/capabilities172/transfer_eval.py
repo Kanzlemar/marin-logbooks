@@ -116,7 +116,15 @@ def model(receipt: Path | None) -> client.Binding:
     return binding
 
 
-async def run(plan: list[Panel], binding: client.Binding, endpoint: str, directory: Path, workers: int) -> None:
+async def run(
+    plan: list[Panel],
+    binding: client.Binding,
+    endpoint: str,
+    directory: Path,
+    workers: int,
+    *,
+    reasoning: client.ReasoningStorage = client.ReasoningStorage.DISCARD,
+) -> None:
     """Run a bound endpoint without automatic retries or sharing histories."""
     directory.mkdir(parents=True, exist_ok=True)
     hub = yaml.safe_load(Path("lib/iris/config/marin.yaml").read_text())["dashboard_url"].rstrip("/")
@@ -125,7 +133,9 @@ async def run(plan: list[Panel], binding: client.Binding, endpoint: str, directo
         transport = client.iris_transport(session, hub, endpoint, auth.get_token)
         for panel in plan:
             output = directory / (panel.name + ".jsonl")
-            rows = await client.run(panel.tasks, binding, panel.budget, endpoint, output, transport, workers=workers)
+            rows = await client.run(
+                panel.tasks, binding, panel.budget, endpoint, output, transport, workers=workers, reasoning=reasoning
+            )
             violations = [
                 k for k, row in rows.items() if any(v for name, v in row["flags"].items() if name.endswith("_exceeded"))
             ]
