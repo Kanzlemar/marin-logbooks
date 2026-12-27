@@ -3021,3 +3021,16 @@ uv run --no-sync python -m experiments.post_training.capabilities172.compact_gen
     --mode report --left scratch/compact27/base ih172-compact27-base-any release \
     --right scratch/compact27/short ih172-compact27-short-any scratch/compact27/short.manifest
 ```
+
+## 2026-12-27 The matched control passed verification
+
+The [random-correct control](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-compact-random-eccadaa9-62953661) completed at 23:43 UTC. Its coordinator and all four tasks in `run_levanter_train_lm-aea38ccc` exited successfully with no failures or preemptions. XLA reported coordination warnings at shutdown as it did for the first run. Finelog confirmed 16 finite losses on steps 0 through 15. The final Hugging Face export has the Grug MoE configuration and all 79 nonempty shards in the index, totaling 268,315,593,568 bytes. The private metadata manifest SHA-256 is `e9c8684c85f531c0641b22d86c9e76ee3add80c706bd193170af299f020f1ef7`.
+
+For the primary comparison use the random control on the left and shortest-correct model on the right. Keep prompts, scoring and completion budgets fixed. Compare both with the release separately. The [general panel](#2026-12-27-can-shorter-reasoning-transfer-across-tasks) measures transfer, and the pilot panel checks sensitivity to token limits.
+
+```bash
+uv run --no-sync python -m experiments.post_training.capabilities172.compact_general \
+    --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json \
+    --mode report --left scratch/compact27/random ih172-compact27-random-any scratch/compact27/random.manifest \
+    --right scratch/compact27/short ih172-compact27-short-any scratch/compact27/short.manifest
+```
