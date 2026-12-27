@@ -2821,3 +2821,63 @@ uv run --no-sync python -m "$mod.travel_eval" scratch/travel27-incremental --end
 ```
 
 Pass the `direct` groups from `booking_eval.measures` to `progress.paired`. Count incomplete pairs from the joint finish flags. Use the [paired travel calculation](#2026-12-27-most-reminder-travel-gains-came-from-unfinished-release-replies) with Explicit State on the left and Incremental on the right, resampling trips within edit operation.
+
+## 2026-12-27 Keep the release for multi-turn decisions
+
+None of the four fine-tunes showed a reliable improvement in following permission changes while preserving simpler skills. Keep the release as the baseline. It still makes enough errors on conflicting edits that an independent check should precede use as a simulated customer. The study ends here with the code on the research branch. We selected no training recipe for a Marin contribution.
+
+* **Distance.** The release retrieved both values on [43 of 48 distant lookups](#2026-12-27-release-snowball-retrieved-both-values-for-43-of-48-distant-keys), close to the pretrained model's 42. On a separate chat task the release applied both opposite permissions on 43 of 48 nearby dispatches and 21 distant ones. Lookup and decision prompts differ in format and distance. The results give no single estimate of a context limit.
+* **History versus Reminder.** With identical supervision targets, [neither arm clearly won](#2026-12-27-history-and-reminder-both-lost-distant-permission-pairs-to-cutoffs). They passed 4 and 9 distant permission pairs. Each left replies unfinished on 18 of 20 regressions from the release. At 2,048 tokens all 33 History gains on travel involved unfinished release replies. At 4,096 tokens the release overtook Reminder. A second preemption ended the History extension after 256 of 1,680 replies. We excluded that partial panel, so the longer comparison between those two arms remains open.
+* **Teaching state updates.** [Explicit State applied the replacement under both permissions](#2026-12-27-explicit-state-often-applied-a-change-regardless-of-permission) on 40 of 48 nearby dispatches. [Incremental lost direct booking skills](#2026-12-27-incremental-struggled-even-on-direct-controls) and struggled even when we supplied the resolved travel selections. The two arms differ in the placement and amount of supervision. One seed per arm cannot establish which difference mattered.
+
+### Travel scores by budget
+
+The primary comparison uses four user turns and five counts of active services. Each count repeats the same 30 trips. Each pair requires two correct first answers. We count unfinished replies as failures. The changed field and the other 15 fields are separate checks on the same answers. The last column uses a different prompt that provides the final selections.
+
+| Model | Token limit | Whole out of 150 | Changed field | Other 15 fields | Incomplete pairs | Given final selections |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Release | 2,048 | 4 | 8 | 6 | 139 | 49 |
+| History | 2,048 | 6 | 14 | 9 | 119 | 78 |
+| Reminder | 2,048 | 8 | 17 | 12 | 110 | 75 |
+| Explicit State | 2,048 | 6 | 20 | 7 | 112 | 50 |
+| Incremental | 2,048 | 0 | 1 | 1 | 134 | 0 |
+| Release | 4,096 | 40 | 72 | 48 | 54 | 115 |
+| Reminder | 4,096 | 20 | 62 | 35 | 14 | 101 |
+| Explicit State | 4,096 | 28 | 77 | 38 | 24 | 74 |
+| Incremental | 4,096 | 1 | 6 | 1 | 69 | 4 |
+
+The longer runs used independent decodes and are exploratory. At 1, 2, 4, 8 and 16 active services, the release passed 6, 6, 8, 9 and 11 pairs out of 30 at the larger budget. The task gives little evidence for a steady decline with more active services. It changes the number of default fields, and all prompts still mention all 16 services. At four turns Incremental trailed Explicit State by 18.0 percentage points (paired 95% interval −23.3 to −12.7) and the release by 26.0 points (−31.3 to −20.7).
+
+### Incremental finished more replies but still failed at eight turns
+
+Across the nine short history conditions, increasing the limit raised Incremental from 12 to 27 passes out of 270 (+5.6 points, +3.0 to +8.1). Incomplete pairs fell from 230 to 117. Both runs finished on three gains and three losses. The other 18 gains and three losses involved an incomplete pair at one budget.
+
+At 4,096 tokens, Incremental trailed Explicit State by 17.4 points (−22.6 to −12.6) and the release by 32.2 points (−37.8 to −26.7). Of the 97 losses to the release, 50 included an unfinished Incremental reply and 47 had finished replies on both sides. Incremental gained ten pairs, four with both sides finished.
+
+| Active services | Turns | Release | Explicit State | Incremental | Incremental changed field | Incremental other 15 | Incremental incomplete |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 2 | 15 | 17 | 13 | 16 | 13 | 9 |
+| 2 | 4 | 6 | 1 | 0 | 0 | 0 | 14 |
+| 2 | 8 | 11 | 0 | 0 | 3 | 0 | 15 |
+| 16 | 2 | 24 | 19 | 13 | 15 | 16 | 8 |
+| 16 | 4 | 11 | 10 | 1 | 2 | 1 | 17 |
+| 16 | 8 | 24 | 10 | 0 | 5 | 1 | 16 |
+
+Each row uses 30 trips. Among the 35 eight-turn pairs the release passed, Incremental left 16 unfinished, returned the wrong number of fields on eight and made content errors on 11. Splitting the requests also changes their grouping, chat markers and prompt length. A follow-up should first check that the model can produce the full answer from supplied selections. Then vary authority while holding the answer format, budget and supervision volume fixed.
+
+### Reproduction
+
+The [published client and scorer](https://github.com/marin-community/marin-logbooks/tree/408cc369c1fdd8edfcebc6eafe92cafa7fa0ef86/experiments/post_training/capabilities172) validated all 1,680 private first replies from the Incremental extension. The collector used 80 workers on the recovered server. It recorded 4,177,593 completion tokens and 606 replies at the limit. Private file SHA-256 `95b6f1de8e2eb3a3dbfe696cb10fdf1e1532e03abd481f4e3b36c12026c1cea5`.
+
+```bash
+mod=experiments.post_training.capabilities172.travel_eval
+dir=scratch/travel27-incremental
+ep=ih172-incremental-span27-any
+receipt=scratch/incremental-hf27.manifest
+args=("$dir" --endpoint "$ep" --receipt "$receipt" --condition extended --mode report)
+uv run --no-sync python -m "$mod" "${args[@]}" --reference "$dir" "$ep" "$receipt" standard
+uv run --no-sync python -m "$mod" "${args[@]}" --reference scratch/travel27-base ih172-base-travel27-any release extended
+uv run --no-sync python -m "$mod" "${args[@]}" --reference scratch/travel27-explicit ih172-explicit-span27-any scratch/explicit-hf27.manifest extended
+```
+
+Use the [paired calculation](#2026-12-27-most-reminder-travel-gains-came-from-unfinished-release-replies) with each reference on the left and Incremental extended on the right. Resample trips within edit operation, keeping all conditions together. The intervals describe variation over trips. For the first table sum the five `/4/short/history` cells and the corresponding `/4/short/oracle` cells. For the eight-turn error counts substitute Incremental for Explicit State in the [turn comparison](#2026-12-27-explicit-state-lost-25-release-successes-at-eight-turns).
