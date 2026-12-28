@@ -120,11 +120,13 @@ def corr_panel(
     metric_keys: list[tuple[str, int]],
     targets: tuple[str, ...],
     score_getter,
+    *,
+    min_n: int = 4,
 ) -> dict[str, Any]:
     out: dict[str, Any] = {"n_models": len(rows), "models": [r["id"] for r in rows], "targets": {}}
     for tgt in targets:
         sub = [r for r in rows if score_getter(r, tgt) is not None]
-        if len(sub) < 4:
+        if len(sub) < min_n:
             continue
         y = np.array([score_getter(r, tgt) for r in sub], dtype=np.float64)
         t_res = {}
@@ -198,6 +200,7 @@ def main() -> None:
             missing_ids.append(e["id"])
             continue
         metrics: dict[str, float] = {}
+        metrics_by_domain: dict[str, dict[str, float]] = {}
         item_sds: dict[str, float] = {}
         for fspec in finalists:
             fid = fspec["id"]
@@ -217,6 +220,7 @@ def main() -> None:
                 model_temp=mt,
             )
             metrics[fid] = round(val, 5)
+            metrics_by_domain[fid] = {d: round(float(np.mean(vs)), 5) for d, vs in by_dom.items() if vs}
             item_sds[fid] = round(item_bootstrap_sd(by_dom), 5)
             # Also report held-out half alone for direct comparison with Step 1!
             val_ho, _ = evaluate_variant_on_doc(
@@ -241,6 +245,7 @@ def main() -> None:
                 "used_chat_template": doc.get("used_chat_template"),
                 "timing": doc["timing"],
                 "metrics": metrics,
+                "metrics_by_domain": metrics_by_domain,
                 "item_sds": item_sds,
             }
         )
@@ -255,7 +260,8 @@ def main() -> None:
     dec_all = [r for r in non_ref if r["december_scores"] is not None and ("december_full23" in r["cohorts"] or "marin_step1" not in r["cohorts"])]
     dec_targets = ("agent_6_mean", "tb2", "swebench-multilingual", "swebench-pro-hard", "swebench-science", "ot-tblite", "ds-1000", "all_23_mean")
 
-    # 2. October baselines (13 external + snowball-v0.1 = 14)
+    # 2. October baselines (13 external only, and 13 external + snowball-v0.1 = 14)
+    oct_ext = [r for r in non_ref if r["october_scores"] is not None and "marin_step1" not in r["cohorts"]]
     oct_all = [r for r in non_ref if r["october_scores"] is not None]
     oct_targets = ("oct_agent_8_mean", "oct_core_4_mean", "swebench-verified", "tb2-recovery", "ot-tblite-recovery", "ds-1000-local", "bfclparity-pi", "oct_all_23_mean")
 
@@ -278,6 +284,7 @@ def main() -> None:
         return None
 
     pooled_eval_rows = [r for r in non_ref if (r["december_scores"] is not None and "snowball_merge" not in r["cohorts"]) or r["october_scores"] is not None]
+    pooled_ext_rows = [r for r in pooled_eval_rows if "marin_step1" not in r["cohorts"]]
 
     # 4. #155 Hublot teachers correlation against #155 agentic & chat pass rates (excluding Muse Spark ref policy!)
     hublot_nonref = [r for r in non_ref if r["hublot_155"] and r["hublot_155"].get("agentic")]
@@ -293,20 +300,40 @@ def main() -> None:
         return None
 
     # 5. Within-family correlations (for families with >= 3 scored models on a shared eval target)
+    #    and across-family correlations (1 family-mean row per model family).
     by_fam = collections.defaultdict(list)
     for r in pooled_eval_rows:
         by_fam[r["family"]].append(r)
     within_family = {}
+    family_mean_rows = []
     for fam, grp in sorted(by_fam.items()):
-        if len(grp) < 3:
-            continue
-        within_family[fam] = corr_panel(grp, mkeys, ("tb2_overlap", "ot_tblite_overlap", "ds1000_overlap"), _get_overlap)
+        if len(grp) >= 3:
+            within_family[fam] = corr_panel(
+                grp, mkeys, ("tb2_overlap", "ot_tblite_overlap", "ds1000_overlap"), _get_overlap, min_n=3
+            )
+        # Aggregate family mean for across-family correlation
+        fam_metrics = {
+            mk: float(np.mean([r["metrics"][mk] for r in grp if mk in r["metrics"]]))
+            for mk, _ in mkeys
+            if any(mk in r["metrics"] for r in grp)
+        }
+        fam_overlap = {}
+        for ok in overlap_map:
+            vals = [v for r in grp if (v := _get_overlap(r, ok)) is not None]
+            if vals:
+                fam_overlap[ok] = float(np.mean(vals))
+        family_mean_rows.append({"id": fam, "metrics": fam_metrics, "overlap": fam_overlap})
 
     panels = {
         "december_external_only": corr_panel(dec_ext, mkeys, dec_targets, lambda r, t: r["december_scores"].get(t)),
         "december_all_with_marin": corr_panel(dec_all, mkeys, dec_targets, lambda r, t: r["december_scores"].get(t)),
+        "october_external_only": corr_panel(oct_ext, mkeys, oct_targets, lambda r, t: r["october_scores"].get(t)),
         "october_all": corr_panel(oct_all, mkeys, oct_targets, lambda r, t: r["october_scores"].get(t)),
+        "pooled_external_only": corr_panel(pooled_ext_rows, mkeys, tuple(overlap_map.keys()), _get_overlap),
         "pooled_overlap": corr_panel(pooled_eval_rows, mkeys, tuple(overlap_map.keys()), _get_overlap),
+        "across_family_overlap": corr_panel(
+            family_mean_rows, mkeys, tuple(overlap_map.keys()), lambda r, t: r["overlap"].get(t)
+        ),
         "hublot_155_nonref": corr_panel(hublot_nonref, mkeys, ("hublot_agentic_micro", "hublot_agentic_macro", "hublot_chat_macro"), _get_hublot),
         "within_family_overlap": within_family,
     }
