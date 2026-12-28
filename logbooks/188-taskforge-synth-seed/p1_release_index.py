@@ -53,10 +53,16 @@ def main():
     parser.add_argument("--teacher-pins", type=Path, required=True, help="Confirmed deployment revisions by author role")
     parser.add_argument("--pdb-catalog", type=Path, help="Atlas catalog snapshot, required when exporting PDBThink")
     parser.add_argument("--judge-preflight", type=StoragePath, help="Judge export compatibility for this accepted index")
+    parser.add_argument("--stage-before-l1", action="store_true", help="Stage L2 candidates while L1 is still running")
     args = parser.parse_args()
     runs = StoragePath(args.runs)
     decon = runs / "pre-release/decon"
-    l1_flags = set(read(decon / "seed-decon-encoder-cpu.json")["flagged_seed_ids"])
+    output = runs / "pre-release"
+    l1_flags = set()
+    if args.stage_before_l1:
+        output = output / "l2-staging"
+    else:
+        l1_flags = set(read(decon / "seed-decon-encoder-cpu.json")["flagged_seed_ids"])
     l2 = read(decon / "l2-verdicts.json")
     pins = read(args.teacher_pins)
     if set(pins) != set(AUTHOR_MODELS) or not all(pins.values()):
@@ -163,11 +169,17 @@ def main():
         )
     indexed = []
     for (family, mode, author), rows in sorted(cohorts.items()):
-        file = runs / "pre-release" / "release-index" / f"{family}-{mode}-{author}.jsonl"
+        file = output / "release-index" / f"{family}-{mode}-{author}.jsonl"
         file.write_text("".join(json.dumps(row, sort_keys=True) + "\n" for row in rows))
         indexed.append({"family": family, "mode": mode, "author": author, "rows": len(rows), "index": str(file)})
-    report = {"accepted": len(entries), "eligible": len(eligible), "withheld": attrition, "cohorts": indexed}
-    (runs / "pre-release/release-index.json").write_text(json.dumps(report, sort_keys=True, indent=2))
+    report = {
+        "accepted": len(entries),
+        "staged" if args.stage_before_l1 else "eligible": len(eligible),
+        "l1": "pending" if args.stage_before_l1 else "complete",
+        "withheld": attrition,
+        "cohorts": indexed,
+    }
+    (output / "release-index.json").write_text(json.dumps(report, sort_keys=True, indent=2))
     print("P1_RELEASE_INDEX", json.dumps({key: value for key, value in report.items() if key != "cohorts"}), flush=True)
 
 

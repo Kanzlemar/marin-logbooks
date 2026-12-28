@@ -146,6 +146,11 @@ def records(index: str) -> Iterator[dict]:
 
 def write_release(index: str, output: str) -> int:
     """Write validated TaskSpec rows and their evidence to one cohort Parquet."""
+    return write_release_rows(records(index), output)
+
+
+def write_release_rows(rows: Iterator[dict], output: str) -> int:
+    """Write serialized TaskSpec rows with the release schema."""
     path = StoragePath(output)
     if path.exists():
         raise ValueError(f"Release already exists: {output}")
@@ -157,11 +162,11 @@ def write_release(index: str, output: str) -> int:
             StoragePath(temporary).open("wb") as stream,
             pq.ParquetWriter(stream, RELEASE_SCHEMA, compression="zstd") as writer,
         ):
-            for batch in batched(records(index), RELEASE_BATCH_ROWS):
+            for batch in batched(rows, RELEASE_BATCH_ROWS):
                 writer.write_table(pa.Table.from_pylist(batch, schema=RELEASE_SCHEMA))
                 count += len(batch)
         if not count:
-            raise ValueError(f"Release contains no rows: {index}")
+            raise ValueError(f"Release contains no rows: {output}")
     return count
 
 
