@@ -6,11 +6,10 @@
 import argparse
 from dataclasses import replace
 from pathlib import Path
-from time import sleep
 
 from fray.types import JobTags
 from iris.client.client import iris_ctx
-from iris.resources.state import JobState, is_job_finished
+from iris.resources.state import JobState
 from iris.rpc import job_pb2
 from marin.evaluation.model_config import load_model_config
 from rigging.filesystem.s3_compat import configure_coreweave_s3
@@ -81,16 +80,11 @@ def main() -> None:
         for evaluation in group.evaluations:
             print(f"EVAL_RUN {group.job.job_id} {evaluation.eval_name} {evaluation.run_id}", flush=True)
     failures = []
-    while jobs:
-        for name, job in tuple(jobs.items()):
-            state = job.state_only()
-            if is_job_finished(state):
-                del jobs[name]
-                print(f"EVAL_GROUP {name} {state}", flush=True)
-                if state != JobState.SUCCEEDED:
-                    failures.append(name)
-        if jobs:
-            sleep(30)
+    for name, job in jobs.items():
+        state = job.wait(timeout=float("inf"), raise_on_failure=False).state
+        print(f"EVAL_GROUP {name} {state}", flush=True)
+        if state != JobState.SUCCEEDED:
+            failures.append(name)
     if failures:
         raise RuntimeError(f"Evaluation groups failed: {failures}")
 
