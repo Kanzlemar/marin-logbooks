@@ -27,7 +27,8 @@ PINS = {
     "random": "6295366110ff4bd51d4ef950859ee12ff17433a4ef0d67f6985c0f497b673dab",
 }
 MIX_SIZE = 1024
-MIX_VERSIONS = {"mixed": "2026.12.28.2", "search": "2026.12.28.3", "rate": "2026.12.28.4"}
+MIX_VERSIONS = {"mixed": "2026.12.28.2", "search": "2026.12.28.3", "rate": "2026.12.28.4", "anchor": "2026.12.28.5"}
+WORKING_HEADER = "We compute:\n"
 
 
 def documents() -> bytes:
@@ -63,13 +64,15 @@ def mixed_documents(source: str, arm: str) -> bytes:
     examples.extend(trace_code.worked_programs(MIX_SIZE // 4))
     if arm == "mixed":
         examples.extend(trace_discrete.examples(MIX_SIZE // 2))
-    elif arm in {"search", "rate"}:
+    elif arm in {"search", "rate", "anchor"}:
         examples.extend(trace_search.examples(MIX_SIZE // 4))
     else:
         raise ValueError(f"Unknown mixed recipe: {arm}")
     if len({q for q, _, _ in examples}) != MIX_SIZE:
         raise ValueError("Repeated practice prompt in mixed training")
     rng.shuffle(examples)
+    if arm == "anchor":
+        examples = [(q, WORKING_HEADER + working, answer) for q, working, answer in examples]
     return encode_examples(examples)
 
 
@@ -107,7 +110,7 @@ def mixed_preset(digest: str, arm: str) -> SFTPreset[SFTSpec]:
         version=version,
         seq_len=2048,
         updates=MIX_SIZE // compact_sft.BATCH,
-        learning_rate=2.5e-6 if arm == "rate" else 1.25e-6,
+        learning_rate=2.5e-6 if arm in {"rate", "anchor"} else 1.25e-6,
     )
 
 
@@ -125,7 +128,7 @@ def preflight(tokenizer: str, practice: str | None, arm: str | None):
     if arm is None:
         arm = "ledger" if practice is None else "mixed"
     if (arm == "ledger") != (practice is None):
-        raise click.UsageError("Supply --practice exactly for the mixed, search or rate recipes")
+        raise click.UsageError("Supply --practice exactly for recipes that include sampled practice examples")
     raw = documents() if practice is None else mixed_documents(practice, arm)
     digest = hashlib.sha256(raw).hexdigest()
     spec = (preset(digest) if practice is None else mixed_preset(digest, arm)).recipe

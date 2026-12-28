@@ -3382,3 +3382,20 @@ The penalty displaced the frequent opening token in all 544 replies. All 96 orde
 The model solved 241 of 544 (210 GSM8K, 24 Python, seven packing and zero ordering) and hit the cap 131 times. The 52,778 input tokens were unchanged. Reasoning fell to 657,458 tokens with 666,378 total generated. On 230 jointly solved questions, reasoning fell from 135,303 to 63,569. Reject the penalty.
 
 Next test a frequency penalty of 0.03 by itself (`--condition frequency`). This subtracts 0.3 from the logit of a token that occurred ten times. Check for losses on tasks that require repeated use of numbers and variable names.
+
+## 2026-12-28 The frequency penalty also missed the target
+
+With the frequency penalty alone, the higher learning rate model solved 385 of 544 (245 GSM8K, 96 Python, 31 packing, 13 ordering). It hit the cap 140 times. With the same 52,778 input tokens it used 912,919 reasoning tokens and 915,368 generated tokens. On 347 jointly solved questions, reasoning fell from 333,712 to 217,132 compared with release. Plain decoding on the same checkpoint solved five more questions and used 19,173 fewer reasoning tokens. Retain plain decoding.
+
+## 2026-12-28 Can a shared opening connect the four kinds of training example?
+
+Start every worked solution with the same three-token header. The first token matches the dominant practice opening. The next two tokens lead directly into the original work. This gives natural examples and synthetic calculations a shared starting point without changing inference. The model must generate the header itself and its cost counts toward the target.
+
+Use the higher learning rate setup with no other recipe changes. Preflight checked the assistant spans, found 364,817 supervised tokens with the longest sequence at 1,184 tokens, and verified that removing the header restores the previous 1,024 training rows in order. Require successful jobs, finite losses at all 32 steps and a verified step-31 export. Evaluate plain first.
+
+```bash
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_sft preflight --arm anchor --practice scratch/compact27/base
+bash experiments/post_training/capabilities172/run_compact.sh anchor preview 0c866fdb394e46253ab491db86ac58a4c0306245e37b418b85ef44fc99d179db
+```
+
+Use `submit` in place of `preview` for the batch run.
