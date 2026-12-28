@@ -282,3 +282,32 @@ Remove the unused field for the local server. [Evalchemy at the campaign pin](ht
 ```
 
 All 17 selected tests passed. Capturing the two prepared child environments before submission and running Iris's `validate_task_credentials` on each confirmed that both passed with the field absent. The bundled source matched the digest above. The preview retained 50 items per task with thinking on for MATH500 and off for zero-shot GSM8K. Repeat only the release screen using the existing Reno command with a fresh group ID. Preserve the failed records separately.
+
+### 2026-12-28 Use the direct Reno endpoint for both screening runs
+
+The [second release screen](https://iris.oa.dev/#/job/%2Fdlwh%2Feval-20261228-232433-open-athena-Snowball-Smartie-RL-2026.10.15.32-step14-6e83) also stopped before client admission. Iris rejected `EVALCHEMY_CLIENT_CONFIG`. The live runner inserts a signed capability URL into this JSON field. The first offline check used a local address and missed that step. Both saved records report zero prompt and generation tokens, empty coverage and no client job. No benchmark answers were collected.
+
+Use the existing direct serving path within Reno, as in the parity check. Leave Iris credential validation enabled. Allow the batch to specify the same optional origin that the pinned inference configuration accepts.
+
+```bash
+(
+  cd "$policy"
+  file=lib/marin/src/marin/evaluation/runner.py
+  sed -i 's/^    capability_origin: str$/    capability_origin: str | None/' "$file"
+  echo "df57d66c10ff309fd20fce6b0604bd99f4016c342d925ea926f4823ed02c855e  $file" | sha256sum -c -
+)
+```
+
+Apply this change after preparing each screening batch and before submitting it.
+
+```python
+from dataclasses import replace
+
+assert batch.accelerator.target_cluster == "cw-rno2a"
+assert not batch.secret_env and not batch.judge
+batch = replace(batch, capability_origin=None)
+```
+
+The [routed endpoint change](https://github.com/marin-community/marin/commit/b983e927516c303bd24bcc7cafe17c7ae11e132c) addressed worker relocation after preemption. Direct addresses can become stale. Reject any screen with a worker replacement during evaluation or a broken counter window. Preserve partial answers for diagnosis. Keep the batch priority, task settings, 50-item limits and metering identical across arms.
+
+All 19 selected routing, placement, thinking and budget tests passed. The offline check now exercises remote inference setup with simulated Iris job and endpoint registration. For both models, it fails if the session requests a capability. All four prepared client environments used the registered direct address and passed Iris credential validation. Live client connectivity remains to be verified. Submit only the release baseline first.
