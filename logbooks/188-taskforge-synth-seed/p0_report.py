@@ -70,6 +70,7 @@ async def main():
     here = defaultdict(Counter)
     transcripts = []
     incomplete = {}
+    rejection_reasons = {}
     receipt = []
     completed = 0
     for sample in cohorts:
@@ -97,11 +98,13 @@ async def main():
             workpiece = WORKPIECE.validate_json(status.read_text())
             counts[f"terminal:{workpiece.terminal or 'in_progress'}"] += 1
             for evidence in workpiece.evidence:
-                if evidence.lowering_error:
-                    counts[f"lowering:{evidence.lowering_cause or 'unknown'}"] += 1
+                lowering = (evidence.lowering_cause or "unknown") if evidence.lowering_error else "passed"
+                counts[f"lowering:{lowering}"] += 1
                 for trial in evidence.solver:
                     outcome = trial.grade.status if trial.grade else "no_grade"
                     counts[f"solver:{trial.cause or outcome}"] += 1
+                    if trial.grade and trial.grade.status == "graded" and trial.grade.reward is not None:
+                        counts[f"solver_reward:{trial.grade.reward}"] += 1
                 for control in evidence.controls:
                     counts["controls:met" if control.met else "controls:unmet"] += 1
                 for adversary in evidence.adversary:
@@ -109,6 +112,10 @@ async def main():
             for decision in workpiece.decisions:
                 if decision.kind == "incomplete":
                     incomplete.setdefault(str(key), []).extend(decision.reasons)
+                if decision.kind in {"abandon", "reject"}:
+                    rejection_reasons.setdefault(str(key), []).extend(decision.reasons)
+                if decision.kind == "accept":
+                    counts[f"band:{decision.band}"] += 1
                 counts[f"decision:{decision.kind}"] += 1
                 if category := getattr(decision, "category", None):
                     counts[f"rejection:{category}"] += 1
@@ -151,6 +158,7 @@ async def main():
         "pool_by_family": pool_statistics,
         "transcripts": transcripts,
         "incomplete": incomplete,
+        "rejection_reasons": rejection_reasons,
     }
     if args.job_prefix:
         summary["sandbox_lifetimes"] = sandbox_job_peak(args.job_prefix)
@@ -167,7 +175,13 @@ async def main():
     (runs / "p0-report.json").write_text(json.dumps(summary, sort_keys=True, indent=2))
     print(
         "P0_REPORT",
-        json.dumps({key: value for key, value in summary.items() if key not in {"transcripts", "incomplete"}}),
+        json.dumps(
+            {
+                key: value
+                for key, value in summary.items()
+                if key not in {"transcripts", "incomplete", "rejection_reasons"}
+            }
+        ),
         flush=True,
     )
 
