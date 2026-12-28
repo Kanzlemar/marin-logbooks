@@ -37,7 +37,10 @@ f(n)=f(n-1)+f(n-2)
 n 0 1 2 3 4 5 6
 f 1 1 2 3 5 8 13"""
 END_THINK_ID = 128003
-END_BIASES = {"close4": 4.0}
+# The same ordinary token opened 4,589 of 4,592 practice samples. A
+# logit bias affects every occurrence, including any in the visible answer.
+COMMON_OPENING_ID = 1687
+TOKEN_BIASES = {"close4": (END_THINK_ID, 4.0), "opening": (COMMON_OPENING_ID, -12.0)}
 ACCURATE = """Prioritize accuracy. Take enough time in your scratchpad to solve the problem completely.
 For calculations, write out every intermediate result. For programs, evaluate every condition before updating
 any variables and keep old and new values separate. For optimization, verify feasibility and rule out better
@@ -99,8 +102,9 @@ def prompted(plain: evaluation.Panel, condition: str) -> evaluation.Panel:
     """Preserve the evaluation questions, order, budgets and sampling parameters."""
     if condition == "plain":
         return plain
-    if condition in END_BIASES:
-        biased = tuple(client.BiasedTask(t.id, t.messages, END_THINK_ID, END_BIASES[condition]) for t in plain.tasks)
+    if condition in TOKEN_BIASES:
+        token_id, bias = TOKEN_BIASES[condition]
+        biased = tuple(client.BiasedTask(t.id, t.messages, token_id, bias) for t in plain.tasks)
         return replace(plain, name=f"{plain.name.removesuffix('plain')}{condition}", tasks=biased)
     if condition == "turns":
         prefix = history(DEMONSTRATIONS)
@@ -140,7 +144,7 @@ def confirmation_panel(source: list[gsm_transfer.GsmCase]):
 @click.option("--endpoint", required=True)
 @click.option("--receipt", type=click.Path(exists=True, path_type=Path))
 @click.option("--baseline", type=(Path, str), metavar="RELEASE_DIRECTORY ENDPOINT")
-@click.option("--condition", type=click.Choice(["plain", *PROMPTS, "turns", "practice", *END_BIASES]), required=True)
+@click.option("--condition", type=click.Choice(["plain", *PROMPTS, "turns", "practice", *TOKEN_BIASES]), required=True)
 @click.option("--gsm", type=click.Path(exists=True, path_type=Path), required=True)
 @click.option("--tokenizer", type=click.Path(exists=True, path_type=Path), required=True)
 @click.option("--split", type=click.Choice(["original", "confirmation"]), default="original")
@@ -171,7 +175,7 @@ def main(
     if baseline:
         ref = compact.complete(baseline[0], original, evaluation.model(None), baseline[1])
     codec = Tokenizer.from_file(str(tokenizer))
-    if condition in END_BIASES and codec.token_to_id("<|end_think|>") != END_THINK_ID:
+    if condition in TOKEN_BIASES and codec.token_to_id("<|end_think|>") != END_THINK_ID:
         raise ValueError("Tokenizer does not match the release thinking delimiter")
     panel = prompted(original, condition)
     binding = evaluation.model(receipt)

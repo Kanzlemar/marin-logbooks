@@ -3353,3 +3353,24 @@ The [coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-train-rate-e
 bash experiments/post_training/capabilities172/serve_transfer.sh --any-region trace28-rate scratch/trace28/rate.manifest
 uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/rate --endpoint ih172-trace28-rate-any --receipt scratch/trace28/rate.manifest --condition plain --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --baseline scratch/compact27/base ih172-compact27-base-any --mode collect
 ```
+
+## 2026-12-28 Doubling the learning rate saved another four percent
+
+The [higher learning rate model](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-rate-any) solved 390 of 544 in plain mode. The lower learning rate model also solved 390. Reasoning fell from 932,301 to 893,746 tokens, 18.5% below the release. Generation used 896,273 tokens on the original 52,778 input tokens. Both trained models hit the limit 130 times. Packing and ordering alone still used 680,709 reasoning tokens, almost twice the entire target of 365,603. With a single training run per setting, this comparison includes run variation.
+
+Against the release, the new checkpoint gained 43 answers and lost three. The paired difference was +7.35 percentage points (95% bootstrap interval +4.96 to +9.74). On 347 jointly solved questions, reasoning fell from 332,611 to 212,797. Every reply contained reasoning.
+
+| Family | Release correct | Search correct | Higher rate correct | Higher rate reasoning | Higher rate at limit |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GSM8K | 244 | 245 | 246 | 80,835 | 0 |
+| Python | 95 | 96 | 95 | 132,202 | 1 |
+| Packing | 4 | 31 | 28 | 342,658 | 67 |
+| Ordering | 7 | 18 | 21 | 338,051 | 62 |
+
+With the same two practice demonstrations (`--condition practice`), accuracy reached 399 (239 GSM8K, 96 Python, 35 packing, 29 ordering) with 106 cutoffs. Reasoning used 839,161 tokens. Across 339 jointly solved questions, reasoning fell from 325,210 to 173,393. Input and output together cost 390,602 + 841,050 = 1,231,652 tokens. This misses the GSM8K and length thresholds.
+
+## 2026-12-28 Does the first token steer the reasoning format?
+
+All 544 plain replies started with the same ordinary token on each of the release, search and higher learning rate models. The same token began 4,589 of 4,592 private practice samples, including every selected shortest example. The very short synthetic checkpoint had a different distribution of opening tokens. A shared opening may steer the model back toward its usual prose even after training on compact tables.
+
+Test a logit bias of −12 on token 1687 for every question (`--condition opening`). This changes every occurrence, including in answers, so any effect may also come from changes later in the response. Keep the user messages, prompt budget, generation cap, thinking setting and greedy decoding fixed. Check that reasoning remains present, including on the hard cases, and measure whether the model adopts the trained formats.
