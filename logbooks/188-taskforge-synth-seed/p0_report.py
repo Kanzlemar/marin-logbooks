@@ -10,6 +10,7 @@ from iris.client.client import iris_ctx
 from rigging.filesystem.storage_path import StoragePath
 from rigging.timing import Timestamp
 from rolloutengine.models import GradedRollout
+from taskcompendium.models import VerifyitGrader
 from taskforge.driver import input_key
 from taskforge.effects.events import Resolved, Retrying
 from taskforge.effects.issues import LogFailure
@@ -97,6 +98,11 @@ async def main():
                 continue
             workpiece = WORKPIECE.validate_json(status.read_text())
             counts[f"terminal:{workpiece.terminal or 'in_progress'}"] += 1
+            if workpiece.submission is not None:
+                task = workpiece.submission.task
+                grader = task.grader.mode if isinstance(task.grader, VerifyitGrader) else task.grader.kind
+                counts[f"grader:{grader}"] += 1
+                counts[f"answer_type:{task.answer_type}"] += 1
             for evidence in workpiece.evidence:
                 lowering = (evidence.lowering_cause or "unknown") if evidence.lowering_error else "passed"
                 counts[f"lowering:{lowering}"] += 1

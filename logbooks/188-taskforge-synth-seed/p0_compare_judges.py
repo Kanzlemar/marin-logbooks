@@ -113,7 +113,7 @@ def hosted_judge():
         "https://openrouter.ai/api/v1",
         require_secret("OPENROUTER_API_KEY"),
         default_model=HOSTED,
-        extra_body={"provider": {"only": ["mistral"], "allow_fallbacks": False}},
+        extra_body={"provider": {"only": ["mistral", "together"], "allow_fallbacks": False}},
     )
 
 
