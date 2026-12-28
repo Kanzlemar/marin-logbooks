@@ -47,12 +47,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("family", choices=tuple(AUTHOR_REQUESTS))
     parser.add_argument("--seed-manifest", type=StoragePath, required=True)
+    parser.add_argument("--output", type=StoragePath, default=REPAIR_OUTPUT)
     args = parser.parse_args()
     admit(
         args.family,
         records(qualified_seed_rows(args.seed_manifest, args.family)),
         AUTHOR_REQUESTS[args.family],
-        output=REPAIR_OUTPUT,
+        output=args.output,
     )
 
 

@@ -73,7 +73,8 @@ def main() -> None:
                     "source_row": row["source_row"],
                     "license": capacity["license"],
                     "license_receipt": capacity["license_card"],
-                    "sft_overlap": {"v9": overlap["matches"].get(row["id"]), "v10": None},
+                    "sft_overlap": {"v9": None, "v10": None},
+                    "v9_rl_prompt_filter_match": overlap["matches"].get(row["id"]),
                 })
         data = {
             "qualification": {
@@ -85,7 +86,7 @@ def main() -> None:
                 "near_duplicate": capacity["near_duplicate"],
                 "eval_decontamination_receipt": str(receipt),
                 "source_capacity_receipt": str(args.qualification / family / "capacity.json"),
-                "sft_overlap_receipt": str(args.qualification / "v9-prompt-overlap.json"),
+                "v9_rl_prompt_filter_receipt": str(args.qualification / "v9-prompt-overlap.json"),
             },
             "rows": selected,
         }

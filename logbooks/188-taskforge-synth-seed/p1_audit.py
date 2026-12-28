@@ -113,18 +113,26 @@ def main():
         "--ready-only", action="store_true", help="Prepare packets for families whose 50 slots are terminal"
     )
     parser.add_argument("--replay-receipt", action="append", default=[], help="Re-adjudication receipt to reconcile")
+    parser.add_argument("--cohort-prefix", help="Read the driver indices for one named wave")
+    parser.add_argument("--automation-only", action="store_true", help="Publish the index without human-review packets")
     args = parser.parse_args()
+    if args.automation_only and (args.replay_receipt or args.ready_only):
+        parser.error("The automation-only index requires a completed original wave")
     root, runs = StoragePath(args.root), StoragePath(args.runs)
     outcomes = Counter()
     accepted = defaultdict(list)
     scheduled = Counter()
     terminal_by_family = Counter()
+    outcomes_by_family = defaultdict(Counter)
+    accepted_difficulty = defaultdict(Counter)
     indexed = set()
     original = {}
     terminals = {}
-    snapshot(root, args.phase, terminals)
+    snapshot(root, args.phase, terminals, runs=runs, target=args.expected)
     for index in sorted((root / f"p1/driver-inputs/{args.phase}/*/sample.json").glob(), key=str):
         cohort = index.parent.name
+        if args.cohort_prefix and not cohort.startswith(args.cohort_prefix + "-"):
+            continue
         role = "deepseek" if "-deepseek-" in cohort else "mistral"
         for row in json.loads(index.read_text())["sample"]:
             uri = row["proposal"]
@@ -138,12 +146,15 @@ def main():
             terminal = terminals.get(str(folder / "status.json"))
             if terminal is None:
                 outcomes["nonterminal"] += 1
+                outcomes_by_family[family]["nonterminal"] += 1
                 continue
             outcomes[terminal[0]] += 1
+            outcomes_by_family[family][terminal[0]] += 1
             terminal_by_family[family] += 1
             original[uri] = terminal
             if terminal[0] != Terminal.ACCEPTED:
                 continue
+            accepted_difficulty[family][terminal[1]] += 1
             path = folder / "workpiece.json"
             workpiece = WORKPIECE.validate_json(path.read_bytes())
             if workpiece.terminal is not Terminal.ACCEPTED:
@@ -165,6 +176,20 @@ def main():
             )
     if not args.ready_only and (len(indexed) != args.expected or outcomes["nonterminal"]):
         raise ValueError(f"Audit expects {args.expected} completed slots; {len(indexed)} scheduled, {outcomes}")
+    if args.automation_only:
+        outcome = {
+            "phase": args.phase,
+            "outcomes": outcomes,
+            "outcomes_by_family": outcomes_by_family,
+            "accepted_difficulty_by_family": accepted_difficulty,
+        }
+        release = [entry for pairs in accepted.values() for _, entry in pairs]
+        if len(release) != outcomes["accepted"]:
+            raise ValueError("Accepted index differs from the terminal receipts")
+        write(runs / "pre-release" / "accepted-index.json", release)
+        write(runs / "pre-release" / "outcomes.json", outcome)
+        print("P1_AUTOMATION_OUTCOMES", json.dumps(outcome, sort_keys=True), flush=True)
+        return
     ready = {family for family, count in scheduled.items() if count == terminal_by_family[family] == 50}
     rubric = RUBRIC.read_text()
     (root / "p1/human-audit/REVIEWER-RUBRIC.md").write_text(rubric)

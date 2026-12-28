@@ -17,8 +17,9 @@ RUNS = {"agentic": "agentic-v1", "chat": "chat-v1"}
 TERMINAL = {"accepted", "held", "abandoned", "rejected"}
 
 
-def snapshot(root, phase, previous):
-    runs = root / "p1" / RUNS[phase]
+def snapshot(root, phase, previous, *, runs=None, target=None):
+    if runs is None:
+        runs = root / "p1" / RUNS[phase]
     fs, _ = filesystem_for(str(runs))
     fs.invalidate_cache()
     for path in (runs / "*/*/*/status.json").glob():
@@ -39,7 +40,7 @@ def snapshot(root, phase, previous):
     accepted = Counter(band for outcome, band in previous.values() if outcome == "accepted")
     return {
         "phase": phase,
-        "target": TARGETS[phase],
+        "target": TARGETS[phase] if target is None else target,
         "terminal_seen": len(previous),
         "outcomes": dict(outcomes),
         "difficulty": dict(bins),

@@ -1,7 +1,7 @@
 # Copyright The Marin Authors
 # SPDX-License-Identifier: Apache-2.0
 
-"""Report prompt-only SFT overlap for the two sealed Numina seed samples."""
+"""Compare Numina seed samples with the RL prompt panel used to filter V9."""
 
 import argparse
 import json
@@ -29,7 +29,7 @@ def main() -> None:
     manifest = json.loads(raw_manifest)
     files = sorted((PROMPT_ROOT / "corpus/**/*.parquet").glob(), key=str)
     if manifest["status"] != "COMPLETE" or not files:
-        raise ValueError("Overlap requires the sealed prompt-only V9 corpus")
+        raise ValueError("Overlap requires the sealed RL prompt filter panel")
 
     exact = defaultdict(list)
     owners = defaultdict(list)
@@ -69,17 +69,17 @@ def main() -> None:
         raise ValueError("The prompt scan does not cover the V9 manifest count")
     cohort = Counter(item["family"] for item in seeds if item["id"] in best)
     receipt = {
-        "purpose": "informational_sft_overlap",
+        "purpose": "informational_rl_prompt_filter_overlap",
         "source_seed_count": len(seeds),
         "source_seed_input": str(args.seed_source),
-        "v9_manifest": str(manifest_path),
-        "v9_manifest_sha256": sha256(raw_manifest).hexdigest(),
-        "v9_prompts": observed,
+        "rl_prompt_manifest": str(manifest_path),
+        "rl_prompt_manifest_sha256": sha256(raw_manifest).hexdigest(),
+        "rl_prompts": observed,
         "ngram_width": WIDTH,
         "containment_threshold": MATCH_FRACTION,
         "matched_by_family": dict(cohort),
         "matches": {
-            seed: {"containment": match[0], "v9_prompt_id": match[1]}
+            seed: {"containment": match[0], "rl_prompt_id": match[1]}
             for seed, match in sorted(best.items())
         },
     }
