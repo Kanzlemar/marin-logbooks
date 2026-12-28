@@ -3580,3 +3580,11 @@ Collect the 544 development requests on the new checkpoint with `economy`. Requi
 bash experiments/post_training/capabilities172/serve_transfer.sh --revision --any-region trace28-ratio scratch/trace28/ratio.manifest
 uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/ratio --endpoint ih172-trace28-ratio-any --receipt scratch/trace28/ratio.manifest --condition economy --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --baseline scratch/compact27/base ih172-compact27-base-any --mode collect
 ```
+
+## 2026-12-28 Finding a feasible packing first improved search and hurt code
+
+The [packing checkpoint](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-ratio-any) under the same `economy` policy solved 348 of 544, two fewer than release and eight fewer than the earlier prefix count checkpoint. Packing rose from 15 to 33 correct, ordering stayed at two, arithmetic fell from 243 to 240 and Python fell from 96 to 73. Every program now triggered the calculation header, up from none on the previous checkpoint. There were 14 missing program answers and 23 missing packing answers, including nine total cutoffs. All responses contained reasoning. Offline replay matched exactly.
+
+Reasoning fell from 1,096,809 to 212,358 tokens (5.16×) and generation from 1,103,619 to 215,388. The 315 jointly solved questions used 268,724 versus 105,311 reasoning tokens (2.55×). All three accuracy thresholds failed. Test the previous verification instruction on prose and the full step-by-step code instruction with a −6 bias on the calculation verb throughout code generation (`doublecheck`). Reuse the same 192 integer requests. Keep the independent panel sealed.
+
+Iris preempted the previous two servers after collection and automatically restarted them under the original job settings. There were no repeat collections or manual restarts.
