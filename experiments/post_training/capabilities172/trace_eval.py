@@ -45,7 +45,7 @@ FREQUENCY_PENALTIES = {"frequency": 0.03, "frequency6": 0.06, "units": 0.06}
 UNITS = """For word problems, identify the requested quantity, track units in each calculation and
 check the result against the facts before answering. Keep your working concise and follow the requested format."""
 HEADER_VERB_ID = 12849
-HEADER_BIASES = {"cue": 4.0, "cue2": 2.0, "repeat": 4.0}
+HEADER_BIASES = {"cue": 4.0, "cue2": 2.0, "repeat": 4.0, "bound": 4.0}
 TOKEN_BIASES = {"close4": (END_THINK_ID, 4.0), "opening": (COMMON_OPENING_ID, -12.0)}
 ACCURATE = """Prioritize accuracy. Take enough time in your scratchpad to solve the problem completely.
 For calculations, write out every intermediate result. For programs, evaluate every condition before updating
@@ -68,9 +68,19 @@ Finally evaluate the print expression on the last state. Give just the requested
 ADAPTIVE_STYLES = {
     "adaptive": {"plain": "plain", "cue": "cue", "accurate": "accurate"},
     "checked": {"plain": "plain", "cue": "cue", "accurate": "code_check"},
+    "bounds": {"plain": "verify", "cue": "bound", "accurate": "columns"},
     "tables": {"plain": "units", "cue": "repeat", "accurate": "columns"},
 }
+BOUND = """For maximization, sort by value per unit cost. First get a feasible total by adding items in
+that order whenever they fit. Write the sum of costs and the sum of values. Try exchanges to fill unused
+capacity. To rule out improvements, branch on including or skipping the best item, using the fractional
+fill as an upper bound. Keep just the useful calculations. For counting, split on the first choice,
+sum the legal continuations and check that all restrictions hold. Return the requested answer."""
 PROMPTS = {
+    "verify": (
+        """Solve carefully. Identify the unknown and write an equation for each step. Track units,
+check the final result by substitution or an independent calculation and give the requested answer."""
+    ),
     "code_check": CODE_CHECK,
     "columns": (
         """Trace the program carefully in a scratchpad table. For each iteration, start with the old
@@ -150,10 +160,11 @@ def reuse_requests(
     selected: evaluation.Panel,
     binding: client.Binding,
     endpoint: str,
+    sources: tuple[str, ...],
 ) -> tuple[dict[str, dict], evaluation.Panel]:
-    """Reuse identical development requests from the completed plain and cue panels."""
+    """Reuse identical development requests from completed panels."""
     cached = {}
-    for condition in ("plain", "cue"):
+    for condition in sources:
         previous = prompted(original, condition)
         saved = compact.complete(directory, previous, binding, endpoint)
         if previous.budget != selected.budget:
@@ -177,9 +188,11 @@ def prompted(plain: evaluation.Panel, condition: str) -> evaluation.Panel:
         tasks = tuple(client.FrequencyTask(t.id, (*cue, *t.messages), penalty) for t in plain.tasks)
         return replace(plain, name=f"{plain.name.removesuffix('plain')}{condition}", tasks=tasks)
     if condition in HEADER_BIASES:
-        penalty = 0.0 if condition == "repeat" else FREQUENCY_PENALTIES["frequency6"]
+        penalty = {"repeat": 0.0, "bound": 0.03}.get(condition, FREQUENCY_PENALTIES["frequency6"])
+        prefix = ({"role": "system", "content": BOUND},) if condition == "bound" else ()
         biased = tuple(
-            client.BiasedTask(t.id, t.messages, HEADER_VERB_ID, HEADER_BIASES[condition], penalty) for t in plain.tasks
+            client.BiasedTask(t.id, (*prefix, *t.messages), HEADER_VERB_ID, HEADER_BIASES[condition], penalty)
+            for t in plain.tasks
         )
         return replace(plain, name=f"{plain.name.removesuffix('plain')}{condition}", tasks=biased)
     if condition in TOKEN_BIASES:
@@ -294,11 +307,12 @@ def main(
     click.echo(f"{panel.name} {len(panel.tasks)} {client._panel_identity(panel.tasks, binding, panel.budget, endpoint)}")
     cached = {}
     collect_panel = panel
-    has_prior = any((directory / f"general-{style}.jsonl").exists() for style in ("plain", "cue"))
-    if condition in {"adaptive", "checked"} and split == "original" and has_prior:
+    prior = {"adaptive": ("plain", "cue"), "checked": ("plain", "cue"), "bounds": ("tables",)}
+    sources = prior.get(condition, ())
+    if split == "original" and any((directory / f"general-{style}.jsonl").exists() for style in sources):
         if (directory / f"{panel.name}.jsonl").exists():
             raise ValueError("Conflicting fresh and cached development records")
-        cached, collect_panel = reuse_requests(directory, original, panel, binding, endpoint)
+        cached, collect_panel = reuse_requests(directory, original, panel, binding, endpoint, sources)
         click.echo(f"Reusing {len(cached)} verified requests and collecting {len(collect_panel.tasks)}")
     if mode == "preview":
         return
