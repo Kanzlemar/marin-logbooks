@@ -10,6 +10,7 @@ from collections import Counter
 
 from rigging.filesystem.buckets import filesystem_for
 from rigging.filesystem.storage_path import StoragePath
+from s3fs.utils import FileExpired
 
 TARGETS = {"agentic": 100, "chat": 850}
 RUNS = {"agentic": "agentic-v1", "chat": "chat-v1"}
@@ -24,7 +25,11 @@ def snapshot(root, phase, previous):
         key = str(path)
         if key in previous:
             continue
-        status = json.loads(path.read_text())
+        try:
+            status = json.loads(path.read_text())
+        except (FileNotFoundError, FileExpired):
+            # A concurrent checkpoint can atomically replace the object during this read.
+            continue
         terminal = status.get("terminal")
         if terminal in TERMINAL:
             band = (status.get("difficulty") or {}).get("band", "UNMEASURED")
@@ -48,7 +53,12 @@ def main():
     args = parser.parse_args()
     root = StoragePath(args.root)
     previous = {phase: {} for phase in TARGETS}
-    published = set()
+    published = {
+        (phase, stage)
+        for phase in TARGETS
+        for stage in ("midpoint", "end")
+        if (root / "p1" / "monitor" / f"{phase}-{stage}.json").exists()
+    }
     while len(published) != 2 * len(TARGETS):
         for phase, target in TARGETS.items():
             if (phase, "end") in published:
