@@ -7,9 +7,8 @@ import argparse
 import json
 from hashlib import sha256
 
-from rigging.filesystem.storage_path import StoragePath
-
 from p1_review_bundle import IDENTITY, SECRET
+from rigging.filesystem.storage_path import StoragePath
 
 FORBIDDEN_KEYS = {
     "api_key",
