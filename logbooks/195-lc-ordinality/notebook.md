@@ -133,4 +133,21 @@ Instance counts span `2..16`; inserted placements are balanced across `spread` (
 | Ordered-list reversed | 1,458 / 1,458 score 0.0 | 102 / 102 score 0.0 | Must be 0.0 |
 | Ordered-list truncated | 1,458 / 1,458 score 0.0 | 102 / 102 score 0.0 | Must be 0.0 |
 
-Next: run the teacher solvability audit on `teacher_sample_400.parquet` using surplus MRCR-strong `#155`/`#188` teacher routes (Inkling 2 Small, GLM-5.3, Mistral 5 Flash) at low concurrency, audit any all-teacher failures, and fix any defects before HF upload, RL source declaration PR, and full RL launch.
+### Step 2b (v1): 4-teacher solvability audit and defect triage
+
+- East (`cw-us-east-02a`, `/benfeuer/lc-ordinality-teacher-audit-east-v2`): Inkling 2 Small `321/386` (**83.2%**, 14 `over_ctx`, `inserted` **99.0%**), Mistral 5 Flash `354/400` (**88.5%**, `inserted` 96.5%, `mined` 80.3%), Muse Spark Open `331/399` (**83.0%**, 1 `over_ctx`, `inserted` 97.0%).
+- West (`cw-us-west-01a`, `/benfeuer/lc-ordinality-teacher-audit-west-v2`): DeepSeek V4.1 Flash `346/400` (**86.5%**, `inserted` 97.5%, `mined` 75.3%).
+- Zero HTTP errors across 1,600 evaluations; zero GLM-5.3 or Kimi traffic. Merged via `/benfeuer/lc-ordinality-teacher-audit-merge-v1` to `s3://marin-us-east-02a/marin/rl-data/lc-ordinality/2026.12.28-v1/teacher_audit_{raw,difficulty}.parquet` and `teacher_audit_summary.json`.
+- Audited all 28 all-strong-teacher failures (27 `mined`, 1 `inserted`). Found and fixed 8 concrete defects in `build_dataset.py` (`4e22aa1e2f3`):
+  1. Silent target-slot drop when `len(haystack_segments) < num_targets + num_distractors + 2` (`FAIL[11]`, `lcord-train-00557-0bd4187e`) -> fixed `compute_insertion_indices` + added mandatory exact-count & ordinal-order post-render check on every inserted row.
+  2. Dropped `mined_rivers` (hidden whitelist + person-name false positives like `Hudson`/`Shannon`) and `mined_elements`; added unambiguous `mined_iso_date` (`YYYY-MM-DD`).
+  3. Removed hidden `1700-2099` year restriction in `MONTH_YEAR_RE` (`FAIL[6,19]`).
+  4. Rejected borderline month-year formats (day-before-month, `<Month>, <YYYY>`, `<Month> of <YYYY>`), >12 day-date distractors, and >150-paragraph OCR dumps.
+  5. Hardened `mined_us_states` against hyphenated `New-York`, state demonyms (`Californian`), `<State> (River|City|County)`, and >150-paragraph slices (`FAIL[3,21,25]`).
+  6. Required `bool(sub.handlers)` for `python_topdef_try_except` (excludes `try/finally` without `except`), rejected slices with conditional module-level `def` (`if`/`try`), and capped at `<=100` top-level `def`s (`FAIL[10]`).
+  7. Restricted `crossrepo_file_imports_*` to unambiguous top-level `import <mod>` (rejecting slices with `from <mod> import`, `import <mod>.sub`, or nested imports) (`FAIL[15]`).
+  8. Added explicit plain-text `\boxed{...}` instruction (no `\text{}`, `\_`, `\ `) and capped `128k` prompts at `<=108K` Marin tokens (`110K` hard ceiling) for 0 `over_ctx` on 131K servers.
+- Submitted BATCH rebuild `/benfeuer/lc-ordinality-build-v2` -> `s3://marin-us-east-02a/marin/rl-data/lc-ordinality/2026.12.28-v2/`.
+- Posted full v1 audit table & defect triage on `marin-logbooks#195#issuecomment-8159460477`.
+
+Next: once `build-v2` succeeds with 0/8,600 grader + integrity failures, run the 4-teacher solvability verification on `2026.12.28-v2/teacher_sample_400.parquet`, post the cleared v2 table on `#195`, hand off dataset ingestion to `atlasmgr` (`agy-4453eb8272b1`), and once Atlas confirms ingestion (source Available, release pinned), report the Atlas source/release ID and links to the coordinator (`b610073d-d871-4fd6-a41f-c087d2723ec1`) and stop (RL goes to Karan Sagar per 12:45 ruling).
