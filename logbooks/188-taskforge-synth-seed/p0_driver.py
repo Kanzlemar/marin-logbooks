@@ -149,7 +149,7 @@ async def transport(root):
     print("P0_TRANSPORT", json.dumps(reports, sort_keys=True), flush=True)
 
 
-async def sample_sandboxes(output, stop):
+async def sample_sandboxes(output, stop, resume_held):
     job = get_job_info()
     assert job is not None
     client = iris_ctx().client
@@ -169,26 +169,34 @@ async def sample_sandboxes(output, stop):
             await asyncio.wait_for(stop.wait(), timeout=15)
         except TimeoutError:
             continue
+    samples_path = output / "sandbox-samples.json"
+    if resume_held and samples_path.exists():
+        previous = json.loads(samples_path.read_text())
+        (output / "sandbox-pre-resume-samples.json").write_text(json.dumps(previous, sort_keys=True))
+        peak = max(peak, previous["peak_running_sandboxes_sampled"])
+        samples += previous["samples"]
     receipt = {"peak_running_sandboxes_sampled": peak, "samples": samples, "sample_seconds": 15}
-    (output / "sandbox-samples.json").write_text(json.dumps(receipt, sort_keys=True))
+    samples_path.write_text(json.dumps(receipt, sort_keys=True))
     print("P0_SANDBOX_PEAK", json.dumps(receipt, sort_keys=True), flush=True)
 
 
-async def drive(root, output, groups, work, phase, prepare):
-    if phase == "agentic" and not prepare:
+async def drive(root, output, groups, work, phase, prepare, resume_held):
+    if phase == "agentic" and not prepare and not resume_held:
         await transport(root)
     gate = asyncio.Semaphore(3)
 
     async def cohort(index, key, proposals):
         family, role, image = key
         policy = json.loads((HERE / "overlays" / f"{role}-author.json").read_text())
-        policy.update({
-            "proposals.environments": ["container", "reasoning"],
-            "proposals.verifications": ["code", "decision_model", "answer_in_box"],
-            "sandbox.agent_harness": "worker-pi",
-            "sandbox.task_images": [image] if image else [],
-            "adversary.roster": ["false_accept", "false_reject"],
-        })
+        policy.update(
+            {
+                "proposals.environments": ["container", "reasoning"],
+                "proposals.verifications": ["code", "decision_model", "answer_in_box"],
+                "sandbox.agent_harness": "worker-pi",
+                "sandbox.task_images": [image] if image else [],
+                "adversary.roster": ["false_accept", "false_reject"],
+            }
+        )
         name = f"{family}-{role}-{index:02d}"
         folder = work / name
         folder.mkdir()
@@ -204,6 +212,10 @@ async def drive(root, output, groups, work, phase, prepare):
         if prepare:
             return
         async with gate:
+            metrics_path = destination / "cohort-metrics.json"
+            previous = json.loads(metrics_path.read_text()) if resume_held and metrics_path.exists() else None
+            if previous:
+                (destination / "cohort-pre-resume-metrics.json").write_text(json.dumps(previous, sort_keys=True))
             if image:
                 pool, concurrency = "12", "2"
             else:
@@ -228,6 +240,7 @@ async def drive(root, output, groups, work, phase, prepare):
                 pool,
                 "--concurrency",
                 concurrency,
+                *(("--resume-held",) if resume_held else ()),
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT,
                 limit=1024 * 1024,
@@ -255,13 +268,21 @@ async def drive(root, output, groups, work, phase, prepare):
                 "backoff_events": recoveries,
                 "exit_code": status,
             }
-            (destination / "cohort-metrics.json").write_text(json.dumps(receipt, sort_keys=True))
+            if previous:
+                receipt["started"] = min(started, previous["started"])
+                receipt["backoff_events"] += previous["backoff_events"]
+                receipt["pool"] = {
+                    field: stats.get(field, 0) + previous["pool"].get(field, 0)
+                    for field in ("created", "reused", "reset_failures")
+                }
+                receipt["pool"]["peak"] = max(stats.get("peak", 0), previous["pool"].get("peak", 0))
+            metrics_path.write_text(json.dumps(receipt, sort_keys=True))
             print("P0_COHORT_METRICS", name, json.dumps(receipt, sort_keys=True), flush=True)
             if status:
                 raise RuntimeError(f"P0 driver failed for {name}")
 
     stop = asyncio.Event()
-    monitor = None if prepare else asyncio.create_task(sample_sandboxes(output, stop))
+    monitor = None if prepare else asyncio.create_task(sample_sandboxes(output, stop, resume_held))
     try:
         results = await asyncio.gather(
             *(cohort(i, key, tasks) for i, (key, tasks) in enumerate(groups.items(), 1)), return_exceptions=True
@@ -283,6 +304,7 @@ def main():
     parser.add_argument("--encoder-receipt")
     parser.add_argument("--chat-families", nargs="*")
     parser.add_argument("--prepare", action="store_true")
+    parser.add_argument("--resume-held", action="store_true")
     args = parser.parse_args()
     root = StoragePath(args.root)
     groups = (
@@ -295,7 +317,7 @@ def main():
         if args.phase == "agentic" and not args.prepare:
             setup_pi(work)
         os.environ["GLM_RELAY_JOB"] = "/serve/teacher-deepseek-west-188"
-        asyncio.run(drive(root, StoragePath(args.output), groups, work, args.phase, args.prepare))
+        asyncio.run(drive(root, StoragePath(args.output), groups, work, args.phase, args.prepare, args.resume_held))
 
 
 if __name__ == "__main__":
