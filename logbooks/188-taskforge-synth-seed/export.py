@@ -5,8 +5,9 @@
 
 import argparse
 import json
-from collections.abc import Iterator
+from collections.abc import Iterator, Set
 from dataclasses import replace
+from hashlib import sha256
 from itertools import batched
 
 import pyarrow as pa
@@ -15,11 +16,32 @@ from overlap import FIRST_PARTY_LICENSE, repair_license, repair_overlap
 from rigging.filesystem.atomic import atomic_rename
 from rigging.filesystem.storage_path import StoragePath
 from taskcompendium.grader import verifyit_package
-from taskcompendium.models import TaskSpec, VerifyitGrader, judge_spec
-from taskforge.model.workpiece import WORKPIECE, Terminal
+from taskcompendium.grading import answer_submission
+from taskcompendium.grading_result import Outcome
+from taskcompendium.models import (
+    CONVERSATION_ANSWERS,
+    ConversationTrace,
+    GradingAttempt,
+    ResourceGroups,
+    SubmissionFailure,
+    TaskSpec,
+    TextMessage,
+    TextSubmission,
+    VerifyitGrader,
+    judge_spec,
+)
+from taskcompendium.pipeline.verification import answer_event
+from taskcompendium.runtime.resources import inline_resource
+from taskforge.model.content_hash import digest
+from taskforge.model.controls import ControlKind
+from taskforge.model.workpiece import WORKPIECE, Terminal, Workpiece
 from taskforge.stages.rules import passed
 
-from experiments.post_training.task_curation.datasets.taskforge import HOSTED_COUNTERPARTS
+from experiments.post_training.task_curation.datasets.taskforge import (
+    HOSTED_COUNTERPARTS,
+    ORACLE_ANSWER_FILE,
+    ORACLE_SOLVE_SCRIPT,
+)
 from experiments.post_training.task_curation.prebuilt import TASK_SPEC_COLUMN
 
 COUNTERPARTS = ("author", "solver", "adversary", "solve_review", "validation_judge", "qc_review", "rl_judge")
@@ -49,7 +71,83 @@ RELEASE_SCHEMA = pa.schema(
 )
 
 
-def record(entry: dict) -> dict:
+def with_oracle_answer(workpiece: Workpiece, entry: dict) -> TaskSpec:
+    """Promote one verified positive reply from the final Taskforge submission."""
+    submission = workpiece.submission
+    assert submission is not None
+    task = submission.task
+    if task.answer_type not in CONVERSATION_ANSWERS or any(
+        resource.path in (ORACLE_SOLVE_SCRIPT, ORACLE_ANSWER_FILE)
+        for resource in (*task.resources.all, *task.resources.oracle)
+    ):
+        return task
+    evidence_index, evidence = next(
+        (index, result)
+        for index, result in reversed(tuple(enumerate(workpiece.evidence)))
+        if result.task_digest == submission.digest
+    )
+    candidates = []
+    for evidence_position, result in enumerate(evidence.controls):
+        control = submission.controls[result.index]
+        grade = result.grade
+        reply = control.candidate.reply
+        if (
+            control.kind is not ControlKind.POSITIVE
+            or control.candidate.files
+            or not reply.strip()
+            or not result.met
+            or result.cause is not None
+            or grade is None
+            or grade.status is not Outcome.GRADED
+            or grade.reward is None
+            or not passed(grade)
+        ):
+            continue
+        attempt = GradingAttempt(
+            ConversationTrace(events=(*task.context.events, TextMessage(role="assistant", content=reply)))
+        )
+        try:
+            answer = answer_submission(task, attempt)
+        except SubmissionFailure:
+            continue
+        representations = (reply, answer.value) if isinstance(answer, TextSubmission) else (reply,)
+        for value in representations:
+            if not value.strip():
+                continue
+            replay = GradingAttempt(ConversationTrace(events=(*task.context.events, answer_event(task, value))))
+            try:
+                reproduced = answer_submission(task, replay)
+            except SubmissionFailure:
+                continue
+            if reproduced == answer:
+                candidates.append((grade.reward, value, result.index, evidence_position))
+                break
+    if not candidates:
+        return task
+    reward, answer, control_index, evidence_position = min(
+        candidates, key=lambda item: (-item[0], item[1].encode(), item[2])
+    )
+    control_run_id = f"{entry['workpiece']}#/evidence/{evidence_index}/controls/{evidence_position}"
+    provenance = {
+        "submission_digest": submission.digest,
+        "control_run_id": control_run_id,
+        "control_index": control_index,
+        "control_reply_sha256": sha256(submission.controls[control_index].candidate.reply.encode()).hexdigest(),
+        "oracle_answer_sha256": sha256(answer.encode()).hexdigest(),
+        "grader_digest": digest((task.grader, task.resources.verifier)),
+        "teacher": entry["roles"]["author"],
+        "validation_judge": entry["roles"]["validation_judge"],
+        "reward": reward,
+        "passing_answers": len({item[1] for item in candidates}),
+        "selection": "highest reward, then UTF-8 answer order, then authored control index",
+    }
+    oracle = (*task.resources.oracle, inline_resource(ORACLE_ANSWER_FILE, answer.encode()))
+    resources = ResourceGroups.model_validate({**task.resources.model_dump(), "oracle": oracle})
+    labels = {**task.labels, "taskforge.oracle_provenance": json.dumps(provenance, sort_keys=True)}
+    return task.model_copy(update={"resources": resources, "labels": labels})
+
+
+def record(entry: dict, *, promote_oracle: bool = False) -> dict:
     workpiece = WORKPIECE.validate_json(StoragePath(entry["workpiece"]).read_text())
     if workpiece.terminal != Terminal.ACCEPTED or workpiece.submission is None:
         raise ValueError(f"Taskforge did not accept {workpiece.id}")
@@ -83,7 +181,7 @@ def record(entry: dict) -> dict:
         license_id = repair_license(upstream["license"], upstream["restricted"], overlap)
     persisted = WORKPIECE.dump_python(workpiece, mode="json")
     rounds = [item for item in persisted["evidence"] if item["task_digest"] == submission.digest]
-    task = submission.task
+    task = with_oracle_answer(workpiece, entry) if promote_oracle else submission.task
     difficulty = workpiece.difficulty
     if difficulty is not None:
         labels = {
@@ -128,25 +226,27 @@ def record(entry: dict) -> dict:
     }
 
 
-def records(index: str) -> Iterator[dict]:
+def records(index: str, *, promote_oracle: bool = False, only: Set[str] | None = None) -> Iterator[dict]:
     cohort: tuple[str, ...] | None = None
     with StoragePath(index).open("r") as stream:
         for line in stream:
             if not line.strip():
                 continue
             entry = json.loads(line)
+            if only is not None and entry["workpiece"] not in only:
+                continue
             author = entry["roles"]["author"]
             key = (entry["family"], entry["benchmark"], entry["mode"], author["model"], author["revision"])
             if cohort is None:
                 cohort = key
             elif key != cohort:
                 raise ValueError("One release must share family, benchmark, mode, and author model pin")
-            yield record(entry)
+            yield record(entry, promote_oracle=promote_oracle)
 
 
-def write_release(index: str, output: str) -> int:
+def write_release(index: str, output: str, *, promote_oracle: bool = False) -> int:
     """Write validated TaskSpec rows and their evidence to one cohort Parquet."""
-    return write_release_rows(records(index), output)
+    return write_release_rows(records(index, promote_oracle=promote_oracle), output)
 
 
 def write_release_rows(rows: Iterator[dict], output: str) -> int:
@@ -174,8 +274,9 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--index", required=True, help="JSONL index of accepted workpieces and their provenance")
     parser.add_argument("--output", required=True)
+    parser.add_argument("--promote-oracle", action="store_true", help="Promote a verified passing control reply")
     args = parser.parse_args()
-    print(write_release(args.index, args.output))
+    print(write_release(args.index, args.output, promote_oracle=args.promote_oracle))
 
 
 if __name__ == "__main__":
