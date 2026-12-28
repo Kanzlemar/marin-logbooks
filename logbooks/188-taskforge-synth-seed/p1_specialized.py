@@ -13,8 +13,8 @@ from families import CHAT_FAMILIES
 from p1_quality import AUTHORING_CHECKS
 from p1_seeds import ROOT
 from rigging.filesystem.storage_path import StoragePath
-from taskforge.content_hash import digest
-from taskforge.proposal import Grounding, parse, render
+from taskforge.model.content_hash import digest
+from taskforge.model.proposal import Grounding, parse, render
 
 REFERENCES = ROOT / "t6/writer-references-v1"
 OUTPUT = ROOT / "p1/chat-specialized-v1"

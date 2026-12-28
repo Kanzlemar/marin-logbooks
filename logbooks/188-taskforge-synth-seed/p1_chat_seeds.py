@@ -13,7 +13,8 @@ AUTHOR_REQUESTS = {
     "imo-answerbench": (
         "Use the attached competition problem as seed evidence for the skill only. Create an independent "
         "olympiad-level problem with distinct mathematical content and independently derive its exact answer. "
-        "Keep the private solution and positive checks in the stated answer format."
+        "Keep a worked derivation in the private oracle resources. If the solver is asked for a final expression "
+        "only, keep the derivation separate from the canonical reply and use the exact reply for the positive check."
     ),
     "imo-proofbench": (
         "Use the attached proof problem to identify a proof technique and level. Construct an independent "

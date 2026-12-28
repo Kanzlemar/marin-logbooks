@@ -8,8 +8,8 @@ import json
 
 from families import CHAT_FAMILIES, FamilySpec
 from rigging.filesystem.storage_path import StoragePath
-from taskforge.content_hash import digest
-from taskforge.proposal import (
+from taskforge.model.content_hash import digest
+from taskforge.model.proposal import (
     BuildItem,
     Environment,
     Grounding,
