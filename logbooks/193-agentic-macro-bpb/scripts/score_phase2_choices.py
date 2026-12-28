@@ -67,7 +67,7 @@ def fetch_prompt_logprobs(
     model_id: str,
     token_ids: list[int],
     *,
-    max_retries: int = 5,
+    max_retries: int = 6,
 ) -> list[dict[str, Any] | None]:
     """Request exact prompt logprobs for token_ids via vLLM OpenAI /v1/completions."""
     payload = {
@@ -75,31 +75,26 @@ def fetch_prompt_logprobs(
         "prompt": token_ids,
         "max_tokens": 1,
         "temperature": 0.0,
-        "echo": True,
         "prompt_logprobs": 0,
     }
+    url = f"{base_url.rstrip('/')}/completions"
     last_err: Exception | None = None
     for attempt in range(max_retries):
         try:
-            resp = client.post(f"{base_url}/v1/completions", json=payload, timeout=600.0)
+            resp = client.post(url, json=payload, timeout=1800.0)
             resp.raise_for_status()
             data = resp.json()
             choice = data["choices"][0]
             plp = choice.get("prompt_logprobs")
             if plp is None:
-                lp = choice.get("logprobs") or {}
-                tok_lps = lp.get("token_logprobs")
-                if tok_lps is not None:
-                    return [
-                        None if v is None else {str(token_ids[i]): {"logprob": float(v)}}
-                        for i, v in enumerate(tok_lps[: len(token_ids)])
-                    ]
-                raise RuntimeError("vLLM returned neither prompt_logprobs nor logprobs.token_logprobs")
+                raise RuntimeError("vLLM returned prompt_logprobs=None")
+            if len(plp) != len(token_ids):
+                raise RuntimeError(f"prompt_logprobs length mismatch: {len(plp)} != {len(token_ids)}")
             return plp
         except Exception as exc:
             last_err = exc
             if attempt + 1 < max_retries:
-                time.sleep(min(2.0**attempt, 16.0))
+                time.sleep(min(2.0**attempt, 30.0))
     raise RuntimeError(f"prompt_logprobs failed after {max_retries} attempts: {last_err}")
 
 
@@ -166,7 +161,10 @@ def tokenize_via_server(
     else:
         assert prompt is not None
         payload["prompt"] = prompt
-    resp = client.post(f"{base_url}/tokenize", json=payload, timeout=120.0)
+    root_url = base_url.rstrip("/")
+    if root_url.endswith("/v1"):
+        root_url = root_url[:-3]
+    resp = client.post(f"{root_url}/tokenize", json=payload, timeout=120.0)
     resp.raise_for_status()
     data = resp.json()
     return [int(t) for t in data["tokens"]]
@@ -475,9 +473,10 @@ def main() -> None:
 
     t0 = time.time()
     with remote_inference(inference) as session:
-        endpoint = session.wait_until_ready()
+        session.wait_until_ready()
         t_ready = time.time()
         startup_seconds = t_ready - t0
+        endpoint = session.model.endpoint
         base_url = endpoint.base_url.rstrip("/")
         api_model_name = endpoint.model
         logger.info("Server ready at %s in %.1fs (model=%s, cluster=%s)", base_url, startup_seconds, model_id, target_cluster)
