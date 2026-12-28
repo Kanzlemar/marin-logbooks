@@ -4,33 +4,38 @@
 import argparse
 import asyncio
 import json
+import re
 from collections import Counter, defaultdict
 
 from iris.client.client import iris_ctx
 from rigging.filesystem.storage_path import StoragePath
 from rigging.timing import Timestamp
 from rolloutengine.models import GradedRollout
+from s3fs.utils import FileExpired
 from taskcompendium.models import VerifyitGrader
 from taskforge.driver import input_key
 from taskforge.effects.events import Resolved, Retrying
 from taskforge.effects.issues import LogFailure
 from taskforge.effects.log import JsonlSink
 from taskforge.model.llm import Completion
-from taskforge.model.workpiece import WORKPIECE
+from taskforge.model.workpiece import WORKPIECE, Terminal
+from taskforge.report import reason_class
 from taskforge.resources.rollouts import SolverRollout
 
 
 def tokens(event):
     if isinstance(event.value, Completion):
-        return event.value.usage.completion_tokens
+        usage = event.value.usage
+        return usage.prompt_tokens, usage.completion_tokens
     if isinstance(event.value, GradedRollout):
-        return sum(
-            step.turn.usage.completion_tokens
+        usages = [
+            step.turn.usage
             for conversation in event.value.rollout.conversations
             for step in conversation.steps
             if step.turn.usage
-        )
-    return 0
+        ]
+        return sum(usage.prompt_tokens for usage in usages), sum(usage.completion_tokens for usage in usages)
+    return 0, 0
 
 
 def sandbox_job_peak(prefix: str) -> dict[str, int]:
@@ -74,6 +79,8 @@ async def main():
     transcripts = []
     incomplete = {}
     rejection_reasons = {}
+    task_tokens = {}
+    terminal_reasons = defaultdict(Counter)
     receipt = []
     completed = 0
     for sample in cohorts:
@@ -100,7 +107,13 @@ async def main():
             )
             if status is None:
                 continue
-            workpiece = WORKPIECE.validate_json(status.read_text())
+            try:
+                workpiece = WORKPIECE.validate_json(status.read_text())
+            except (FileNotFoundError, FileExpired):
+                if not args.checkpoint:
+                    raise
+                counts["checkpoint_read_conflicts"] += 1
+                continue
             counts[f"terminal:{workpiece.terminal or 'in_progress'}"] += 1
             if args.stage == "p1" and workpiece.terminal:
                 measurement = workpiece.difficulty
@@ -109,6 +122,15 @@ async def main():
                 counts[f"difficulty:{workpiece.terminal}:{outcome}"] += 1
                 if measurement:
                     counts[f"pass_rate:{measurement.counterpart_pass_rate:.6g}"] += 1
+                if workpiece.terminal in (Terminal.HELD, Terminal.ABANDONED, Terminal.REJECTED):
+                    last = workpiece.decisions[-1] if workpiece.decisions else None
+                    labels = {reason_class(value) for value in getattr(last, "reasons", ())}
+                    reasons = {
+                        label if re.fullmatch(r"(?:bug:)?[A-Za-z_][A-Za-z_0-9]{0,70}", label) else "freeform"
+                        for label in labels
+                    }
+                    reasons = reasons or {"unknown"}
+                    terminal_reasons[workpiece.terminal].update(reasons)
             if args.checkpoint:
                 continue
             if workpiece.submission is not None:
@@ -138,6 +160,7 @@ async def main():
                 counts[f"decision:{decision.kind}"] += 1
                 if category := getattr(decision, "category", None):
                     counts[f"rejection:{category}"] += 1
+            usage = Counter()
             for run in attempts:
                 events = run / str(key) / "events.jsonl"
                 if not events.exists():
@@ -147,15 +170,23 @@ async def main():
                     records = await JsonlSink(str(events)).read()
                 except LogFailure:
                     counts["unreadable_transcripts"] += 1
+                    usage["unreadable_transcripts"] += 1
                     continue
+                usage["readable_transcripts"] += 1
                 for record in records:
                     event = record.event
                     if isinstance(event, Retrying):
                         counts["effect_retries"] += 1
                     if isinstance(event, Resolved) and not event.replayed:
-                        counts["completion_tokens"] += tokens(event)
+                        prompt, completion = tokens(event)
+                        counts["completion_tokens"] += completion
+                        if args.stage == "p1":
+                            counts["prompt_tokens"] += prompt
+                            usage.update(prompt_tokens=prompt, completion_tokens=completion)
                         if isinstance(event.request, SolverRollout):
                             counts[f"harness:{event.request.spec.harness}"] += 1
+            if args.stage == "p1":
+                task_tokens[str(status)] = {"family": family, "terminal": workpiece.terminal, **usage}
     pools = defaultdict(Counter)
     for cohort in receipt:
         pools[cohort["family"]].update(
@@ -179,6 +210,10 @@ async def main():
         "incomplete": incomplete,
         "rejection_reasons": rejection_reasons,
     }
+    if args.stage == "p1" and not args.checkpoint:
+        summary["task_tokens"] = task_tokens
+    if args.stage == "p1":
+        summary["terminal_reasons"] = terminal_reasons
     if args.job_prefix:
         summary["sandbox_lifetimes"] = sandbox_job_peak(args.job_prefix)
     sample = runs / "sandbox-samples.json"
@@ -209,8 +244,11 @@ async def main():
             {
                 key: value
                 for key, value in summary.items()
-                if key not in {"transcripts", "incomplete", "rejection_reasons"}
-                and (not args.checkpoint or key in {"phase", "totals", "cohorts_expected", "cohorts_completed"})
+                if key not in {"transcripts", "incomplete", "rejection_reasons", "task_tokens"}
+                and (
+                    not args.checkpoint
+                    or key in {"phase", "totals", "cohorts_expected", "cohorts_completed", "terminal_reasons"}
+                )
             }
         ),
         flush=True,
