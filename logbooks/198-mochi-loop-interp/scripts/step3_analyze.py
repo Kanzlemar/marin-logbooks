@@ -162,8 +162,8 @@ def _select_lambda_group_cv(X: np.ndarray, y: np.ndarray, groups: list[str], lam
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Step 3: Analyze Step 2 activations, rank heads/experts, fit probes.")
-    parser.add_argument("--in-prefix", default="s3://marin-us-east-08a/marin/experiments/mochi-loop-interp/activations/v1")
-    parser.add_argument("--out-prefix", default="s3://marin-us-east-08a/marin/experiments/mochi-loop-interp/analysis/v1")
+    parser.add_argument("--in-prefix", default="s3://marin-us-east-08a/marin/experiments/mochi-loop-interp/activations/v2")
+    parser.add_argument("--out-prefix", default="s3://marin-us-east-08a/marin/experiments/mochi-loop-interp/analysis/v2")
     args = parser.parse_args()
 
     t0 = time.monotonic()

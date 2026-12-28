@@ -23,6 +23,7 @@ import random
 import sys
 import time
 from collections import Counter, defaultdict
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
@@ -43,7 +44,7 @@ from loop_onset import StrictLoopMatch, detect_strict_loop, max_exact_periodic_r
 EVAL_ROOT = "s3://marin-us-east-02a/marin/evals"
 STAGE2_VERDICTS_S3 = "s3://marin-us-east-02a/marin/experiments/mochi-loop-audit/stage2/verdicts_mochi_sft2.jsonl.gz"
 MOCHI_SFT2_HF_S3 = "s3://marin-us-east-08a/marin/models/mochi-sft2/ricardo-lean-repair-books/step-404731/hf"
-OUT_S3_PREFIX = "s3://marin-us-east-08a/marin/experiments/mochi-loop-interp/traces/v1"
+OUT_S3_PREFIX = "s3://marin-us-east-08a/marin/experiments/mochi-loop-interp/traces/v2"
 
 # Canonical Mochi SFT2 (step-404731) single-turn/chat runs from #115 run_manifest.csv (4d6609db2).
 SFT2_CHAT_RUNS: dict[str, str] = {
@@ -146,20 +147,20 @@ def _reconstruct_tokens(
     # Fallback: render prompt with Mochi's exact chat template (enable_thinking=True).
     if prompt_messages:
         try:
-            prompt_ids = tokenizer.apply_chat_template(
+            rendered = tokenizer.apply_chat_template(
                 prompt_messages,
                 add_generation_prompt=True,
                 enable_thinking=True,
                 tokenize=True,
             )
-            if isinstance(prompt_ids, dict):
-                prompt_ids = prompt_ids["input_ids"]
-            prompt_ids = list(prompt_ids)
+            if isinstance(rendered, Mapping) or hasattr(rendered, "input_ids"):
+                rendered = rendered["input_ids"]
+            prompt_ids = [int(t) for t in rendered]
         except Exception:
             prompt_text = "\n\n".join(str(m.get("content") or "") for m in prompt_messages)
-            prompt_ids = tokenizer(prompt_text, add_special_tokens=True)["input_ids"]
+            prompt_ids = [int(t) for t in tokenizer(prompt_text, add_special_tokens=True)["input_ids"]]
     else:
-        prompt_ids = tokenizer(str(sample.get("prompt_text") or ""), add_special_tokens=True)["input_ids"]
+        prompt_ids = [int(t) for t in tokenizer(str(sample.get("prompt_text") or ""), add_special_tokens=True)["input_ids"]]
 
     # Raw assistant response text.
     resp_text = ""
@@ -179,7 +180,8 @@ def _reconstruct_tokens(
                     resp_text = content
     if not resp_text:
         resp_text = str(sample.get("output") or "")
-    resp_ids = tokenizer(resp_text, add_special_tokens=False)["input_ids"]
+    resp_ids = [int(t) for t in tokenizer(resp_text, add_special_tokens=False)["input_ids"]]
+    assert prompt_ids and isinstance(prompt_ids[0], int), f"Invalid prompt_ids: {prompt_ids[:5]}"
     return prompt_ids, resp_ids, "retokenized", prompt_messages
 
 

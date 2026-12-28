@@ -505,7 +505,11 @@ def main() -> int:
         global_every=int(getattr(hf_config, "global_every", 4)),
     )
 
-    pad_id = int(getattr(hf_config, "pad_token_id", None) or getattr(hf_config, "eos_token_id", 0) or 0)
+    raw_pad = getattr(hf_config, "pad_token_id", None)
+    if raw_pad is None:
+        raw_eos = getattr(hf_config, "eos_token_id", 0)
+        raw_pad = raw_eos[0] if isinstance(raw_eos, (list, tuple)) else (raw_eos or 0)
+    pad_id = int(raw_pad)
     out_prefix = args.out_prefix.rstrip("/")
     local_shard_dir = Path("/tmp/step2_shards")
     local_shard_dir.mkdir(parents=True, exist_ok=True)

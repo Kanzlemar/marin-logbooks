@@ -19,9 +19,9 @@ from rigging.config_discovery import find_project_root, resolve_cluster_config
 IRIS_TASK_IMAGE = (
     "ghcr.io/marin-community/iris-task@sha256:867a7158fbfa8d95ffe137bfb3b768f8557c51e7224d6f50db7c0df271b58b14"
 )
-DEFAULT_TRACES_S3 = "s3://marin-us-east-08a/marin/experiments/mochi-loop-interp/traces/v1/trace_set.jsonl.gz"
+DEFAULT_TRACES_S3 = "s3://marin-us-east-08a/marin/experiments/mochi-loop-interp/traces/v2/trace_set.jsonl.gz"
 DEFAULT_MODEL_S3 = "s3://marin-us-east-08a/marin/models/mochi-sft2/ricardo-lean-repair-books/step-404731/hf"
-DEFAULT_OUT_S3 = "s3://marin-us-east-08a/marin/experiments/mochi-loop-interp/activations/v1"
+DEFAULT_OUT_S3 = "s3://marin-us-east-08a/marin/experiments/mochi-loop-interp/activations/v2"
 
 
 def main() -> int:
