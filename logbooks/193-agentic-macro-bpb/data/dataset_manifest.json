@@ -1,0 +1,266 @@
+{
+  "contam_index": "s3://marin-us-east-02a/marin/analysis/contam_report/sft_1005_update_2026_12_08/index.npz",
+  "contam_index_digest": "47845b3fa42b12fbf25b41a565bd1af2",
+  "domains": {
+    "browsing_search": {
+      "assistant_bytes_total": 1879054,
+      "build_seconds": 91.0,
+      "choice_questions": 200,
+      "choice_same_trace_frac": 0.551,
+      "contam_evals": {
+        "boolq": 3
+      },
+      "decisive_bytes_total": 1727544,
+      "domain": "browsing_search",
+      "dropped_contam": 3,
+      "dropped_parse_or_empty": 0,
+      "dropped_short_prompt": 0,
+      "dropped_too_long": 23,
+      "fail_scanned": 1009,
+      "kept_fail": 150,
+      "kept_pass": 250,
+      "kept_total": 400,
+      "kept_with_thinking": 0,
+      "max_tokens": 91444,
+      "nothink_total_tokens": 11792842,
+      "p50_tokens": 26336,
+      "p90_tokens": 55509,
+      "pass_scanned": 1266,
+      "shards_available": 14,
+      "shards_scanned": 14,
+      "sources": [
+        "Alibaba-NLP/Open-DeepResearch",
+        "artillerywu/DeepResearch-9K"
+      ],
+      "total_tokens": 11792442,
+      "unique_graded_scanned": 2275
+    },
+    "long_context_retrieval": {
+      "assistant_bytes_total": 2358874,
+      "build_seconds": 13.5,
+      "choice_questions": 200,
+      "choice_same_trace_frac": 0.347,
+      "contam_evals": {},
+      "decisive_bytes_total": 517171,
+      "domain": "long_context_retrieval",
+      "dropped_contam": 0,
+      "dropped_parse_or_empty": 0,
+      "dropped_short_prompt": 0,
+      "dropped_too_long": 0,
+      "fail_scanned": 1593,
+      "kept_fail": 150,
+      "kept_pass": 250,
+      "kept_total": 400,
+      "kept_with_thinking": 399,
+      "max_tokens": 36805,
+      "nothink_total_tokens": 1541917,
+      "p50_tokens": 4043,
+      "p90_tokens": 6732,
+      "pass_scanned": 2246,
+      "shards_available": 38,
+      "shards_scanned": 16,
+      "sources": [
+        "TaskTrove:laion__nemotron-gym-instruction-following-citation-v2"
+      ],
+      "total_tokens": 1974253,
+      "unique_graded_scanned": 3839
+    },
+    "math_code": {
+      "assistant_bytes_total": 16446504,
+      "build_seconds": 35.2,
+      "choice_questions": 200,
+      "choice_same_trace_frac": 0.335,
+      "contam_evals": {
+        "imobench-answerbench": 1,
+        "olympiadbench": 5
+      },
+      "decisive_bytes_total": 4283587,
+      "domain": "math_code",
+      "dropped_contam": 6,
+      "dropped_parse_or_empty": 8,
+      "dropped_short_prompt": 0,
+      "dropped_too_long": 0,
+      "fail_scanned": 201,
+      "kept_fail": 150,
+      "kept_pass": 250,
+      "kept_total": 400,
+      "kept_with_thinking": 252,
+      "max_tokens": 95706,
+      "nothink_total_tokens": 3223474,
+      "p50_tokens": 11040,
+      "p90_tokens": 42616,
+      "pass_scanned": 968,
+      "shards_available": 42,
+      "shards_scanned": 42,
+      "sources": [
+        "math_tir"
+      ],
+      "total_tokens": 6689852,
+      "unique_graded_scanned": 1169
+    },
+    "swe_repair": {
+      "assistant_bytes_total": 18842716,
+      "build_seconds": 358.5,
+      "choice_questions": 200,
+      "choice_same_trace_frac": 0.597,
+      "contam_evals": {},
+      "decisive_bytes_total": 6871155,
+      "domain": "swe_repair",
+      "dropped_contam": 0,
+      "dropped_parse_or_empty": 0,
+      "dropped_short_prompt": 0,
+      "dropped_too_long": 0,
+      "fail_scanned": 177,
+      "kept_fail": 150,
+      "kept_pass": 250,
+      "kept_total": 400,
+      "kept_with_thinking": 397,
+      "max_tokens": 96574,
+      "nothink_total_tokens": 17246724,
+      "p50_tokens": 48570,
+      "p90_tokens": 83331,
+      "pass_scanned": 626,
+      "shards_available": 2,
+      "shards_scanned": 2,
+      "sources": [
+        "SWE-Rebench v2.1"
+      ],
+      "total_tokens": 19671363,
+      "unique_graded_scanned": 803
+    },
+    "terminal": {
+      "assistant_bytes_total": 21240693,
+      "build_seconds": 102.9,
+      "choice_questions": 174,
+      "choice_same_trace_frac": 0.6,
+      "contam_evals": {},
+      "decisive_bytes_total": 9902563,
+      "domain": "terminal",
+      "dropped_contam": 0,
+      "dropped_parse_or_empty": 0,
+      "dropped_short_prompt": 0,
+      "dropped_too_long": 0,
+      "fail_scanned": 565,
+      "kept_fail": 226,
+      "kept_pass": 174,
+      "kept_total": 400,
+      "kept_with_thinking": 400,
+      "max_tokens": 82624,
+      "nothink_total_tokens": 9959335,
+      "p50_tokens": 28265,
+      "p90_tokens": 51024,
+      "pass_scanned": 174,
+      "shards_available": 2,
+      "shards_scanned": 2,
+      "sources": [
+        "FACET-Terminal:FACET-Terminal/FACET-Terminal-Tasks-6k"
+      ],
+      "total_tokens": 12382381,
+      "unique_graded_scanned": 739
+    },
+    "tool_schemas": {
+      "assistant_bytes_total": 1925879,
+      "build_seconds": 11.7,
+      "choice_questions": 200,
+      "choice_same_trace_frac": 0.597,
+      "contam_evals": {},
+      "decisive_bytes_total": 1794396,
+      "domain": "tool_schemas",
+      "dropped_contam": 0,
+      "dropped_parse_or_empty": 0,
+      "dropped_short_prompt": 0,
+      "dropped_too_long": 0,
+      "fail_scanned": 923,
+      "kept_fail": 150,
+      "kept_pass": 250,
+      "kept_total": 400,
+      "kept_with_thinking": 0,
+      "max_tokens": 88659,
+      "nothink_total_tokens": 1116496,
+      "p50_tokens": 2005,
+      "p90_tokens": 3983,
+      "pass_scanned": 3116,
+      "shards_available": 16,
+      "shards_scanned": 16,
+      "sources": [
+        "TaskTrove:laion__toolscale-v4"
+      ],
+      "total_tokens": 1116096,
+      "unique_graded_scanned": 4039
+    }
+  },
+  "files": {
+    "choices/browsing_search.parquet": {
+      "bytes": 2165234,
+      "rows": 200,
+      "sha256": "caa6903b32fd98e8ce1f1f21671a590a2f90d6c81d332aaf0ef94af77acc47bd"
+    },
+    "choices/long_context_retrieval.parquet": {
+      "bytes": 798479,
+      "rows": 200,
+      "sha256": "46979c614386400b89b396de308e0f1a8cd5f1a9c06d99bd52cf9d7d9aad1aac"
+    },
+    "choices/math_code.parquet": {
+      "bytes": 1450481,
+      "rows": 200,
+      "sha256": "1450ac6f5a0f4dbf4087ac3e6afc4fe50df5b03db40bb08205c25ae967bc3b11"
+    },
+    "choices/swe_repair.parquet": {
+      "bytes": 4310606,
+      "rows": 200,
+      "sha256": "38b580f4c24b1fb486cbdb479d89e35fab931fe8a1d2f48f59d6d2c837c011ef"
+    },
+    "choices/terminal.parquet": {
+      "bytes": 3493334,
+      "rows": 174,
+      "sha256": "eb1d1d06e70f9d37fe348191d721a10418ca791f33301df8c673bf881dc38004"
+    },
+    "choices/tool_schemas.parquet": {
+      "bytes": 315149,
+      "rows": 200,
+      "sha256": "1b488cc344ed065821a4d182db41bf906505e52036fdde11f05f16bd4a832b91"
+    },
+    "traces/browsing_search.parquet": {
+      "bytes": 27310233,
+      "rows": 400,
+      "sha256": "73c789a5a94db1ab2b53c3669dd095f0103fbe1111b6965b1e501df44851a281"
+    },
+    "traces/long_context_retrieval.parquet": {
+      "bytes": 3989207,
+      "rows": 400,
+      "sha256": "df4ccf60bb0ce9013e5fb9d3a5b5013665f98e1c73b1f6ad86a41daace6e10cd"
+    },
+    "traces/math_code.parquet": {
+      "bytes": 13130539,
+      "rows": 400,
+      "sha256": "ca74e6f65ef4e85dcfca135570a3b372d038cd2293a7e09af3e0231a946dde67"
+    },
+    "traces/swe_repair.parquet": {
+      "bytes": 31331490,
+      "rows": 400,
+      "sha256": "6e3665b46a8d623c27aa49fa0eac5a70d9f4c345c38fcacc5be804aaefbc7748"
+    },
+    "traces/terminal.parquet": {
+      "bytes": 20622107,
+      "rows": 400,
+      "sha256": "5b15f0d2031026a54095c1f016c16d55b009801c817572f79c70543677e90bfb"
+    },
+    "traces/tool_schemas.parquet": {
+      "bytes": 1472586,
+      "rows": 400,
+      "sha256": "711a57d82acb4e55186c222b9e3662437313e0c7e4965f2b5ffaacf5e2610d84"
+    }
+  },
+  "issue": "https://github.com/marin-community/marin-logbooks/issues/193",
+  "max_choice_prefix_tokens": 32768,
+  "max_seq_tokens": 98304,
+  "nothink_total_tokens": 44880788,
+  "reference_policy": "unsloth/Muse-Spark-Open-816B-A42B-NVFP4",
+  "seed": 20261228,
+  "tokenizer": "marin-community/marin-tokenizer-tools@3f6879acdaf3dae7874b2d48c7d11b9d8c6faf09",
+  "total_build_seconds": 619.6,
+  "total_choices": 1174,
+  "total_tokens": 53626387,
+  "total_traces": 2400,
+  "version": "v1"
+}
