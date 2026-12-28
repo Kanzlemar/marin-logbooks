@@ -341,7 +341,8 @@ def main() -> None:
             missing.append(cid)
 
     # Check repeat-serve determinism control on snowball-v0.2.
-    repeat_diff = {}
+    repeat_diff: dict[str, Any] = {}
+    repeat_by_domain: dict[str, Any] = {}
     rep_sp = StoragePath(prefix_join(args.rno_scores_root, "snowball-v0.2-repeat.json"))
     if rep_sp.exists() and "snowball-v0.2" in score_docs:
         rep_doc = json.loads(rep_sp.read_text())
@@ -354,6 +355,26 @@ def main() -> None:
                     "run2": round(rep_m[k], 6),
                     "abs_diff": round(abs(orig_m[k] - rep_m[k]), 6),
                 }
+        c1 = {r["question_id"]: r for r in score_docs["snowball-v0.2"].get("choices", [])}
+        c2 = {r["question_id"]: r for r in rep_doc.get("choices", [])}
+        for d in DOMAINS:
+            p1 = score_docs["snowball-v0.2"]["per_domain"][d]
+            p2 = rep_doc["per_domain"][d]
+            qids = [qid for qid, r in c1.items() if r["domain"] == d and qid in c2]
+            flips_acc = sum(1 for qid in qids if c1[qid]["acc"] != c2[qid]["acc"])
+            flips_acc_norm = sum(1 for qid in qids if c1[qid]["acc_norm"] != c2[qid]["acc_norm"])
+            max_gold_bpb_diff = max((abs(c1[qid]["gold_bpb"] - c2[qid]["gold_bpb"]) for qid in qids), default=0.0)
+            repeat_by_domain[d] = {
+                "n_choices": len(qids),
+                "acc_run1": round(p1["action_choice_acc"], 5),
+                "acc_run2": round(p2["action_choice_acc"], 5),
+                "acc_flips": flips_acc,
+                "acc_norm_run1": round(p1["action_choice_acc_norm"], 5),
+                "acc_norm_run2": round(p2["action_choice_acc_norm"], 5),
+                "acc_norm_flips": flips_acc_norm,
+                "bits_norm_abs_diff": round(abs(p1["action_choice_bits_norm"] - p2["action_choice_bits_norm"]), 6),
+                "max_gold_bpb_diff": round(max_gold_bpb_diff, 6),
+            }
 
     full23 = [c for c in ckpts if c.get("complete_23")]
     snowball_full = [c for c in full23 if c["family"] == "snowball"]
@@ -405,9 +426,46 @@ def main() -> None:
         "whole_assistant_bpb": domain_alignment_matrix(full23, score_docs, "whole_assistant_bpb", -1, full_targets),
         "decisive_bpb": domain_alignment_matrix(full23, score_docs, "decisive_bpb", -1, full_targets),
         "decisive_nothink_bpb": domain_alignment_matrix(full23, score_docs, "decisive_nothink_bpb", -1, full_targets),
+        "action_choice_acc": domain_alignment_matrix(full23, score_docs, "action_choice_acc", +1, full_targets),
         "action_choice_acc_norm": domain_alignment_matrix(full23, score_docs, "action_choice_acc_norm", +1, full_targets),
         "action_choice_bits_norm": domain_alignment_matrix(full23, score_docs, "action_choice_bits_norm", -1, full_targets),
     }
+
+    # Within-family per-domain Spearman on agent_6_mean and leave-one-domain-out robustness.
+    lodo: dict[str, Any] = {}
+    per_domain_within: dict[str, Any] = {}
+    for mkey, sign in (
+        ("whole_assistant_bpb", -1),
+        ("decisive_bpb", -1),
+        ("action_choice_acc", +1),
+        ("action_choice_acc_norm", +1),
+        ("action_choice_bits_norm", -1),
+    ):
+        per_domain_within[mkey] = {}
+        for d in DOMAINS:
+            per_domain_within[mkey][d] = {}
+            for gname, grp in (("all_full23", full23), ("snowball_full23", snowball_full), ("mochi_full23", mochi_full)):
+                sub = [c for c in grp if c["id"] in score_docs and c["scores"].get("agent_6_mean") is not None]
+                x = np.array([score_docs[c["id"]]["per_domain"][d][mkey] for c in sub], dtype=np.float64)
+                y = np.array([c["scores"]["agent_6_mean"] for c in sub], dtype=np.float64)
+                per_domain_within[mkey][d][gname] = {
+                    "rho": round(aligned_spearman(x, y, sign), 4),
+                    "mean": round(float(np.mean(x)), 5),
+                }
+        lodo[mkey] = {}
+        for drop in (None, *DOMAINS):
+            keep = [d for d in DOMAINS if d != drop]
+            label = "all_6" if drop is None else f"drop_{drop}"
+            lodo[mkey][label] = {}
+            for gname, grp in (("all_full23", full23), ("snowball_full23", snowball_full), ("mochi_full23", mochi_full)):
+                sub = [c for c in grp if c["id"] in score_docs and c["scores"].get("agent_6_mean") is not None]
+                x = np.array([np.mean([score_docs[c["id"]]["per_domain"][d][mkey] for d in keep]) for c in sub], dtype=np.float64)
+                y = np.array([c["scores"]["agent_6_mean"] for c in sub], dtype=np.float64)
+                rho, lo, hi = bootstrap_corr_ci(x, y, sign)
+                lodo[mkey][label][gname] = {
+                    "rho": round(rho, 4),
+                    "ci95": [round(lo, 4) if not math.isnan(lo) else None, round(hi, 4) if not math.isnan(hi) else None],
+                }
 
     cost_summary = {}
     for fam in ("snowball", "mochi"):
@@ -450,9 +508,12 @@ def main() -> None:
         "scored_checkpoints": sorted(score_docs.keys()),
         "missing_checkpoints": missing,
         "repeat_serve_noise": repeat_diff,
+        "repeat_serve_by_domain": repeat_by_domain,
         "panels": panels,
         "snr": snr_report,
         "domain_alignment_full23": dom_align,
+        "per_domain_within_family": per_domain_within,
+        "leave_one_domain_out": lodo,
         "cost": cost_summary,
         "summary_table": summary_table,
     }

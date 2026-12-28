@@ -10,7 +10,7 @@ related_issues:
 research_branch: "codex/193-agentic-macro-bpb"
 marin_base_revision: "39d199dee5c95ce1a1ca558f998199ce68385d6c"
 archive_template_revision: "23ecd7f3cd45df92a30a56446cfbdc0d654d3467"
-status: active
+status: completed
 ---
 
 # Does decisive-token loss on agent traces predict agentic eval scores?
@@ -86,15 +86,166 @@ status: active
   with thinking (`swe_repair`, `terminal`, `math_code`, `long_context_retrieval`) and directly tests whether copying from
   reference thinking confounds decisive-token BPB.
 - Decision and next action: score all 5 full-23 Snowball checkpoints (`09-21 SFT`, `10-05 SFT`, `v0.1`, `Arm A`, `v0.2`),
-  the kept Snowball v0.2 merge variants (`m1-b`, `m1-c`, `m1-d`, `m1-ties` plus Lean merges), and all 7 full-23 Mochi
-  checkpoints (`SFT-400407`, `#105 control`, `#105 treatment`, `#115 treatment`, `Launch27`, `Launch28`, `SFT2-404731`)
-  in-region at INTERACTIVE priority. First two scoring jobs launched: `/benfeuer/amb193-score-snowball-v02-v1` (`cw-rno2a`)
-  and `/benfeuer/amb193-score-mochi-sft-400407-v1` (`cw-us-east-08a`).
+  the 8 kept Snowball v0.2 merge variants (`m1-b`, `m1-c`, `m1-d`, `m1-ties`, `lean-100`, `lean-adaptive-100`,
+  `lean-adaptive-08`, `lean-routed`), all 7 full-23 Mochi checkpoints (`SFT-400407`, `#105 control`, `#105 treatment`,
+  `#115 treatment`, `Launch27`, `Launch28`, `SFT2-404731`), plus a repeat-serve determinism control on `snowball-v0.2`,
+  in-region at INTERACTIVE priority.
+
+### 2026-12-28 15:10 UTC - Complete 20-checkpoint scoring and statistical analysis
+
+- Question or hypothesis and reason for trying it: test whether decisive-token BPB (B1 in-trace, B2 obs-only no-think),
+  contrastive action-choice loss/accuracy over 1 gold + 5 plausible wrong actions (C), or the failure-minus-success gap
+  (D) predicts `marin-2026-12-10` December-policy agentic scores across and within Snowball and Mochi recipes better
+  than whole-trace assistant BPB (A).
+- Published source revision: `5565e691513` (`score_checkpoint.py`, `december_scores.json`), plus enriched
+  `analyze_results.py` and `data/analysis_report.json` in this commit.
+- Command or material configuration:
+  - 14 Snowball scoring jobs on `cw-rno2a` (4x H100, TP1/DP4 EP4, vLLM compilation & CUDA graphs enabled, INTERACTIVE
+    priority): `/benfeuer/amb193-score-snowball-{0921-sft,1005-sft,v01,arm-a,v02,m1-b,m1-c,m1-d,m1-ties,lean-100,lean-adaptive-100,lean-adaptive-08,lean-routed,v02-repeat}-v1` — all 14 SUCCEEDED, 0 dropped traces or choices (138.6M tokens/checkpoint: 85.3M trace + 53.3M choice).
+  - 7 Mochi scoring jobs on `cw-us-east-08a` (4x 4xGB200 = 16 GB200s, TP1/DP16 EP16, vLLM compilation & CUDA graphs
+    enabled, INTERACTIVE priority): `/benfeuer/amb193-score-mochi-{sft-400407,105-control,105-treatment,115-treatment,launch27,launch28,sft2-404731}-v1` — all 7 SUCCEEDED, 0 dropped traces or choices.
+  - Statistical analysis job on `cw-rno2a`: `/benfeuer/amb193-analyze-v3` (CPU, INTERACTIVE, 10,000 checkpoint-bootstrap
+    resamples, 500 stratified item-bootstrap resamples per checkpoint, leave-one-domain-out sensitivity).
+- External inputs and artifact references:
+  - Snowball scores (`cw-rno2a`): `s3://marin-rno2a/marin/users/benfeuer/agentic-macro-bpb/v1/scores/` ([Filer](https://filer.marina.oa.dev/#s3%3A%2F%2Fmarin-rno2a%2Fmarin%2Fusers%2Fbenfeuer%2Fagentic-macro-bpb%2Fv1%2Fscores%2F))
+  - Mochi scores (`cw-us-east-08a`): `s3://marin-us-east-08a/marin/users/benfeuer/agentic-macro-bpb/v1/scores/` ([Filer](https://filer.marina.oa.dev/#s3%3A%2F%2Fmarin-us-east-08a%2Fmarin%2Fusers%2Fbenfeuer%2Fagentic-macro-bpb%2Fv1%2Fscores%2F))
+  - Full analysis report: `s3://marin-rno2a/marin/users/benfeuer/agentic-macro-bpb/v1/analysis_report.json` ([Filer](https://filer.marina.oa.dev/#s3%3A%2F%2Fmarin-rno2a%2Fmarin%2Fusers%2Fbenfeuer%2Fagentic-macro-bpb%2Fv1%2Fanalysis_report.json)) and committed compact copy `data/analysis_report.json`.
+
+#### Per-checkpoint summary (all 20 scored checkpoints)
+
+| Checkpoint | Family | Stage | Ag6 | TB2 | SWE-ml | All23 | Whole BPB (A) | Dec B1 | Dec B2 | C-bitsN | C-acc | C-accN | D-whole | D-tm |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `snowball-0921-sft` | snowball | sft | 7.0 | 5.6 | 3.0 | — | 0.3260 | 0.1992 | 0.2139 | 2.4723 | 21.99% | 34.66% | -0.0131 | +0.0142 |
+| `snowball-1005-sft` | snowball | sft | 14.7 | 10.9 | 15.0 | 29.6 | 0.3245 | 0.1985 | 0.2109 | 2.4696 | 21.59% | 36.13% | -0.0129 | +0.0154 |
+| `snowball-v0.1` | snowball | rl_merge | 17.5 | 10.9 | 19.0 | 30.5 | 0.4266 | 0.2526 | 0.2562 | 2.4560 | 22.15% | 36.30% | -0.0087 | +0.0067 |
+| `snowball-arm-a` | snowball | sft | 21.9 | 18.0 | 16.0 | 26.8 | 0.3412 | 0.2104 | 0.2295 | 2.4510 | 24.02% | 37.67% | -0.0132 | +0.0246 |
+| `snowball-v0.2` | snowball | rl | 23.0 | 14.3 | 33.0 | 34.9 | 0.3532 | 0.2148 | 0.2330 | 2.4490 | 24.66% | 39.53% | -0.0124 | +0.0248 |
+| `snowball-m1-b` | snowball | merge | — | — | 29.0 | — | 0.3332 | 0.2018 | 0.2204 | 2.4517 | 25.32% | 39.64% | -0.0129 | +0.0200 |
+| `snowball-m1-c` | snowball | merge | — | — | 33.0 | — | 0.3381 | 0.2041 | 0.2227 | 2.4507 | 25.83% | 40.21% | -0.0127 | +0.0210 |
+| `snowball-m1-d` | snowball | merge | — | — | 38.0 | — | 0.3306 | 0.2012 | 0.2198 | 2.4523 | 23.79% | 39.28% | -0.0124 | +0.0192 |
+| `snowball-m1-ties` | snowball | merge | — | — | 34.0 | — | 0.3493 | 0.2123 | 0.2309 | 2.4495 | 24.26% | 38.68% | -0.0126 | +0.0235 |
+| `snowball-lean-100` | snowball | merge | — | — | 28.0 | — | 0.4028 | 0.2462 | 0.2613 | 2.4393 | 23.13% | 38.44% | -0.0126 | +0.0250 |
+| `snowball-lean-adaptive-100` | snowball | merge | — | — | 39.0 | — | 0.3605 | 0.2201 | 0.2362 | 2.4463 | 24.08% | 38.36% | -0.0124 | +0.0246 |
+| `snowball-lean-adaptive-08` | snowball | merge | — | — | 27.0 | — | 0.3741 | 0.2320 | 0.2460 | 2.4450 | 22.91% | 36.84% | -0.0131 | +0.0233 |
+| `snowball-lean-routed` | snowball | merge | — | — | 31.0 | — | 0.3574 | 0.2167 | 0.2340 | 2.4479 | 24.64% | 38.86% | -0.0124 | +0.0245 |
+| `mochi-sft-400407` | mochi | sft | 28.2 | 22.5 | 23.0 | 37.0 | 0.2720 | 0.1547 | 0.1664 | 2.4696 | 25.45% | 38.64% | -0.0093 | +0.0128 |
+| `mochi-105-control` | mochi | rl | 31.6 | 25.2 | 31.0 | 39.7 | 0.2733 | 0.1565 | 0.1673 | 2.4690 | 25.46% | 38.25% | -0.0090 | +0.0125 |
+| `mochi-105-treatment` | mochi | rl | 29.5 | 24.2 | 26.0 | 38.6 | 0.2730 | 0.1560 | 0.1670 | 2.4693 | 25.79% | 38.13% | -0.0091 | +0.0125 |
+| `mochi-115-treatment` | mochi | rl | 30.8 | 23.0 | 31.0 | 38.9 | 0.2731 | 0.1562 | 0.1671 | 2.4689 | 25.87% | 38.82% | -0.0090 | +0.0125 |
+| `mochi-launch27` | mochi | rl | 33.6 | 22.5 | 38.0 | 40.2 | 0.2732 | 0.1562 | 0.1673 | 2.4692 | 25.54% | 38.68% | -0.0091 | +0.0124 |
+| `mochi-launch28` | mochi | rl | 29.7 | 24.3 | 22.0 | 38.2 | 0.2722 | 0.1549 | 0.1665 | 2.4696 | 25.11% | 38.59% | -0.0092 | +0.0128 |
+| `mochi-sft2-404731` | mochi | sft | 38.0 | 27.7 | 43.0 | 42.4 | 0.3038 | 0.1661 | 0.1812 | 2.4511 | 26.94% | 40.34% | -0.0099 | +0.0085 |
+
+#### Cross-recipe and within-recipe rank correlations (sign-aligned Spearman `rho` [95% bootstrap CI])
+
+All correlations are sign-aligned so positive `rho` means better metric predicts higher December eval score (`-BPB`, `-bits`, `+acc`, `+gap`). `p_beats_A` is the fraction of 10,000 paired checkpoint bootstrap resamples where the variant beats Variant A (`whole_assistant_bpb`).
+
+| Variant | All full-23 Ag6 (n=12) | Delta vs A (`p_beats_A`) | All full-23 SWE-ml (n=12) | All full-23 TB2 (n=12) | Snowball full-23 Ag6 (n=5) | Mochi full-23 Ag6 (n=7) | Mochi RL Ag6 (n=5) | Snowball all SWE+DS (n=13) | Snowball merges SWE+DS (n=9) |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| **A: Whole-trace BPB** | `+0.510 [-0.121, 0.699]` | baseline | `+0.231 [-0.480, 0.614]` | `+0.604 [-0.011, 0.841]` | `-0.600 [-1.000, 1.000]` | **`-0.929 [-1.000, -0.412]`** | `-0.800 [-1.000, -0.111]` | `+0.025 [-0.577, 0.797]` | `+0.711 [-0.071, 1.000]` |
+| **B1: Decisive BPB (in-trace)** | `+0.524 [-0.100, 0.714]` | `+0.014` (`0.414`) | `+0.249 [-0.462, 0.630]` | `+0.593 [-0.028, 0.822]` | `-0.600 [-1.000, 1.000]` | `-0.857 [-1.000, -0.373]` | `-0.600 [-1.000, 1.000]` | `+0.025 [-0.577, 0.797]` | `+0.711 [-0.071, 1.000]` |
+| **B2: Decisive BPB (obs-only)** | `+0.510 [-0.121, 0.699]` | `+0.000` (`0.000`) | `+0.231 [-0.480, 0.614]` | `+0.604 [-0.011, 0.841]` | `-0.600 [-1.000, 1.000]` | `-0.929 [-1.000, -0.412]` | `-0.800 [-1.000, -0.111]` | `+0.030 [-0.574, 0.817]` | `+0.711 [-0.071, 1.000]` |
+| Diag: Tool-call BPB | `+0.503 [-0.121, 0.690]` | `-0.007` (`0.000`) | `+0.224 [-0.482, 0.586]` | `+0.593 [-0.014, 0.828]` | `-0.700 [-1.000, 0.667]` | `-0.929 [-1.000, -0.412]` | `-0.800 [-1.000, -0.111]` | `+0.107 [-0.562, 0.800]` | `+0.711 [-0.071, 1.000]` |
+| Diag: Final-answer BPB | `+0.517 [-0.100, 0.708]` | `+0.007` (`0.344`) | `+0.242 [-0.462, 0.604]` | `+0.583 [-0.029, 0.816]` | `-0.700 [-1.000, 0.667]` | `-0.857 [-1.000, -0.373]` | `-0.600 [-1.000, 1.000]` | `-0.019 [-0.655, 0.737]` | `+0.594 [-0.211, 0.982]` |
+| **C-acc: Action-choice acc (unnorm)** | **`+0.902 [0.565, 1.000]`** | **`+0.392` (`0.996`)** | **`+0.823 [0.385, 0.987]`** | **`+0.835 [0.409, 0.977]`** | **`+0.900 [0.111, 1.000]`** | `+0.536 [-0.400, 1.000]` (`p=0.986`) | `-0.100 [-1.000, 1.000]` | **`+0.748 [0.243, 0.966]`** | `+0.418 [-0.576, 0.983]` |
+| **C-accN: Action-choice acc (byte-norm)** | **`+0.769 [0.226, 0.993]`** | `+0.259` (`0.892`) | **`+0.904 [0.642, 0.998]`** | `+0.604 [-0.076, 0.951]` | **`+1.000 [1.000, 1.000]`** | `+0.571 [-0.412, 1.000]` (`p=0.994`) | `+0.500 [-1.000, 1.000]` | **`+0.817 [0.444, 0.967]`** | `+0.561 [-0.229, 0.949]` |
+| **C-bitsN: Action-choice loss (byte-norm)** | `+0.238 [-0.486, 0.821]` | `-0.273` (`0.288`) | `+0.501 [-0.208, 0.951]` | `+0.126 [-0.634, 0.750]` | **`+1.000 [1.000, 1.000]`** | **`+0.750 [-0.087, 1.000]`** (`p=0.993`) | `+0.500 [-1.000, 1.000]` | `+0.195 [-0.598, 0.795]` | `-0.711 [-1.000, 0.071]` |
+| C-raw: Action-choice loss (unnorm bits) | `+0.524 [-0.126, 0.736]` | `+0.014` (`0.541`) | `+0.273 [-0.463, 0.616]` | `+0.621 [0.039, 0.838]` | `-0.500 [-1.000, 1.000]` | `-0.893 [-1.000, -0.412]` | `-0.700 [-1.000, 0.875]` | `+0.234 [-0.383, 0.859]` | `+0.711 [-0.071, 1.000]` |
+| **D-whole: Fail-Success BPB gap (byte-wtd)** | `+0.441 [-0.295, 0.921]` | `-0.070` (`0.489`) | `+0.368 [-0.411, 0.801]` | `+0.375 [-0.343, 0.878]` | `+0.200 [-1.000, 1.000]` | `-0.071 [-0.961, 0.887]` | `+0.100 [-1.000, 1.000]` | `+0.514 [-0.061, 0.850]` | `+0.510 [-0.357, 0.947]` |
+| **D-dec: Fail-Success decisive gap (byte-wtd)** | `+0.580 [-0.070, 0.885]` | `+0.070` (`0.720`) | `+0.322 [-0.319, 0.750]` | `+0.740 [0.306, 0.961]` | `-0.600 [-1.000, 1.000]` | `-0.393 [-1.000, 0.889]` | `-0.300 [-1.000, 1.000]` | `+0.017 [-0.587, 0.801]` | `+0.686 [-0.107, 1.000]` |
+| D-tm: Fail-Success whole gap (trace-mean) | `-0.618 [-1.000, 0.042]` | `-1.128` (`0.009`) | `-0.438 [-0.971, 0.262]` | `-0.428 [-0.888, 0.257]` | `+0.700 [-0.875, 1.000]` | `-0.929 [-1.000, -0.412]` | `-0.800 [-1.000, -0.111]` | `+0.270 [-0.443, 0.754]` | `-0.343 [-0.947, 0.579]` |
+
+Additional `all_full23` (n=12) targets for `action_choice_acc` / `action_choice_acc_norm` vs `whole_assistant_bpb`:
+- `all_23_mean`: `C-acc` `+0.891 [0.589, 1.000]` (`p_beats_A = 0.992`), `C-accN` `+0.654`, `A` `+0.427`
+- `swebench-pro-hard`: `C-acc` `+0.895 [0.545, 0.988]` (`p = 0.988`), `C-accN` `+0.699`, `A` `+0.590`
+- `ot-tblite`: `C-acc` `+0.860 [0.513, 0.993]` (`p = 0.939`), `C-accN` `+0.706`, `A` `+0.608`
+- `swebench-science`: `C-accN` `+0.754 [0.215, 0.979]` (`p = 0.9998`), `C-acc` `+0.618` (`p = 0.999`), `A` `-0.095`
+- `ds-1000`: `C-acc` `+0.675`, `C-accN` `+0.517`, `A` `+0.689`
+
+#### SNR, repeat-serve determinism, and per-domain diagnostics
+
+| Metric | SNR (`all_full23`) | SNR (`snowball_full23`) | SNR (`mochi_full23`) | SNR (`snowball_merges`) | Repeat-serve `|diff|` (`snowball-v0.2`) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `whole_assistant_bpb` (A) | 15.46 | 11.66 | 4.38 | 6.28 | 0.000001 |
+| `decisive_bpb` (B1) | 11.67 | 6.71 | 1.65 | 4.49 | 0.000024 |
+| `decisive_nothink_bpb` (B2) | 11.45 | 5.40 | 2.19 | 3.92 | 0.000037 |
+| `action_choice_bits_norm` (C-bitsN) | 2.27 | 2.51 | 1.83 | 0.91 | 0.000169 |
+| `action_choice_acc` (C-acc) | 1.42 | 1.15 | 0.47 | 0.77 | 0.000125 (16/1,174 flips) |
+| `action_choice_acc_norm` (C-accN) | 1.15 | 1.34 | 0.53 | 0.72 | 0.011667 (28/1,174 flips) |
+| `fail_minus_success_whole_bpb` (D) | 0.33 | 0.29 | 0.06 | 0.04 | 0.000007 |
+
+Per-domain & leave-one-domain-out findings:
+- **Raw BPB (`A`, `B1`, `B2`) fails in every single domain within both families**: all 6 domains have `-0.50` to `-0.70`
+  within Snowball and `-0.64` to `-0.96` within Mochi. The `+0.51` combined correlation is pure Simpson's paradox across
+  the 32B Snowball vs 300B+ Mochi scale jump.
+- **`tool_schemas` (`laion__toolscale-v4`) is an anti-correlated outlier for Variant C** (`all_full23` Ag6 `-0.788` on
+  `C-acc`, `-0.759` on `C-accN`; Snowball mean `38.6%` > Mochi `27.9%`) because early Snowball SFT over-trained on
+  short synthetic tool-schema calls. Dropping `tool_schemas` lifts `C-acc` to **`+0.951 [0.758, 1.000]`** (Mochi
+  `+0.786 [0.059, 1.000]`) and `C-accN` to **`+0.846 [0.414, 1.000]`**.
+- **Domain robustness**: `C-accN` is stable across every leave-one-domain-out drop (`+0.704` to `+0.846`, with
+  `swe_repair` alone reaching `+0.925` on Ag6 and `+0.949` on OT-TBLite). By contrast, unnormalized `C-acc` drops from
+  `+0.902` to `+0.508` if `long_context_retrieval` is omitted because `long_context_retrieval` supplies a large family
+  offset (`6.5%` Snowball vs `19.1%` Mochi).
+- **Why `C-bitsN` works within each family (`+1.000` Snowball, `+0.750` Mochi) but fails pooled (`+0.238`)**: dividing
+  log-likelihood by bytes shrinks logits ~300x to `~0.2 nats/byte`, so `softmax(ll/bytes)` at temperature 1 is nearly
+  uniform (`2.45–2.47` vs `log2(6)=2.585`) and its margin scales with the model's baseline BPB (`0.35` Snowball vs
+  `0.27` Mochi), inverting the cross-family offset.
+- **Repeat-serve determinism**: continuous BPB (`1e-6`–`4e-5`) and `C-bitsN` (`1.7e-4`) are rock-solid across independent
+  vLLM EP4 servers. Discrete top-1 `C-accN` flipped 28/1,174 near-tie questions (`11` in `tool_schemas`, `8` in
+  `swe_repair`, `6` in `math_code`) under EP4 BF16 numeric noise, shifting the macro mean by `0.0117` (on `C-acc`, 16
+  flips nearly cancelled to `0.000125`).
+
+#### Cost per checkpoint (all 4 variants combined, single vLLM server)
+
+| Family | Hardware | Startup | Trace scoring (A/B/D, 85.3M tok) | Choice scoring (C, 53.3M tok) | Total wall time | Total GPU-hours | Choice-only scoring GPU-hours |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Snowball (n=13) | 4x H100 (EP4) | 277.3s (4.6m) | 549.4s (9.2m) | 432.7s (7.2m) | 1,259.7s (21.0m) | **1.40 H100-hr** | 0.48 H100-hr (+0.31 startup) |
+| Mochi (n=7) | 16x GB200 (EP16) | 437.5s (7.3m) | 1,230.4s (20.5m) | 861.7s (14.4m) | 2,529.6s (42.2m) | **11.24 GB200-hr** | 3.83 GB200-hr (+1.94 startup) |
+
+- Decision and next action: conclude the #193 research program with a clear verdict and archive all code, manifests, and
+  results on `codex/193-agentic-macro-bpb`. Do not promote v1 into Marin core until a v2 action-choice suite addresses
+  SNR, scale-invariant continuous scoring, and the synthetic `tool_schemas` domain.
 
 ## Final decision
 
-- Selected approach and evidence:
+- Selected approach and evidence: **Qualified positive for Variant C (contrastive action choice); definitive negative for
+  Variant B (decisive-token BPB) and Variant D (failure-minus-success gap).**
+  - On the 12 full-23 December-policy checkpoints spanning Snowball and Mochi, **contrastive action-choice accuracy
+    (`action_choice_acc`) achieves Spearman `rho = +0.902 [0.565, 1.000]` (`r = +0.942`, `tau = +0.788`) on the 6-eval
+    agentic mean**, beating whole-trace assistant BPB (`+0.510 [-0.121, 0.699]`) by **`+0.392 [+0.139, +0.957]`
+    (`p = 0.9964`)**, and wins on every individual agentic benchmark (`all_23_mean` `+0.891`, `swebench-pro-hard`
+    `+0.895`, `ot-tblite` `+0.860`, `tb2` `+0.835`, `swebench-multilingual` `+0.823`). Byte-normalized
+    `action_choice_acc_norm` achieves `+0.769 [0.226, 0.993]` across all 12 checkpoints (`+0.904 [0.642, 0.998]` on
+    SWE-multilingual, `+1.000` within Snowball, `+0.817` on all 13 Snowball checkpoints, `+0.571` within Mochi) and is
+    insensitive to dropping any single domain (`+0.704` to `+0.846`).
+  - However, **Variant C is not yet ready for direct promotion to a production Marin metric** because (a) item-bootstrap
+    SNR on 1,174 questions is only `1.15–1.42` overall and `0.47–0.53` within Mochi (too noisy to rank RL runs 1–4pp
+    apart), (b) discrete argmax exhibits `0.0117` EP4 BF16 near-tie repeat-serve noise on `acc_norm`, (c) uncalibrated
+    `action_choice_bits_norm` (`+1.000` Snowball, `+0.750` Mochi) loses cross-family comparability (`+0.238`) because
+    unscaled `ll/bytes` inside softmax scales with baseline model BPB, and (d) synthetic `tool_schemas` is
+    anti-correlated (`-0.788`).
 - Rejected alternatives and why:
-- Marin contribution PRs:
+  - **Variant A (whole-trace assistant BPB)**: fails with the **wrong sign** within both families independently
+    (`-0.600` on Snowball, `-0.929 [-1.000, -0.412]` on Mochi, `-0.800` on Mochi RL). Its `+0.510` combined score is
+    pure Simpson's paradox across model scale. Only useful inside a fixed-base merge sweep (`+0.711` on Snowball merges).
+  - **Variant B (decisive-token BPB — B1 in-trace and B2 obs-only no-think)**: completely rejected (`+0.524` / `+0.510`
+    combined, `-0.600` Snowball, `-0.857` / `-0.929` Mochi; `delta vs A = +0.014 / 0.000`). Stripping observations and
+    reference thinking does not cancel off-policy RL sharpening or SFT recipe shifts — absolute NLL rises across
+    thinking, tool calls, and final answers alike.
+  - **Variant D (failure-minus-success gap)**: completely rejected. Byte-weighted gaps are negative on all 20
+    checkpoints (long looping failures have lower per-byte BPB, reproducing `marin#5401`), SNR is `0.06–0.33`, and
+    trace-mean gaps flip sign between Snowball (`+0.700`) and Mochi (`-0.929`).
+- Marin contribution PRs: **None from v1.** Next step if pursued as a follow-up program: build a **choice-only v2
+  benchmark** (~4,000–5,000 questions across real multi-turn agent environments, replacing synthetic `tool_schemas`),
+  replace discrete argmax with a **scale-invariant continuous contrastive score** (pairwise win-rate / AUC or
+  per-question z-scored choice loss) to lift SNR to >= 4 and eliminate BF16 tie-flips, and run at ~0.5 H100-hr
+  (Snowball) / ~3.8 GB200-hr (Mochi) scoring cost.
 - Reproduction instructions:
-- Remaining uncertainty:
+  - Dataset build (in-region CPU on `cw-rno2a`): `python logbooks/193-agentic-macro-bpb/scripts/build_dataset.py`
+  - Single-checkpoint scoring (in-region GPU): `python logbooks/193-agentic-macro-bpb/scripts/score_checkpoint.py --checkpoint-id <id> --dataset-root <s3-v1-root> --output-path <s3-out-json>`
+  - Full analysis (in-region CPU): `python logbooks/193-agentic-macro-bpb/scripts/analyze_results.py`
+  - Focused unit tests (local): `uv run pytest -o addopts="" logbooks/193-agentic-macro-bpb/scripts/test_build_dataset.py logbooks/193-agentic-macro-bpb/scripts/test_score_checkpoint.py`
+- Remaining uncertainty: `n=12` full-23 checkpoints (`n=5` Snowball, `n=7` Mochi) still yields wide rank CIs on
+  within-family panels, and all 6 domains used one fixed reference policy (`Muse-Spark-Open-816B`); validating a
+  continuous scale-invariant Variant C v2 across a second reference policy and 4x more choice items would establish
+  whether it can also separate close within-RL checkpoints.
