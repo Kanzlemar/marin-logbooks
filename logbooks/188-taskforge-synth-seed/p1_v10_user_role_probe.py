@@ -20,6 +20,15 @@ SAMPLE_COMPONENTS = 12
 SAMPLE_ROWS = 12
 
 
+def user_frames(tokenizer):
+    vocab = tokenizer.get_vocab()
+    start, end, turn_end = (vocab[token] for token in ("<|start_header_id|>", "<|end_header_id|>", "<|eot_id|>"))
+    roles = {tuple(tokenizer.encode(role)): role for role in ROLES}
+    if start != 128006 or len(roles) != len(ROLES):
+        raise ValueError("Tokenizer does not match the pinned serialized-chat framing")
+    return roles, start, end, turn_end
+
+
 def user_spans(tokens: np.ndarray, role_tokens: dict, start: int, end: int, turn_end: int):
     headers = np.flatnonzero(tokens == start).tolist()
     for left, right in zip(headers, headers[1:] + [len(tokens)], strict=True):
@@ -46,11 +55,7 @@ def main() -> None:
     data = read(root / "data.json")
     catalog = CacheCatalog.from_json((root / "cache_catalog.json").read_text())
     tokenizer = load_tokenizer(data["tokenizer"])
-    vocab = tokenizer.get_vocab()
-    start, end, turn_end = (vocab[token] for token in ("<|start_header_id|>", "<|end_header_id|>", "<|eot_id|>"))
-    roles = {tuple(tokenizer.encode(role)): role for role in ROLES}
-    if start != 128006 or len(roles) != len(ROLES):
-        raise ValueError("Tokenizer does not match the pinned serialized-chat framing")
+    frames = user_frames(tokenizer)
     exemplar = {"input_ids": np.zeros(0, dtype=np.int32), "loss_weights": np.zeros(0, dtype=np.float32)}
     names = sorted(
         name for name in data["components"] if name.startswith("sft/") and catalog.entry("train", name)
@@ -67,7 +72,7 @@ def main() -> None:
         counts = Counter()
         for row in cache.get_batch_sync(ordinals):
             counts["sampled_rows"] += 1
-            spans = tuple(user_spans(row["input_ids"], roles, start, end, turn_end))
+            spans = tuple(user_spans(row["input_ids"], *frames))
             counts["rows_with_user"] += bool(spans)
             counts["user_messages"] += len(spans)
             counts["user_tokens"] += sum(right - left for left, right in spans)

@@ -6,6 +6,7 @@
 import argparse
 import json
 from collections import Counter
+from hashlib import sha256
 from urllib.parse import urlsplit
 
 from p1_sft_prompt_inputs import RELEASES, read
@@ -58,6 +59,12 @@ def cache_ledger_layout(data: dict) -> dict:
     }
 
 
+def cache_identity(cache_dir: str, ledger: dict) -> str:
+    fields = ("layout", "finished_shards", "shard_rows", "field_counts_by_shard", "total_num_rows")
+    identity = [cache_dir, {field: ledger.get(field) for field in fields}]
+    return sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
+
+
 def sft_cache_coverage() -> dict:
     caches = {}
     for version, (episode, release) in RELEASES.items():
@@ -68,7 +75,9 @@ def sft_cache_coverage() -> dict:
             if not name.startswith("sft/"):
                 continue
             entry = entries[name]
-            cache = caches.setdefault(entry["cache_dir"], {
+            key = cache_identity(entry["cache_dir"], entry["ledger"])
+            cache = caches.setdefault(key, {
+                "cache_dir": entry["cache_dir"],
                 "versions": [],
                 "ledger_rows": entry["ledger"]["total_num_rows"],
                 "input_tokens": entry["ledger"]["field_counts"].get("input_ids"),
@@ -121,8 +130,8 @@ def main() -> None:
         if name != "sft_cache_coverage":
             print("P1_SFT_CATALOG_LAYOUT", name, json.dumps(item, sort_keys=True), flush=True)
     coverage = Counter()
-    for path, cache in caches.items():
-        bucket = urlsplit(path).netloc
+    for cache in caches.values():
+        bucket = urlsplit(cache["cache_dir"]).netloc
         coverage[bucket, "caches"] += 1
         coverage[bucket, "rows"] += cache["ledger_rows"]
         coverage[bucket, "tokens"] += cache["input_tokens"] or 0

@@ -8,6 +8,9 @@ import json
 import time
 from collections import Counter
 
+from iris.client.client import iris_ctx
+from iris.cluster.types import JobName
+from iris.resources.state import is_job_finished
 from rigging.filesystem.buckets import filesystem_for
 from rigging.filesystem.storage_path import StoragePath
 from s3fs.utils import FileExpired
@@ -48,11 +51,39 @@ def snapshot(root, phase, previous, *, runs=None, target=None):
     }
 
 
+def monitor_wave(root: StoragePath, runs: StoragePath, name: JobName, target: int):
+    previous = {}
+    output = runs / "pre-release/monitor"
+    midpoint = output / "midpoint.json"
+    client = iris_ctx().client
+    while True:
+        state = client.job_state(name)
+        counts = snapshot(root, "chat", previous, runs=runs, target=target)
+        counts["job_state"] = state.value
+        print("P1_WAVE_PROGRESS", json.dumps(counts, sort_keys=True), flush=True)
+        if counts["terminal_seen"] >= (target + 1) // 2 and not midpoint.exists():
+            midpoint.write_text(json.dumps(counts, sort_keys=True, indent=2))
+            print("P1_WAVE_MIDPOINT", json.dumps(counts, sort_keys=True), flush=True)
+        if is_job_finished(state):
+            (output / "end.json").write_text(json.dumps(counts, sort_keys=True, indent=2))
+            print("P1_WAVE_END", json.dumps(counts, sort_keys=True), flush=True)
+            return
+        time.sleep(60)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", required=True)
+    parser.add_argument("--wave-runs", type=StoragePath)
+    parser.add_argument("--job-id", type=JobName.from_wire)
+    parser.add_argument("--expected", type=int)
     args = parser.parse_args()
     root = StoragePath(args.root)
+    if any(value is not None for value in (args.wave_runs, args.job_id, args.expected)):
+        if args.wave_runs is None or args.job_id is None or args.expected is None or args.expected < 1:
+            parser.error("A repair wave needs its run directory, Iris job ID and expected slot count")
+        monitor_wave(root, args.wave_runs, args.job_id, args.expected)
+        return
     previous = {phase: {} for phase in TARGETS}
     published = {
         (phase, stage)
