@@ -69,6 +69,13 @@ async def controls(index, runs):
                     yield key, identity, submission.task, control.candidate, "final", number, control.kind
 
     # Earlier validation rounds supply additional authored controls if the final round is insufficient.
+    async for key, identity, task, candidate, sequence, _ in validation_controls(folders):
+        if key not in seen:
+            seen.add(key)
+            yield key, identity, task, candidate, "validation_event", sequence, None
+
+
+async def validation_controls(folders):
     for identity, folder in folders:
         path = folder / "events.jsonl"
         if not path.exists():
@@ -91,9 +98,7 @@ async def controls(index, runs):
             task, candidate = request.spec.task, request.candidate
             if comparable(task, candidate):
                 key = digest((task, candidate))
-                if key not in seen:
-                    seen.add(key)
-                    yield key, identity, task, candidate, "validation_event", record.sequence, None
+                yield key, identity, task, candidate, record.sequence, result
 
 
 def served_judge():
