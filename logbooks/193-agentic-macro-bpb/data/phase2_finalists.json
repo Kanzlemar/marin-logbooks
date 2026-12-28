@@ -1,0 +1,44 @@
+[
+  {
+    "id": "C10_midlate_k6_hard_zbits",
+    "label": "Finalist 1: Mid+late turns, K=6 hard (near-miss + same-trace), 5 real-env domains, per-question z-scored choice loss (zbits)",
+    "sign": -1,
+    "domains": [
+      "swe_repair",
+      "terminal",
+      "browsing_search",
+      "math_code",
+      "long_context_retrieval"
+    ],
+    "pool_recipe": "hard_only",
+    "k": 6,
+    "metric": "zbits_norm",
+    "decisive_only": true,
+    "turn_third": [
+      "mid",
+      "late"
+    ],
+    "use_trunc": false
+  },
+  {
+    "id": "C12_midlate_k16_winrate",
+    "label": "Finalist 2: Mid+late turns, K=16 mixed-difficulty, 5 real-env domains, byte-normalized pairwise win-rate (AUC)",
+    "sign": 1,
+    "domains": [
+      "swe_repair",
+      "terminal",
+      "browsing_search",
+      "math_code",
+      "long_context_retrieval"
+    ],
+    "pool_recipe": "mixed",
+    "k": 16,
+    "metric": "winrate_norm",
+    "decisive_only": true,
+    "turn_third": [
+      "mid",
+      "late"
+    ],
+    "use_trunc": false
+  }
+]

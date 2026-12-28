@@ -407,6 +407,7 @@ def main() -> None:
     parser.add_argument("--concurrency", type=int, default=16)
     parser.add_argument("--score-trunc", action="store_true", help="Also score paired <=4k truncated-context subset")
     parser.add_argument("--decisive-only", action="store_true", help="Skip non-decisive intermediate-turn ablation rows")
+    parser.add_argument("--turn-thirds", nargs="+", default=None, help="Optional filter on turn_third (e.g. mid late)")
     parser.add_argument("--max-choices", type=int, default=None, help="Optional cap on choices per question (preserving gold + mixed tiers)")
     parser.add_argument("--plain-transcript", action="store_true", help="Force plain-text transcript rendering instead of chat template")
     parser.add_argument("--vllm-release-path", default=None, help="Optional Marin vLLM GPU release manifest JSON path")
@@ -445,6 +446,9 @@ def main() -> None:
             rows = pq.read_table(f).to_pylist()
         if args.decisive_only:
             rows = [r for r in rows if r.get("is_decisive", True)]
+        if args.turn_thirds:
+            allowed_thirds = set(args.turn_thirds)
+            rows = [r for r in rows if r.get("turn_third") in allowed_thirds]
         if args.max_questions_per_domain is not None:
             rows = rows[: args.max_questions_per_domain]
         all_questions.extend(rows)

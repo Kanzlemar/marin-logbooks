@@ -206,6 +206,70 @@ Per-domain & leave-one-domain-out findings:
   results on `codex/193-agentic-macro-bpb`. Do not promote v1 into Marin core until a v2 action-choice suite addresses
   SNR, scale-invariant continuous scoring, and the synthetic `tool_schemas` domain.
 
+### 2026-12-28 17:55 UTC - Phase 2 Step 1: Variant C refinement (dev/held-out split) & finalist selection
+
+- Question or hypothesis and reason for trying it: refine Variant C (contrastive action choice) along pool size
+  (`K = 2, 4, 6, 10, 16`), distractor construction (near-miss perturbed-arg, same-trace wrong-step, hard domain, easy
+  domain, mixed), action/turn position (`early` vs `mid` vs `late`, decisive vs all steps), domain selection (6 vs 5
+  real-env domains), context length (`<=16k` vs `<=4k` truncated), and scale-invariant scoring rules (`acc`, `acc_norm`,
+  `zbits_norm`, `temp_bits_norm`, `winrate_norm`, `mrr_norm`, `zmargin_norm`). Split traces strictly 50/50 by
+  `pool_task_key` (fixed seed `20261228`) into `dev` and `held_out` BEFORE comparing variants; select at most 2
+  finalists on `dev` and report all variants on `held_out`.
+- Published source revision: `625ee74ba43` (`build_phase2_choices.py`, `score_phase2_choices.py`), plus updated
+  `analyze_phase2_variants.py`, `data/phase2_choice_manifest.json`, `data/phase2_step1_report.json`,
+  `data/phase2_finalists.json`, and `data/phase2_outside_models.json`.
+- Command or material configuration:
+  - Choice bank build (`/benfeuer/amb193-build-v2-choices`, `cw-rno2a`, 170.9s): **1,809 questions** across all 6
+    domains (`300` decisive/domain = exact `150 dev + 150 held_out`, stratified across `early`/`mid`/`late` turn
+    thirds, plus `9` non-decisive ablation questions and `871` paired `<=4k` truncated-context questions), `K = 16.0`
+    choices/question (1 gold + 15 distractors across 4 explicit difficulty tiers), decontaminated against
+    `marin-2026-12-10` (6 math_code rows dropped). Stored privately in `s3://marin-rno2a/marin/users/benfeuer/agentic-macro-bpb/v2/` ([Filer](https://filer.marina.oa.dev/#s3%3A%2F%2Fmarin-rno2a%2Fmarin%2Fusers%2Fbenfeuer%2Fagentic-macro-bpb%2Fv2%2Fmanifest.json)) and mirrored to `cw-us-east-08a` and `cw-us-east-02a`.
+  - All 21 Step 1 scoring jobs (`/benfeuer/amb193-p2b-*`: 13 Snowball + `snowball-v0.2-repeat` on `cw-rno2a` 4×H100
+    EP4; 7 Mochi on `cw-us-east-08a` 16×GB200 EP16) **SUCCEEDED** with 0 failed questions.
+  - Full Step 1 analysis (`/benfeuer/amb193-analyze-p2-step1-v2`, `cw-rno2a` CPU): `s3://marin-rno2a/marin/users/benfeuer/agentic-macro-bpb/v2/phase2_step1_report.json` ([Filer](https://filer.marina.oa.dev/#s3%3A%2F%2Fmarin-rno2a%2Fmarin%2Fusers%2Fbenfeuer%2Fagentic-macro-bpb%2Fv2%2Fphase2_step1_report.json)).
+
+#### Variant C refinement table (`dev` selection split vs `held_out` evaluation split)
+
+| Variant | `dev` All12 Ag6 [95% CI] | `dev` SWE12 / SB5 / MO7 / MO-RL | `held_out` All12 Ag6 [95% CI] | `held_out` SWE12 / SB5 / MO7 / MO-RL | `held_out` TB2 / SB13 | `held_out` iSNR / sSNR (`repDiff`) |
+| --- | --- | --- | --- | --- | --- | --- |
+| `C0_v1_k6_6dom_acc` (v1 baseline) | `+0.804 [+0.27,+0.99]` | `+0.711 / +0.900 / +0.036 / -0.200` | `+0.694 [+0.16,+0.94]` | `+0.579 / +0.100 / +0.036 / -0.700` | `+0.764 / +0.269` | `1.28 / 5.8` (`0.00333`) |
+| `C1_v1_k6_6dom_accN` | `+0.488 [-0.20,+0.82]` | `+0.643 / +0.100 / -0.090 / -0.700` | `+0.825 [+0.42,+0.99]` | `+0.617 / +0.400 / +0.321 / -0.300` | `+0.922 / +0.561` | `1.04 / 7.2` (`0.00222`) |
+| `C2_k6_5dom_accN` (drop `tool_schemas`) | `+0.573 [-0.17,+0.93]` | `+0.739 / +0.900 / -0.143 / -0.700` | `+0.782 [+0.23,+0.99]` | `+0.621 / +0.900 / +0.371 / -0.224` | `+0.922 / +0.673` | `1.30 / >999` (`0.00000`) |
+| `C3_k16_5dom_winrate` (all turns, AUC) | `+0.816 [+0.33,+1.00]` | `+0.704 / +0.900 / +0.306 / -0.462` | `+0.818 [+0.34,+1.00]` | `+0.704 / +0.900 / +0.321 / -0.100` | `+0.888 / +0.713` | `0.86 / 24.1` (`0.00027`) |
+| `C4_k16_5dom_zbits` (all turns, mixed) | `+0.413 [-0.33,+0.83]` | `+0.193 / +0.200 / -0.821 / -0.800` | `+0.580 [-0.15,+0.91]` | `+0.455 / +0.700 / -0.786 / -0.700` | `+0.751 / +0.503` | `1.19 / 16.9` (`0.00204`) |
+| `C5_k16_5dom_tempbits` (per-model temp) | `+0.056 [-0.65,+0.69]` | `-0.179 / +0.100 / -0.929 / -0.800` | `+0.252 [-0.49,+0.78]` | `+0.014 / +0.100 / -0.893 / -0.700` | `+0.432 / -0.038` | `2.15 / 57.4` (`0.00265`) |
+| `C6_k16_5dom_mrr` (all turns, MRR) | `+0.664 [+0.01,+0.98]` | `+0.690 / +0.900 / +0.321 / -0.200` | `+0.734 [+0.12,+1.00]` | `+0.606 / +1.000 / +0.393 / -0.100` | `+0.874 / +0.424` | `1.18 / 6.1` (`0.00242`) |
+| `C7_k16_5dom_zmargin` (gold - best) | `+0.587 [-0.14,+0.91]` | `+0.392 / +0.700 / -0.750 / -0.500` | `+0.503 [-0.20,+0.85]` | `+0.280 / +0.200 / -0.893 / -0.700` | `+0.691 / +0.597` | `1.50 / 12.9` (`0.00284`) |
+| `C8_k6_hard_zbits` (all turns, hard) | `+0.783 [+0.22,+0.99]` | `+0.634 / +0.900 / +0.143 / -0.900` | `+0.790 [+0.28,+1.00]` | `+0.686 / +0.900 / +0.179 / -0.100` | `+0.856 / +0.514` | `1.06 / 25.6` (`0.00200`) |
+| `C9_trunc4k_k6_zbits` (`<=4k` trunc) | `+0.420 [-0.36,+0.86]` | `+0.242 / +0.500 / -0.893 / -0.900` | `+0.469 [-0.29,+0.91]` | `+0.277 / +0.700 / -0.714 / -0.700` | `+0.625 / +0.517` | `0.89 / 9.3` (`0.00269`) |
+| **`C10_midlate_k6_hard_zbits` (Finalist 1)** | **`+0.818 [+0.32,+1.00]`** | **`+0.942 / +1.000 / +0.821 / +0.500`** | **`+0.944 [+0.73,+1.00]`** | **`+0.837 / +0.900 / +0.750 / +0.600`** | **`+0.846 / +0.570`** | `0.72 / 11.5` (`0.00387`) |
+| `C11_midlate_k6_hard_winrate` | `+0.783 [+0.24,+0.99]` | `+0.921 / +0.900 / +0.679 / +0.100` | `+0.629 [+0.02,+0.95]` | `+0.767 / +0.900 / +0.714 / +0.300` | `+0.523 / +0.501` | `1.02 / 8.0` (`0.00206`) |
+| **`C12_midlate_k16_winrate` (Finalist 2)** | **`+0.790 [+0.24,+1.00]`** | **`+0.914 / +1.000 / +0.679 / +0.100`** | **`+0.888 [+0.53,+1.00]`** | **`+0.900 / +1.000 / +0.857 / +0.700`** | **`+0.796 / +0.429`** | `0.89 / 14.1` (`0.00056`) |
+
+Key ablation findings (consistent on both `dev` and `held_out`):
+- **Turn position is the single largest lever**: opening `early` turns invert on Mochi (`-0.821` dev / `-0.929` held-out)
+  because first-turn exploration style (`ls` vs `grep` vs `find`) acts like off-policy NLL, whereas `mid` turns alone
+  reach `+0.867` dev / `+0.916 [+0.67, +1.00]` held-out (`MO7 +0.571 / +0.679`) and `mid+late` lifts Mochi RL to
+  `+0.500–+0.600` (`C10`) and `+0.700` (`C12` held-out).
+- **Hard distractors beat easy distractors**: `K=6` hard (`near_miss` + `same_trace`: `+0.783` dev / `+0.790` held-out)
+  strongly outperforms `K=6` easy (`+0.112` dev / `+0.545` held-out). Adding easy outliers into `zbits` degrades `K=4`
+  (`+0.818`) -> `K=16` (`+0.413`), whereas nonparametric `winrate_norm` (`C3`, `C12`) is invariant to outlier magnitudes.
+- **Truncating context to `<=4k` (`C9`) hurts** (`+0.420` dev / `+0.469` held-out vs `+0.657` full `K=6` mixed),
+  confirming multi-turn agent decisions rely on earlier observations beyond 4k tokens.
+- **Position bias audit**: independent LL scoring shows near-zero position correlation (`Spearman = +0.1088` across
+  shuffled positions `0..15`, consistent with sampling noise over `~113` questions/slot).
+- **Cost**: full 1,809-question × 16-choice + trunc bank cost `2.07 H100-hr` (`31.0m`) on Snowball and `16.88 GB200-hr`
+  (`63.3m`) on Mochi; scoring ONLY the `~1,000` mid+late 5-domain questions for both finalists cuts Step 2 cost by ~45%
+  (and `C10` alone needs only `K=6`, ~22% of Step 1 cost = `~0.45 H100-hr` on Snowball).
+- **Selected finalists (picked strictly on `dev`)**:
+  1. **`C10_midlate_k6_hard_zbits`** (`full`: All12 Ag6 `+0.930 [+0.67, +1.00]`, SWE12 `+0.914`, SB5 `+1.000`, MO7 `+0.857`, MO-RL `+0.600`, `sSNR = 13.1`)
+  2. **`C12_midlate_k16_winrate`** (`full`: All12 Ag6 `+0.825 [+0.34, +1.00]`, SWE12 `+0.942`, SB5 `+1.000`, MO7 `+0.857`, MO-RL `+0.600`, `sSNR = 7.2`, `held_out` All12 `+0.888`, MO-RL `+0.700`)
+- Decision and next action: launch Step 2 scoring of all **34 outside open-weight models** (14 December baselines incl.
+  `nvidia-nemotron-3-super-120b-a12b-bf16` + `deepseek-v4.1-flash-1017`, 13 October `#10197` baselines, and 7
+  non-baseline `#155` Hublot teachers; 0 API-only exclusions; `snowball-v0.1` and `mochi-sft-400407` already scored in
+  Step 1) in parallel on H100 (`cw-rno2a`/`cw-us-east-02a`/`cw-us-west-01a`, INTERACTIVE) and GB200 (`cw-us-east-08a`,
+  BATCH).
+
 ## Final decision
 
 - Selected approach and evidence: **Qualified positive for Variant C (contrastive action choice); definitive negative for

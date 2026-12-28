@@ -202,6 +202,7 @@ def main() -> None:
         for fspec in finalists:
             fid = fspec["id"]
             doms = tuple(fspec["domains"])
+            tthird = tuple(fspec["turn_third"]) if fspec.get("turn_third") else None
             mt = compute_model_norm_scale(doc, doms, None)
             val, by_dom = evaluate_variant_on_doc(
                 doc,
@@ -211,6 +212,7 @@ def main() -> None:
                 metric=fspec["metric"],
                 split=None,
                 decisive_only=bool(fspec.get("decisive_only", True)),
+                turn_third=tthird,
                 use_trunc=bool(fspec.get("use_trunc", False)),
                 model_temp=mt,
             )
@@ -225,6 +227,7 @@ def main() -> None:
                 metric=fspec["metric"],
                 split="held_out",
                 decisive_only=bool(fspec.get("decisive_only", True)),
+                turn_third=tthird,
                 use_trunc=bool(fspec.get("use_trunc", False)),
                 model_temp=compute_model_norm_scale(doc, doms, "held_out"),
             )

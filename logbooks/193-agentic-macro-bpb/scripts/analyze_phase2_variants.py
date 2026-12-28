@@ -237,8 +237,12 @@ def evaluate_variant_on_doc(
             continue
         if decisive_only and not q.get("is_decisive", True):
             continue
-        if turn_third is not None and q.get("turn_third") != turn_third:
-            continue
+        if turn_third is not None:
+            if isinstance(turn_third, (tuple, list, set)):
+                if q.get("turn_third") not in turn_third:
+                    continue
+            elif q.get("turn_third") != turn_third:
+                continue
 
         if use_trunc and q.get("has_trunc_prefix") and q.get("trunc_lls"):
             # Use paired <=4k truncated context scores.
@@ -385,6 +389,12 @@ def main() -> None:
          {"domains": FIVE_REAL_DOMAINS, "pool_recipe": "hard_only", "k": 6, "metric": "zbits_norm"}),
         ("C9_trunc4k_k6_zbits", "C9: Truncated <=4k ctx, K=6 mixed, 5dom, zbits", -1,
          {"domains": FIVE_REAL_DOMAINS, "pool_recipe": "mixed", "k": 6, "metric": "zbits_norm", "use_trunc": True}),
+        ("C10_midlate_k6_hard_zbits", "C10: Mid+late turns, K=6 hard (near-miss+same-trace), 5dom, zbits", -1,
+         {"domains": FIVE_REAL_DOMAINS, "pool_recipe": "hard_only", "k": 6, "metric": "zbits_norm", "turn_third": ("mid", "late")}),
+        ("C11_midlate_k6_hard_winrate", "C11: Mid+late turns, K=6 hard, 5dom, byte-norm win-rate (AUC)", +1,
+         {"domains": FIVE_REAL_DOMAINS, "pool_recipe": "hard_only", "k": 6, "metric": "winrate_norm", "turn_third": ("mid", "late")}),
+        ("C12_midlate_k16_winrate", "C12: Mid+late turns, K=16 mixed, 5dom, byte-norm win-rate (AUC)", +1,
+         {"domains": FIVE_REAL_DOMAINS, "pool_recipe": "mixed", "k": 16, "metric": "winrate_norm", "turn_third": ("mid", "late")}),
         # Axis ablations (reported alongside):
         ("ABL_k2_mixed_zbits", "Abl: K=2 mixed, 5dom, zbits", -1,
          {"domains": FIVE_REAL_DOMAINS, "pool_recipe": "mixed", "k": 2, "metric": "zbits_norm"}),
