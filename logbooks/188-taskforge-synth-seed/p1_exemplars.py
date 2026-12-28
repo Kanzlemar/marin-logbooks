@@ -47,7 +47,7 @@ def record_shape(name, text):
 def attach(name):
     catalog = json.loads((REFERENCES / "_manifest.json").read_text())
     rows = [
-        row
+        (row["id"], record_shape(name, row["text"]))
         for entry in catalog["benchmarks"]
         if entry["name"].startswith(name)
         for row in reference_rows(REFERENCES, entry)
@@ -65,8 +65,8 @@ def attach(name):
         path = StoragePath(row["proposal"])
         original = parse(path.read_text())
         selected = randomizer.sample(rows, 3)
-        masked = [record_shape(name, reference["text"]) for reference in selected]
-        links[original.header.id] = [reference["id"] for reference in selected]
+        masked = [shape for _, shape in selected]
+        links[original.header.id] = [identity for identity, _ in selected]
         header = replace(
             original.header,
             source=replace(original.header.source, hash=digest((original.header.source.hash, masked))),
