@@ -83,7 +83,25 @@ async def main():
                     counts["completion_tokens"] += tokens(event)
                     if isinstance(event.request, SolverRollout):
                         counts[f"harness:{event.request.spec.harness}"] += 1
-    summary = {"phase": args.phase, "families": here, "cohorts": receipt, "transcripts": transcripts}
+    pools = defaultdict(Counter)
+    for cohort in receipt:
+        pools[cohort["family"]].update(
+            {field: cohort["pool"].get(field, 0) for field in ("created", "reused", "reset_failures")}
+        )
+    pool_statistics = {}
+    for family, counts in pools.items():
+        acquisitions = counts["created"] + counts["reused"]
+        pool_statistics[family] = {
+            **counts,
+            "reuse_rate": counts["reused"] / acquisitions if acquisitions else None,
+        }
+    summary = {
+        "phase": args.phase,
+        "families": here,
+        "cohorts": receipt,
+        "pool_by_family": pool_statistics,
+        "transcripts": transcripts,
+    }
     sample = runs / "sandbox-samples.json"
     if sample.exists():
         summary["sandboxes"] = json.loads(sample.read_text())
