@@ -43,6 +43,7 @@ COMMON_OPENING_ID = 1687
 FREQUENCY_PENALTIES = {"frequency": 0.03, "frequency6": 0.06, "units": 0.06}
 UNITS = """For word problems, identify the requested quantity, track units in each calculation and
 check the result against the facts before answering. Keep your working concise and follow the requested format."""
+HEADER_VERB_ID = 12849
 TOKEN_BIASES = {"close4": (END_THINK_ID, 4.0), "opening": (COMMON_OPENING_ID, -12.0)}
 ACCURATE = """Prioritize accuracy. Take enough time in your scratchpad to solve the problem completely.
 For calculations, write out every intermediate result. For programs, evaluate every condition before updating
@@ -110,6 +111,12 @@ def prompted(plain: evaluation.Panel, condition: str) -> evaluation.Panel:
         penalty = FREQUENCY_PENALTIES[condition]
         tasks = tuple(client.FrequencyTask(t.id, (*cue, *t.messages), penalty) for t in plain.tasks)
         return replace(plain, name=f"{plain.name.removesuffix('plain')}{condition}", tasks=tasks)
+    if condition == "cue":
+        biased = tuple(
+            client.BiasedTask(t.id, t.messages, HEADER_VERB_ID, 4.0, FREQUENCY_PENALTIES["frequency6"])
+            for t in plain.tasks
+        )
+        return replace(plain, name=f"{plain.name.removesuffix('plain')}{condition}", tasks=biased)
     if condition in TOKEN_BIASES:
         token_id, bias = TOKEN_BIASES[condition]
         biased = tuple(client.BiasedTask(t.id, t.messages, token_id, bias) for t in plain.tasks)
@@ -154,7 +161,7 @@ def confirmation_panel(source: list[gsm_transfer.GsmCase]):
 @click.option("--baseline", type=(Path, str), metavar="RELEASE_DIRECTORY ENDPOINT")
 @click.option(
     "--condition",
-    type=click.Choice(["plain", *PROMPTS, "turns", "practice", *FREQUENCY_PENALTIES, *TOKEN_BIASES]),
+    type=click.Choice(["plain", *PROMPTS, "turns", "practice", "cue", *FREQUENCY_PENALTIES, *TOKEN_BIASES]),
     required=True,
 )
 @click.option("--gsm", type=click.Path(exists=True, path_type=Path), required=True)
@@ -189,6 +196,8 @@ def main(
     codec = Tokenizer.from_file(str(tokenizer))
     if condition in TOKEN_BIASES and codec.token_to_id("<|end_think|>") != END_THINK_ID:
         raise ValueError("Tokenizer does not match the release thinking delimiter")
+    if condition == "cue" and codec.encode(" compute", add_special_tokens=False).ids != [HEADER_VERB_ID]:
+        raise ValueError("Unexpected tokenizer for the calculation header")
     panel = prompted(original, condition)
     binding = evaluation.model(receipt)
     click.echo(f"{panel.name} {len(panel.tasks)} {client._panel_identity(panel.tasks, binding, panel.budget, endpoint)}")

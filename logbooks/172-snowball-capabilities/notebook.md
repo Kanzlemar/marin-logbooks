@@ -3457,3 +3457,16 @@ The [coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-train-select
 bash experiments/post_training/capabilities172/serve_transfer.sh --any-region trace28-selective scratch/trace28/selective.manifest
 uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/selective --endpoint ih172-trace28-selective-any --receipt scratch/trace28/selective.manifest --condition plain --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --baseline scratch/compact27/base ih172-compact27-base-any --mode collect
 ```
+
+## 2026-12-28 The model dropped the header on every development question
+
+The [selective training checkpoint](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-selective-any) used the exact header on zero of 544 questions with both plain decoding and the 0.06 penalty. Neither setting reached threefold compression. Both used the original 52,778 input tokens and all replies included reasoning.
+
+| Condition | GSM8K | Python | Packing | Ordering | All correct | Reasoning | Generated | At cap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Plain | 245 | 94 | 26 | 21 | 386 | 815,718 | 818,376 | 125 |
+| Frequency penalty 0.06 | 246 | 92 | 23 | 10 | 371 | 857,996 | 860,883 | 156 |
+
+On the 345 jointly solved plain questions, reasoning fell from 331,136 to 137,441 tokens. With the frequency penalty the corresponding change was 317,031 to 135,631 on 340 questions. The trained format mattered for keeping the cost of unsuccessful search attempts low.
+
+Next give the second token of the header a +4 logit preference with the 0.06 frequency penalty (`--condition cue`). This affects that token throughout generation. Test whether this brings back the compact search format while retaining the performance on arithmetic. Count every occurrence in generation cost.

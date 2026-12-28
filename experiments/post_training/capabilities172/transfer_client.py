@@ -60,6 +60,7 @@ class BiasedTask(Task):
 
     token_id: int
     bias: float
+    frequency_penalty: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -175,7 +176,7 @@ def _request(task: Task | SampledTask, binding: Binding, budget: Budget) -> dict
         "max_tokens": budget.max_completion_tokens,
         "chat_template_kwargs": {"enable_thinking": not isinstance(task, DirectTask)},
     }
-    if isinstance(task, FrequencyTask):
+    if isinstance(task, (FrequencyTask, BiasedTask)) and task.frequency_penalty:
         request["frequency_penalty"] = task.frequency_penalty
     if isinstance(task, BiasedTask):
         request["logit_bias"] = {str(task.token_id): task.bias}
