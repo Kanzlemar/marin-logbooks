@@ -3528,3 +3528,16 @@ bash experiments/post_training/capabilities172/run_compact.sh layers preview 483
 ```
 
 Collect all 544 development requests afresh on the new model. Check the same quality and cost thresholds and inspect ordering accuracy before committing to replication. The new panel preview confirmed 1,088 distinct identifiers and questions with no overlap with either previous panel. No responses were collected for the preview.
+
+## 2026-12-28 The prefix count checkpoint passed verification
+
+The [coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-train-layers-483ac88f6c16) and [trainer](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-train-layers-483ac88f6c16%2Frun_levanter_train_lm-d75732ca) succeeded on their first attempts. All four trainer tasks ran for 37 minutes and 39 seconds. The 32 distinct finite training losses went from 0.84205 to 0.16501, with one repeated measurement. A coordination watch reported a refused connection at shutdown. The step-31 export passed the configuration and tensor index checks against the release, with all 79 indexed weight files present and 268,315,593,568 bytes in total. The manifest SHA-256 is `2a1096b074312c5a5164dad66f4d9ecea1482af58fc99d5694fb64da85f8fe13`. [Training source](https://github.com/marin-community/marin-logbooks/blob/9ce0d551f0174b1d1a281482ad24e5d69fe2d64d/experiments/post_training/capabilities172/trace_sft.py).
+
+The development preview generated 544 requests on the new checkpoint with the fixed rule. All 36 tests passed again. Collect the independent unprompted release responses separately and keep them sealed.
+
+```bash
+bash experiments/post_training/capabilities172/serve_transfer.sh --revision --any-region trace28-replica base
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/replica --endpoint ih172-trace28-replica-any  --condition plain --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --split replication --mode seal
+bash experiments/post_training/capabilities172/serve_transfer.sh --revision --any-region trace28-layers scratch/trace28/layers.manifest
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/layers --endpoint ih172-trace28-layers-any --receipt scratch/trace28/layers.manifest --condition checked --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --baseline scratch/compact27/base ih172-compact27-base-any --mode collect
+```
