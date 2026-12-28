@@ -3484,3 +3484,9 @@ The +2 setting produced the header on 96 Python, 96 packing, 75 GSM8K and one or
 Test a single checkpoint with three decoding choices selected by the text of each request. If the user supplies fenced code, add the prior accuracy prompt with no logit changes. Otherwise, if the user explicitly requests only an integer, apply the +4 preference and 0.06 frequency penalty. Otherwise use plain decoding. Choose before generation and give no second attempt. Both the rule and its settings were chosen after looking at development aggregates. Here the request formats map closely to question families. Success on new instances would still leave transfer to different request formats untested.
 
 Run `--condition adaptive` on the selective checkpoint. For development, verify the full saved plain and cue panels and reuse replies where the requests are identical. Only 96 requests remain after this check. For confirmation, generate all 544 answers anew on the disjoint panel with the same rule. Count every answer and all prompt and generation costs.
+
+## 2026-12-28 The request rule saved 5.46× but missed Python by three
+
+The rule used 201,013 reasoning tokens and 204,140 generated tokens, with 61,322 input tokens. It solved 362 of 544 (245 GSM8K, 92 Python, 21 packing and four ordering). All 544 responses contained reasoning. Three lacked an answer, including two cutoffs. One trace contained a delimiter. On 333 jointly solved questions reasoning fell from 301,548 to 118,463 tokens. All 96 Python answers were decimal integers and four were wrong.
+
+Keep the rule and change only the system instruction for fenced code. Ask for explicit substitution of the old state, a quotient and remainder check, and verification of every update (`--condition checked`). The other 448 requests match the same previously verified replies.

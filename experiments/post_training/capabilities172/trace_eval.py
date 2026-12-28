@@ -58,7 +58,20 @@ merge with its shifted copy under budget and write just one line of cost:gain pa
 For ordering, extend each prefix only by unused letters whose prerequisites are met. Prune
 forbidden neighbors immediately. List valid strings grouped by first letter and sum the counts.
 For code trace every update carefully. Otherwise solve normally. Give the requested final answer."""
-PROMPTS = {"ledger": LEDGER, "worked": LEDGER + "\n" + EXAMPLES, "accurate": ACCURATE, "methods": METHODS}
+CODE_CHECK = """Simulate the program by hand in your scratchpad. For every iteration:
+1. Record all old values and compute the branch condition explicitly.
+2. Write out each right hand side with the old values substituted. For integer division or a
+remainder, verify dividend = divisor * quotient + remainder, checking the remainder range.
+3. Apply the assignment and record the new values. Check each calculation before moving on.
+Finally evaluate the print expression on the last state. Give just the requested output."""
+ADAPTIVE_STYLES = {"adaptive": "accurate", "checked": "code_check"}
+PROMPTS = {
+    "code_check": CODE_CHECK,
+    "ledger": LEDGER,
+    "worked": LEDGER + "\n" + EXAMPLES,
+    "accurate": ACCURATE,
+    "methods": METHODS,
+}
 
 
 # Authored demonstrations unrelated to the evaluation instances. Each is a
@@ -113,11 +126,15 @@ def request_style(question: str) -> str:
     return "plain"
 
 
-def adaptive_panel(plain: evaluation.Panel) -> evaluation.Panel:
+def adaptive_panel(plain: evaluation.Panel, condition: str) -> evaluation.Panel:
     """Keep the original question order and select one request per question."""
-    variants = {name: prompted(plain, name) for name in ("plain", "cue", "accurate")}
+    variants = {
+        "plain": plain,
+        "cue": prompted(plain, "cue"),
+        "accurate": prompted(plain, ADAPTIVE_STYLES[condition]),
+    }
     tasks = tuple(variants[request_style(t.messages[-1]["content"])].tasks[i] for i, t in enumerate(plain.tasks))
-    return replace(plain, name=plain.name.removesuffix("plain") + "adaptive", tasks=tasks)
+    return replace(plain, name=plain.name.removesuffix("plain") + condition, tasks=tasks)
 
 
 def reuse_requests(
@@ -143,8 +160,8 @@ def reuse_requests(
 
 def prompted(plain: evaluation.Panel, condition: str) -> evaluation.Panel:
     """Preserve the evaluation questions, order, budgets and sampling parameters."""
-    if condition == "adaptive":
-        return adaptive_panel(plain)
+    if condition in ADAPTIVE_STYLES:
+        return adaptive_panel(plain, condition)
     if condition == "plain":
         return plain
     if condition in FREQUENCY_PENALTIES:
@@ -205,7 +222,7 @@ def confirmation_panel(source: list[gsm_transfer.GsmCase]):
 @click.option(
     "--condition",
     type=click.Choice(
-        ["plain", "adaptive", *PROMPTS, "turns", "practice", *HEADER_BIASES, *FREQUENCY_PENALTIES, *TOKEN_BIASES]
+        ["plain", *ADAPTIVE_STYLES, *PROMPTS, "turns", "practice", *HEADER_BIASES, *FREQUENCY_PENALTIES, *TOKEN_BIASES]
     ),
     required=True,
 )
@@ -241,7 +258,7 @@ def main(
     codec = Tokenizer.from_file(str(tokenizer))
     if condition in TOKEN_BIASES and codec.token_to_id("<|end_think|>") != END_THINK_ID:
         raise ValueError("Tokenizer does not match the release thinking delimiter")
-    if (condition in HEADER_BIASES or condition == "adaptive") and codec.encode(
+    if (condition in HEADER_BIASES or condition in ADAPTIVE_STYLES) and codec.encode(
         " compute", add_special_tokens=False
     ).ids != [HEADER_VERB_ID]:
         raise ValueError("Unexpected tokenizer for the calculation header")
@@ -250,7 +267,7 @@ def main(
     click.echo(f"{panel.name} {len(panel.tasks)} {client._panel_identity(panel.tasks, binding, panel.budget, endpoint)}")
     cached = {}
     collect_panel = panel
-    if condition == "adaptive" and split == "original":
+    if condition in ADAPTIVE_STYLES and split == "original":
         cached, collect_panel = reuse_requests(directory, original, panel, binding, endpoint)
         click.echo(f"Reusing {len(cached)} verified requests and collecting {len(collect_panel.tasks)}")
     if mode == "preview":
