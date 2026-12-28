@@ -14,6 +14,7 @@ from tempfile import TemporaryDirectory
 from rigging.filesystem.storage_path import StoragePath
 from taskforge.driver import WORKPIECE, input_key
 from taskforge.model.controls import CONTROLS
+from taskforge.model.review import AdversaryStatus
 from taskforge.model.workpiece import Terminal
 from taskforge.policy import GRADER_BASE_IMAGE
 
@@ -44,6 +45,7 @@ async def replay(root, output, work, role):
         {
             "band.use": "measurement",
             "budget.max_modify_rounds": 0,
+            "sandbox.agent_harness": "worker-pi",
             "sandbox.task_images": [GRADER_BASE_IMAGE],
             "adversary.roster": ["false_accept", "false_reject"],
         }
@@ -78,6 +80,11 @@ async def replay(root, output, work, role):
     if result.submission is None or result.submission.digest != original.submission.digest:
         raise RuntimeError(f"MRCR replay changed the input for {role}")
     after = result.evidence[-1]
+    if any(
+        item.status is AdversaryStatus.REPORTED and (len(item.findings) != 1 or not item.findings[0].defect)
+        for item in after.adversary
+    ):
+        raise RuntimeError(f"MRCR replay used the wrong claim transport for {role}")
     return {
         "author": role,
         "input_digest": result.submission.digest,
