@@ -23,7 +23,7 @@ from typing import Any
 import numpy as np
 from rigging.filesystem.s3_compat import configure_coreweave_s3
 from rigging.filesystem.storage_path import StoragePath, prefix_join
-from scipy.stats import kendalltau, pearsonr, spearmanr
+from scipy.stats import kendalltau, pearsonr, rankdata, spearmanr
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
 DEFAULT_DEC_JSON = REPO_ROOT / "logbooks/193-agentic-macro-bpb/data/december_scores.json"
@@ -85,6 +85,19 @@ def aligned_kendall(x: np.ndarray, y: np.ndarray, sign: int) -> float:
     return float(r)
 
 
+def _batch_rank_corr(X: np.ndarray, Y: np.ndarray) -> np.ndarray:
+    """Vectorized Spearman rank correlation across rows of (B, N) arrays with average tie ranks."""
+    rx = rankdata(X, axis=1)
+    ry = rankdata(Y, axis=1)
+    rx = rx - rx.mean(axis=1, keepdims=True)
+    ry = ry - ry.mean(axis=1, keepdims=True)
+    num = np.sum(rx * ry, axis=1)
+    den = np.sqrt(np.sum(rx * rx, axis=1) * np.sum(ry * ry, axis=1))
+    with np.errstate(divide="ignore", invalid="ignore"):
+        r = np.where(den > 0, num / den, np.nan)
+    return r
+
+
 def bootstrap_corr_ci(
     x: np.ndarray,
     y: np.ndarray,
@@ -98,16 +111,10 @@ def bootstrap_corr_ci(
     if n < 4 or math.isnan(pt):
         return pt, float("nan"), float("nan")
     rng = np.random.default_rng(seed)
-    vals = []
-    for _ in range(n_boot):
-        idx = rng.integers(0, n, size=n)
-        bx, by = x[idx], y[idx]
-        if np.std(bx) == 0 or np.std(by) == 0:
-            continue
-        r, _ = spearmanr(sign * bx, by)
-        if not math.isnan(r):
-            vals.append(float(r))
-    if not vals:
+    idx = rng.integers(0, n, size=(n_boot, n))
+    vals = _batch_rank_corr(sign * x[idx], y[idx])
+    vals = vals[~np.isnan(vals)]
+    if not len(vals):
         return pt, float("nan"), float("nan")
     lo, hi = np.percentile(vals, [2.5, 97.5])
     return pt, float(lo), float(hi)
@@ -128,20 +135,14 @@ def paired_bootstrap_delta(
     if n < 4 or math.isnan(pt):
         return pt, float("nan"), float("nan"), float("nan")
     rng = np.random.default_rng(seed)
-    deltas = []
-    for _ in range(n_boot):
-        idx = rng.integers(0, n, size=n)
-        by = y[idx]
-        bv, bb = x_var[idx], x_base[idx]
-        if np.std(by) == 0 or np.std(bv) == 0 or np.std(bb) == 0:
-            continue
-        rv, _ = spearmanr(sign_var * bv, by)
-        rb, _ = spearmanr(sign_base * bb, by)
-        if not (math.isnan(rv) or math.isnan(rb)):
-            deltas.append(float(rv - rb))
-    if not deltas:
+    idx = rng.integers(0, n, size=(n_boot, n))
+    by = y[idx]
+    rv = _batch_rank_corr(sign_var * x_var[idx], by)
+    rb = _batch_rank_corr(sign_base * x_base[idx], by)
+    mask = ~(np.isnan(rv) | np.isnan(rb))
+    if not np.any(mask):
         return pt, float("nan"), float("nan"), float("nan")
-    arr = np.asarray(deltas)
+    arr = rv[mask] - rb[mask]
     lo, hi = np.percentile(arr, [2.5, 97.5])
     p_gt_0 = float(np.mean(arr > 0.0))
     return pt, float(lo), float(hi), p_gt_0
