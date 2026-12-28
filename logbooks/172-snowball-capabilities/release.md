@@ -33,3 +33,57 @@ preview=(bash "$campaign/launch-campaign.sh" --model "$model" --version ih172-re
 # In the SWE-bench checkout only
 "${preview[@]}" --suite agentic --harbor swebench-verified
 ```
+
+## 2026-12-28 All 14 ranks reproduce exactly
+
+The [replay code](https://github.com/marin-community/marin-logbooks/blob/f283a03af08068ad3915920c23d0aca72cb59177/experiments/post_training/capabilities172/release_rank.py) reproduced the published 14-model vector exactly from 322 score and uncertainty cells. Snowball scored **8.126357078552246** and GPT-OSS-20B scored **8.931351661682129**. Replacing Snowball with its own 23 cells under a different label gave zero rank change and 23 zero task deltas. This control tests the comparison itself. Four offline tests passed, including task reordering, ties, missing, repeated and unexpected tasks. The repository lint checks and targeted type check passed.
+
+Run from the research checkout with Python 3.12.13, NumPy 2.3.5 and SciPy 1.17.0. The comparator verifies four input hashes before ranking. The fifth file maps archive locations.
+
+```bash
+set -euo pipefail
+root=scratch/release28
+mkdir -p "$root"
+gist=b7deea3a2eaec1642a56c0d67ba1e41a
+revision=191228e26bc3c2ef1a3c2496a7fd192d10f3c1d8
+curl -fsSL "https://api.github.com/gists/$gist/$revision" | jq '.files | map_values(.raw_url)' > "$root/raw.json"
+for file in baseline_cell_statistics.csv critical_difference_uncontrolled.csv model_flops.csv snowball_selection.json TRACE_ARCHIVE_URI_MAP.csv; do
+  curl -fsSL "$(jq -er --arg key "$file" '.[$key]' "$root/raw.json")" -o "$root/$file"
+done
+uv run --no-sync python -m experiments.post_training.capabilities172.release_rank "$root"
+uv run --no-sync python - <<'PY'
+import csv
+from pathlib import Path
+root = Path("scratch/release28")
+with (root / "baseline_cell_statistics.csv").open() as src, (root / "identical.csv").open("w") as dst:
+    reader = csv.DictReader(src)
+    writer = csv.DictWriter(dst, fieldnames=reader.fieldnames)
+    writer.writeheader()
+    for row in reader:
+        if row["model"] == "open-athena/Snowball-Smartie-RL-2026.10.15.32-step14":
+            writer.writerow(dict(row, model="identical-control"))
+PY
+uv run --no-sync python -m experiments.post_training.capabilities172.release_rank "$root" --candidate "$root/identical.csv"
+```
+
+All four batch previews passed. The 15 Evalchemy tasks, six standard Harbor tasks, τ³ and SWE-bench match the 23 published names exactly after lowercasing. The normal checkout pins Evalchemy at `c1d5c62cdc3939b42f64411af44fd50716b53454` and Harbor at `016dd78b301b621ee4089f2da5776ebe80236820`. SWE-bench uses vendored Harbor from `9d099696a567f489a111dc7e3c61183c98f007f0`. The main model uses eight H100s, TP 1, DP 8 and context 73,728. Both long-context overrides use 131,072.
+
+The archive map (SHA-256 `1e163c3e6dbc1f7d1b8db64840176e1c2972cf07e74064fbb40978bb1867f73b`) has entries for every Snowball result. Availability of complete reasoning and usage records remains unverified. Use fresh paired requests to establish the cost comparison and check whether the release still reproduces under the pinned harness. Keep the original published ranks fixed.
+
+### First single-model screen
+
+Dry runs passed for the release and the [step-31 packing checkpoint](notebook.md#2026-12-28-the-packing-checkpoint-passed-verification) on 50 MATH500 and 50 zero-shot GSM8K items each. MATH500 requests thinking and GSM8K disables it under this policy. Use GSM8K to check accuracy and output length separately from the reasoning comparison. The effective task files, launch options and model settings matched after accounting for model name, location and explicit tokenizer pin. The dry run checks configuration only. No new requests ran. Recheck the temporary checkpoint and access before submitting.
+
+Use the main pinned checkout with the offline preview environment above for both runs. The candidate takes the release tokenizer at the same revision. Supply the two model configurations locally. Keep checkpoint locations and access details private.
+
+```bash
+source "$campaign/common.sh"
+validate_marin_checkout
+prepare_judge_environment
+for file in "$RELEASE_CONFIG" "$CANDIDATE_CONFIG"; do
+  run_campaign_launch 0 --model-config "$file" --federated_cluster "$FEDERATED_CLUSTER" \
+    --priority batch --version ih172-release28-screen --limit 50 \
+    --evalchemy-config "$EVALCHEMY_CONFIG_DIR/math500.yaml" \
+    --evalchemy-config "$EVALCHEMY_CONFIG_DIR/gsm8k-0shot.yaml"
+done
+```
