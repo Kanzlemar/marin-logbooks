@@ -33,7 +33,7 @@ def license_id(value: str) -> str | None:
     return LICENCES.get(key)
 
 
-def papers(entry: dict) -> tuple[dict, int]:
+def papers(entry: dict, primary_subjects: dict | None = None) -> tuple[dict, int]:
     result = {}
     physical = 0
     paths = sorted((StoragePath(entry["parquet_root"]) / "**/*.parquet").glob(), key=str)
@@ -43,6 +43,8 @@ def papers(entry: dict) -> tuple[dict, int]:
             for batch in pq.ParquetFile(stream).iter_batches(batch_size=2048, columns=["source_id", "metadata"]):
                 for row in batch.to_pylist():
                     physical += 1
+                    if primary_subjects is not None and row["source_id"] not in primary_subjects:
+                        continue
                     metadata = row["metadata"]
                     metadata = json.loads(metadata) if isinstance(metadata, str) else metadata
                     if not metadata or not row["source_id"]:
@@ -58,6 +60,18 @@ def papers(entry: dict) -> tuple[dict, int]:
     return result, physical
 
 
+def subject_metadata():
+    fs = HfFileSystem(token=False)
+    path = f"datasets/{METADATA}@{REVISION}/data/*.parquet"
+    files = sorted(fs.glob(path))
+    if not files:
+        raise ValueError("The pinned arXiv metadata mirror has no Parquet shards")
+    for file in files:
+        with fs.open(file, "rb", block_size=4 * 1024**2) as stream:
+            for batch in pq.ParquetFile(stream).iter_batches(batch_size=4096, columns=["id", "categories"]):
+                yield PurePosixPath(file).name, batch.to_pylist()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("inventory", type=StoragePath)
@@ -68,32 +82,28 @@ def main():
         if value["name"] == FULL_TEXT and value["exists"]
     ]
     records, physical = papers(entry)
-    fs = HfFileSystem(token=False)
-    path = f"datasets/{METADATA}@{REVISION}/data/*.parquet"
-    files = sorted(fs.glob(path))
-    if not files:
-        raise ValueError("The pinned arXiv metadata mirror has no Parquet shards")
     domains = Counter()
     counts = Counter()
     eligible = {}
     linked = set()
-    for file in files:
-        with fs.open(file, "rb", block_size=4 * 1024**2) as stream:
-            for batch in pq.ParquetFile(stream).iter_batches(batch_size=4096, columns=["id", "categories"]):
-                for row in batch.to_pylist():
-                    paper = records.get(row["id"])
-                    if paper is None or not row["categories"]:
-                        continue
-                    tags = row["categories"].split()
-                    if paper["paper_id"] in linked:
-                        continue
-                    linked.add(paper["paper_id"])
-                    domain = tags[0].split(".", 1)[0]
-                    domains[domain] += 1
-                    if domain in PHYSICS and all(not tag.startswith(("q-bio", "cs.CR")) for tag in tags):
-                        eligible[paper["paper_id"]] = {**paper, "primary_category": tags[0], "domain": domain}
-                        counts[paper["license"]] += 1
-        print("P1_ARXIV_SCOPE_METADATA", PurePosixPath(file).name, len(eligible), flush=True)
+    files = set()
+    for file, batch in subject_metadata():
+        if file not in files:
+            print("P1_ARXIV_SCOPE_METADATA", file, len(eligible), flush=True)
+            files.add(file)
+        for row in batch:
+            paper = records.get(row["id"])
+            if paper is None or not row["categories"]:
+                continue
+            tags = row["categories"].split()
+            if paper["paper_id"] in linked:
+                continue
+            linked.add(paper["paper_id"])
+            domain = tags[0].split(".", 1)[0]
+            domains[domain] += 1
+            if domain in PHYSICS and all(not tag.startswith(("q-bio", "cs.CR")) for tag in tags):
+                eligible[paper["paper_id"]] = {**paper, "primary_category": tags[0], "domain": domain}
+                counts[paper["license"]] += 1
     receipt = {
         "document_artifact": entry["normalization_artifact"],
         "metadata_revision": f"https://huggingface.co/datasets/{METADATA}/tree/{REVISION}",

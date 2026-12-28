@@ -28,6 +28,7 @@ def main():
     parser.add_argument("scoped_papers", type=StoragePath)
     parser.add_argument("references", type=StoragePath)
     parser.add_argument("output", type=StoragePath)
+    parser.add_argument("--minimum-content-chars", type=int, default=MIN_DOCUMENT_CHARS)
     args = parser.parse_args()
     provenance = json.loads((args.scoped_papers / "receipt.json").read_text())
     keys = json.loads((args.scoped_papers / "physics-ids.json").read_text())
@@ -54,10 +55,10 @@ def main():
                         continue
                     observed.add(row["source_id"])
                     text = row["text"]
-                    if not text or len(text) < MIN_DOCUMENT_CHARS:
+                    if not text or len(text) < args.minimum_content_chars:
                         continue
                     stream_text = text_stream(text)
-                    if len(stream_text) < MIN_DOCUMENT_CHARS:
+                    if len(stream_text) < args.minimum_content_chars:
                         continue
                     identity = sha256(stream_text.encode()).hexdigest()
                     population.add(identity, seed["primary_category"], seed["license"], {
@@ -71,6 +72,7 @@ def main():
         "phase": "before_selected_seed_content_decontamination",
         "source": provenance,
         "candidate_ids_cited_in_eval": len(keys) - len(candidates),
+        "minimum_content_chars": args.minimum_content_chars,
         "distinct_capacity": len(population.identities),
         "exact_duplicate_rows": population.exact_duplicates,
         "categories": population.categories,
