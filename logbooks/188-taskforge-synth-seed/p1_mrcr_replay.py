@@ -69,7 +69,7 @@ async def replay(root, output, work, role):
         "--concurrency",
         "1",
         "--pool",
-        "4",
+        "6",
     )
     if await driver.wait():
         raise RuntimeError(f"MRCR replay driver failed for {role}")
