@@ -27,8 +27,46 @@ WIKI_CATEGORIES = (
     "Maritime museums in the United Kingdom",
     "Museums in Ireland",
     "Museums in the Netherlands",
+    "Museums in New York City",
+    "Museums in Boston",
+    "Museums in Chicago",
+    "Museums in Los Angeles",
+    "Museums in San Francisco",
+    "Museums in Toronto",
+    "Museums in Ontario",
+    "Museums in Montreal",
+    "Museums in Paris",
+    "Museums in Berlin",
+    "Museums in Copenhagen",
+    "Museums in Stockholm",
+    "Museums in Australia",
+    "Railway stations in London",
+    "Railway stations in Glasgow",
+    "Railway stations in Wales",
+    "Railway stations in Cornwall",
+    "Railway stations in Devon",
+    "Railway stations in Norfolk",
+    "Railway stations in Kent",
+    "Railway stations in Suffolk",
+    "Railway stations in Essex",
+    "Railway stations in Dorset",
+    "Railway stations in Hampshire",
+    "Railway stations in Surrey",
+    "Bridges in London",
+    "Bridges in Scotland",
+    "Bridges in Paris",
+    "Libraries in England",
+    "Libraries in Scotland",
+    "Libraries in the Netherlands",
 )
-FOUNDATION = re.compile(r"\b(?:was|were) (founded|established|opened) in ((?:1[5-9]|20)\d{2})\b", re.I)
+FOUNDATION = re.compile(
+    r"\b(?:was|were) (founded|established|opened)(?: to (?:the public|traffic|passengers))?"
+    r" (?:in|on) (?:\d{1,2} )?(?:(?:January|February|March|April|May|June|July|August|"
+    r"September|October|November|December)[ ,]+(?:\d{1,2},? )?)?((?:1[5-9]|20)\d{2})\b",
+    re.I,
+)
+INFOBOX_DATE = re.compile(r"(?im)^\s*\|\s*(established|opened)\s*=(?P<value>[^\n]+)")
+YEAR = re.compile(r"\b(?:1[5-9]|20)\d{2}\b")
 LIMIT = 80
 
 
@@ -74,28 +112,32 @@ def wikipedia_facts():
             data = wiki_query(
                 {
                     "pageids": "|".join(map(str, ids[start : start + 20])),
-                    "prop": "extracts|info",
+                    "prop": "extracts|revisions",
                     "explaintext": "1",
                     "exintro": "1",
                     "exlimit": "20",
+                    "rvprop": "ids|content",
+                    "rvslots": "main",
                 }
             )
             for item in data["query"]["pages"]:
                 key = item["pageid"]
-                if not item.get("lastrevid") or not item.get("extract"):
+                if not item.get("revisions"):
                     continue
-                for sentence in re.split(r"(?<=[.!?])\s+", item["extract"])[:4]:
+                revision = item["revisions"][0]
+                passage = item.get("extract", "")
+                for sentence in re.split(r"(?<=[.!?])\s+", passage)[:4]:
                     match = FOUNDATION.search(sentence)
-                    if (
-                        not match
-                        or len(sentence.split()) > 35
-                        or item["title"].split()[0].casefold() not in sentence.casefold()
+                    if not match or len(sentence.split()) > 35:
+                        continue
+                    if not any(
+                        token.casefold() in sentence.casefold() for token in item["title"].split()[:2] if len(token) > 3
                     ):
                         continue
                     verb, year = match.groups()
                     other = {
                         value
-                        for observed, value in FOUNDATION.findall(item["extract"])
+                        for observed, value in FOUNDATION.findall(passage)
                         if observed.casefold() == verb.casefold()
                     }
                     if other != {year}:
@@ -106,9 +148,27 @@ def wikipedia_facts():
                         "question": f"In what year was {item['title']} {verb.lower()}?",
                         "answer": year,
                         "quote": sentence,
-                        "url": f"https://en.wikipedia.org/w/index.php?oldid={item['lastrevid']}",
+                        "url": f"https://en.wikipedia.org/w/index.php?oldid={revision['revid']}",
                     }
                     break
+                if key not in found:
+                    content = revision["slots"]["main"]["content"]
+                    infobox = content.split("==", 1)[0]
+                    for match in INFOBOX_DATE.finditer(infobox):
+                        quote = match.group().strip()
+                        years = set(YEAR.findall(match["value"]))
+                        if len(years) != 1 or len(quote.split()) > 25:
+                            continue
+                        verb = match[1].lower()
+                        found[key] = {
+                            "page": item["title"],
+                            "entity": item["title"],
+                            "question": f"In what year was {item['title']} {verb}?",
+                            "answer": years.pop(),
+                            "quote": quote,
+                            "url": f"https://en.wikipedia.org/w/index.php?oldid={revision['revid']}",
+                        }
+                        break
                 if len(found) >= LIMIT:
                     return tuple(found.values())
         print("P1_SIMPLEQA_SOURCE_PROGRESS", category, len(found), flush=True)
