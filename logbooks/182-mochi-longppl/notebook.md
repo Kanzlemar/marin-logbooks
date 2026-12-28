@@ -603,3 +603,54 @@ uv run --no-sync python -m logbooks.182-mochi-longppl.joint --scores scratch/sco
 ### Same checkpoint, different score passes
 
 The first run stopped because re-scoring ordinary D2048 at 128 updates differed from the #169 score by more than .00001 BPB. Manual comparison confirmed the same checkpoint, prompt hashes, target hashes, bytes and target counts. Keep the recipe effects paired within #182 and the ordinary time increments paired within #169. Check the identity directly, record the repeat difference and also invert after substituting the #182 center. The latter mixes two scoring passes and is a sensitivity check. Use the same command.
+
+### What transferred to D2048
+
+**Use a short pilot to forecast the ordinary curve. Keep 16× sampling.** Three smaller widths predicted most of the remaining 4K gain at D2048. Their recipe effects missed the direction for two of four alternatives and the magnitude errors were larger than predicting no change.
+
+![Measured versus predicted gain and loss, with estimated token speedups](joint.png)
+
+[Reproduction source](https://github.com/marin-community/marin-logbooks/tree/c53e0f2f044e87198c865c1d0ece6245f1700ade/logbooks/182-mochi-longppl) and [command](#forecast-short-loss-and-context-gain-together). The local result SHA256 was `1eade2b05ba17e33d54350a4cb36411b52add8a1ac51d833a69b86e6a3bdcf6c`. Use `uv run --no-sync python -m logbooks.182-mochi-longppl.joint_figure scratch/lp182/joint.json joint.png` for the plot. Verified the original checkpoint identities and matched prompts, targets and corpora. All 24 offline tests passed. No new training or inference.
+
+#### Ordinary training
+
+Training on D768, D1024 and D1536 selected the log curve (β = 0). The smaller-width fit predicted +.000608 BPB of G4, +.000407 of G64 and −.000562 of full loss per doubling of extension tokens at D2048. Fitting D2048’s complete raw series afterward gave +.000639, +.000439 and −.000585. β = .05 was close on the smaller widths (residual RMS .000337 versus .000330). There is no well-identified asymptote here. Do not extrapolate logarithmic improvement indefinitely.
+
+The direct fitted G4 slopes per doubling rose from .000466 at D768 to .000553, .000562 and .000639. At the same time, final raw G4 fell overall from .05066 to .04779. A lower final gain at a larger width can coexist with a steeper response to more extension tokens. This ladder varies depth and token budget as well as width. Four widths cannot establish a universal exponent.
+
+The primary D2048 pilot uses 32, 64 and 128 updates, ending at 537 million tokens. The last forecast is at 1,833 updates (7.69 billion tokens). All loss and gain values below are BPB, equally weighting 96 books and 63 code projects after pooling bytes within each domain.
+
+| Updates | Predicted G4 | Observed G4 | Predicted G64 | Observed G64 | Predicted full | Observed full |
+|---:|---:|---:|---:|---:|---:|---:|
+| 256 | .04581 | .04635 | .01807 | .01868 | .47211 | .47154 |
+| 512 | .04641 | .04668 | .01848 | .01891 | .47155 | .47118 |
+| 1,024 | .04702 | .04724 | .01889 | .01938 | .47099 | .46991 |
+| 1,833 | .04753 | .04779 | .01923 | .01988 | .47051 | .46976 |
+
+The endpoint G4 miss was .55% of the level but 10% of the remaining gain (.002352 predicted versus .002613 measured). G64 missed 35% of the remaining gain. Full loss fell .003053 against .002305 predicted. The model expected 4K loss to rise .000047 and it fell .000441. The endpoint G4 forecast error was −.000261 [−.001354, .000823] over document resamples.
+
+| Mean absolute forecast error in thousandths of a BPB | 4K loss | G4 | G64 | Full loss |
+|---|---:|---:|---:|---:|
+| Last pilot save | .382 | 1.837 | 1.196 | 2.220 |
+| Average equal-progress change | .825 | .522 | .698 | 1.347 |
+| Pilot’s own log slope | .274 | .548 | .444 | .409 |
+| Joint width fit | .367 | .324 | .544 | .691 |
+
+For G4, joint minus last-save error averaged −1.513 [−2.100, −.635] in this table’s units. The pilot-only line did better for full loss and G64. We have evidence that forecasting the ordinary trajectory helps, but no single best predictor for all quantities.
+
+**Controls for extrapolation.** At D1536 the first two widths selected β = .05. With just the parent the final G4 prediction was .04281 versus .04710 actual. With the 16/32/64 pilot it was .04687. The D2048 parent-only prediction was closer (.04824 versus .04779). On a second panel of 96 books and 96 projects, transfer the same first-panel slopes with one D2048 measurement at update 64. The final G4 prediction was .04042 versus .04018 actual. Over updates 512 and 1,833 the joint G4 error averaged .000130 versus .002268 for holding and .000108 for equal-progress transfer. The second panel shares the training trajectories. Neither check was prospective.
+
+#### Recipe effects at 128 updates
+
+Speed is ordinary tokens needed to match alternative gain divided by the tokens used by the alternative. A 1.14× ratio means that roughly 146 ordinary updates would match the gain of 128 alternative updates. Observed ratios interpolate ordinary gains. All intervals below condition on the 91–98% of document draws with rising, bracketing segments. Direct paired gain differences include every draw.
+
+| Relative to 16× | Predicted G4 speed | Measured G4 equivalent [95%] | Predicted G64 speed | Measured G64 equivalent [95%] |
+|---|---:|---:|---:|---:|
+| 8× odds | .47× | .87× [.55, 1.34] | .51× | 1.25× [.83, 1.85] |
+| 32× odds | .91× | 1.14× [.74, 1.60] | .98× | 1.21× [.80, 1.85] |
+| 1.5× global rate | 1.04× | .94× [.63, 1.16] | 1.27× | 1.00× [.77, 1.40] |
+| 2× global rate | 1.08× | 1.01× [.71, 1.25] | 1.34× | 1.16× [.88, 1.74] |
+
+The G4 effect error averaged .000245 BPB against .000214 for donor averaging and .000111 for zero. G64 errors were .000244, .000203 and .000137 respectively. No paired 95% interval for gain or full loss excluded zero. The largest G4 estimate, 32×, was +.000225 [−.000374, .000857]. Of that, .000071 came from higher 4K loss and .000154 from lower full loss. For 8× odds the 4K and 64K rankings disagree. These are metric-specific estimates and do not measure throughput.
+
+The ordinary repeat shifted G4 by +.000072 and G64 by −.000096 BPB. Substituting its center moved G4 ratios by at most .012× and G64 by .036×. Document intervals omit training variation and model-selection uncertainty. To distinguish a lasting speedup from a change in the plateau, the next informative test would measure the same alternatives at several later budgets and on paired training seeds.
