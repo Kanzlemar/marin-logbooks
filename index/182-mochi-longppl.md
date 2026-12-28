@@ -1,7 +1,7 @@
 # Where do Mochi and Qwen use distant context?
 
 - Task issue — [#182](https://github.com/marin-community/marin-logbooks/issues/182)
-- Status — Mochi had lower full loss and Qwen gained more from context. The smaller widths missed the best D2048 recipe. Keep the 16× baseline.
+- Status — In a backtest using a 7% pilot, the model predicted D2048 gain over 4K within 0.00027 bits per byte at the final checkpoint. Predicting zero recipe effect beat transferring speedups. Keep 16× sampling.
 - Research branch — [codex/182-mochi-longppl](https://github.com/marin-community/marin-logbooks/tree/codex/182-mochi-longppl)
-- Notebook at commit — [Notebook](https://github.com/marin-community/marin-logbooks/blob/39077abc1390df449b6de0494787956f3e370cc1/logbooks/182-mochi-longppl/notebook.md)
+- Notebook at commit — [Notebook](https://github.com/marin-community/marin-logbooks/blob/3573c08e2b956e6ae369ffde84638f5fa34c40d4/logbooks/182-mochi-longppl/notebook.md)
 - Marin contributions — None yet
