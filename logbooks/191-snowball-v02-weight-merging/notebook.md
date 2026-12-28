@@ -226,3 +226,40 @@ DS-1000 gains as a hypothesis for a separately confirmed objective.
 The compiler results are needed for the overall Lean recommendation.
 The companion [Marin contribution](https://github.com/marin-community/marin/pull/13925)
 remains a draft.
+
+## Full December follow-up for M1-d
+
+M1-d's DS-1000 gain motivated an assessment across all 23 December card families. Use the card's standard harness at `f9f27e6461a3efd7fff090ec690c49a7529d4046` for 15 families and its Together DeepSeek-V4.1-Flash-1017 harness at `dce69fcc80d8dff3dcff7f3fe4dd89555eee893a` for the eight judged families. The runner takes the historical serving config directly from each checkout and uses the tokenizer from the pinned v0.2 release. The historical card tokenizer repository returned an authorization error. The four original M1-d runs were excluded by the frozen verifier's clean-checkout rule, so the follow-up runs all 23 families.
+
+In each detached card checkout, copy [the launcher](m1d_full_december.py) to
+`experiments/post_training/m1d_full_december.py`. Use the applicable policy and
+family list below.
+
+```bash
+policy=marin-2026-12-10
+families=arc-agi-2,ds-1000,genomeqa,gpqa-diamond,ifbench,livecodebench,longbench-v2,mrcr,ot-tblite,pdbthink,supergpqa-2500,swebench-multilingual,swebench-pro-hard,swebench-science,tb2
+# At dce69fcc80d8, use these instead:
+# policy=marin-2026-12-10-together
+# families=facts-grounding-v2,frontierscience-olympiad,frontierscience-research,imo-answerbench,imo-proofbench,multichallenge,physics-verified,simpleqa-verified
+uv run iris --cluster=marin job run --target-cluster=cw-rno2a \
+  --priority interactive --no-wait --enable-extra-resources --cpu 2 --memory 8GB --disk 20GB --extra cpu \
+  --secret-ref secret/tasks/users/me/evals --tracking-category evaluation \
+  --tracking-gh-issue https://github.com/marin-community/marin-logbooks/issues/191 \
+  --include experiments/post_training/m1d_full_december.py -- \
+  python -m experiments.post_training.m1d_full_december "$policy" "$(git rev-parse HEAD)" "$families"
+```
+
+An audit run with `--status` prints the frozen verifier's decisions. After a
+failed group, pass its exact invalid family names to the same launcher at the
+same pin. It keeps compliant runs and opens a new attempt for invalid runs.
+The [card run manifest](december-card-runs.json) pins the comparison records.
+Export per-trial primary scores with [the paired analysis](m1d_paired.py) in
+the region holding each run. The comparison reads only the two compact score
+exports. It pairs matching trials, resamples by item, handles best-of trials
+before resampling, and averages the paired draws across benchmarks for the
+macro interval.
+
+The [checkpoint retention table](https://github.com/marin-community/marin-logbooks/issues/191#issuecomment-8148876590)
+records the four-family classifications. The [retirement script](retire_knowledge_checkpoints.py)
+requires that published classification and a regional object inventory, and
+checks each exact prefix after deletion.
