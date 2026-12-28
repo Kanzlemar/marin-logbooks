@@ -199,6 +199,7 @@ async def drive(
     wave=None,
     chat_concurrency=None,
     adversary_bypass_families=frozenset(),
+    preserve_driver_index=False,
 ):
     if stage == "p0" and phase == "agentic" and not prepare and not resume_held:
         await transport(root)
@@ -249,7 +250,12 @@ async def drive(
         )
         destination = output / name
         index = output / "driver-inputs" if recovery else root / stage / "driver-inputs" / phase
-        (index / name / "sample.json").write_text(sample.read_text())
+        registered = index / name / "sample.json"
+        if preserve_driver_index:
+            if json.loads(registered.read_text()) != json.loads(sample.read_text()):
+                raise ValueError(f"Resume would change the original cohort manifest for {name}")
+        else:
+            registered.write_text(sample.read_text())
         print(f"{stage.upper()}_COHORT", name, len(proposals), flush=True)
         if prepare:
             return
