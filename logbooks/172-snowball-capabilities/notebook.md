@@ -3327,3 +3327,20 @@ Next give the same short system message to every question. It names the two trai
 The methods prompt added 115 input tokens per question, bringing input to 115,338 tokens. It solved 377 of 544 (244 GSM8K, 96 Python, 26 packing and 11 ordering) with 141 cutoffs. Reasoning used 965,132 tokens and total generation used 967,186. On 344 jointly solved questions the release used 328,006 reasoning tokens and the prompted model used 246,175. Of 96 packing replies, 84 mentioned a shifted copy, but none used the consecutive pair format checked above. Combined search reasoning rose from 707,830 to 718,106 tokens.
 
 Next show two completed turns from the training distribution. Take the first project and the first ordering example from the training generator. Use the same two demonstrations for every question, with no system prompt, via `--condition practice`. Count both demonstrations in the input cost. This tests imitation of a format the model saw during training.
+
+## 2026-12-28 Search examples improved counting but raised the total token cost
+
+With the two practice turns, the search model solved 393 of 544 (241 GSM8K, 95 Python, 32 packing, 25 ordering) and hit the cap 119 times. Reasoning fell to 861,763 tokens and generation to 863,610. On 342 jointly solved questions, reasoning fell from 324,849 to 189,934. Input rose to 390,602 tokens. Counting input and output together gives 1,254,212 tokens, 97,815 more than the unprompted release. The policy also lost three GSM8K answers against the release. No search condition qualified for confirmation.
+
+Iris preempted the server after 114 practice replies. The collector verified the original requests and checkpoint identity, then collected the 430 missing replies on the replacement worker for the same job. All 114 saved replies remained byte-identical.
+
+## 2026-12-28 Does a higher learning rate change the default search format?
+
+Double the peak learning rate from 0.00000125 to 0.0000025 in the search recipe. A stronger update may help the model adopt the compact calculation format, but it may also remove steps needed for accurate arithmetic. Start again from the same release. Keep the same ordered training bytes, cosine schedule, batch size of 32, 32 updates and 2,048-token sequences without packing. Preflight matched all 1,024 examples by SHA-256 and verified the same 361,745 supervised tokens and maximum length of 1,181 tokens. Check the driver, all four training tasks, finite step losses and step-31 export. Evaluate plain first and keep the original gates.
+
+```bash
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_sft preflight --arm rate --practice scratch/compact27/base
+bash experiments/post_training/capabilities172/run_compact.sh rate preview e0458a981fcb3590e553b3594ed259aa8d0fbec08171787f2ba3258daeb677eb
+```
+
+Use `submit` in place of `preview` for the batch run.
