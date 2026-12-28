@@ -583,3 +583,19 @@ Analysis SHA256 in command order
 - `comparison397.json` — `6cf6fd96973c810706fe538ede03481dfedc062af9e35199021c1e4690bae67b`
 - `difficulty-q397.json` — `81919158866018d8e0c5057856b5c9c3d7585afcb29a2516b81361c613c02af7`
 - `common.json` — `fccba3ac3b220ae263ec5a1e70b8e8312a4bdebc8e8d2aedda8aad0d2d8aa5ac`
+
+### Forecast short loss and context gain together
+
+**Decision.** Can smaller widths tell us how much 262K training to buy or which recipe reaches a gain target faster? This is a retrospective check. We have seen these checkpoints and inspected the ordinary curves. Hold out larger widths in the fit. Use individual saves throughout because the averaging schedule changes with width. Earlier four-save endpoint estimates answer a different question.
+
+Use the 34 positive ordinary checkpoints and four 65K parents in #169 `horizon_262.GRID`, the two cross panels, and #182 raw 7% pilots. The budgets are 95, 254, 754 and 1,833 updates. At 4,194,304 tokens per update, fractional progress x equals extension tokens divided by that width’s budget. Represent model scale by width, which also varies with depth on this ladder.
+
+Fit 4K BPB and the two gains G4 and G64 against f(x) = (1 − (x/.07)^−β)/β, using log(x/.07) at β = 0. Center each positive trajectory separately. For each outcome, allow slope a + b log₂(width/1024). Select a shared β from 0, .05, .125, .25, .5 and 1 by pooled donor residuals. Compute full BPB as 4K loss minus G4, then 64K loss as full plus G64. For fixed β these linear fits are equivalent to fitting full directly. This tests the shared time and scale structure.
+
+With just the parent, add the average smaller-width change through 7% and forecast from there. With a pilot, anchor to three measured points through 64 updates for D1536 or 128 for D2048. Compare against holding the last save, transferring average changes at equal progress, and extrapolating the pilot’s own log slope. Reuse donor slopes on #169’s second panel, with only a parent or a 64-update anchor. The second panel measures document sensitivity on the same training runs.
+
+Only one budget per alternative is available. Estimate a local shift in log tokens for each recipe and gain by regressing the paired donor effects on the fitted ordinary slopes through zero. Transfer that shift to D2048 and compare with zero change and simple averaging. Invert observed D2048 gain on the adjacent 64/128/256 ordinary saves by log interpolation only on rising, bracketing segments. This estimates token equivalence at 128 updates. It cannot measure an alternative plateau, wall time or first passage between saves. Bootstrap 4,000 whole-document draws jointly across models on each panel, conditional on the fitted power and these training runs.
+
+```bash
+uv run --no-sync python -m logbooks.182-mochi-longppl.joint --scores scratch/scores --recipes scratch/lp182/recipes/scores --corpus /tmp > scratch/lp182/joint.json
+```
