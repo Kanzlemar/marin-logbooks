@@ -3374,3 +3374,11 @@ With the same two practice demonstrations (`--condition practice`), accuracy rea
 All 544 plain replies started with the same ordinary token on each of the release, search and higher learning rate models. The same token began 4,589 of 4,592 private practice samples, including every selected shortest example. The very short synthetic checkpoint had a different distribution of opening tokens. A shared opening may steer the model back toward its usual prose even after training on compact tables.
 
 Test a logit bias of −12 on token 1687 for every question (`--condition opening`). This changes every occurrence, including in answers, so any effect may also come from changes later in the response. Keep the user messages, prompt budget, generation cap, thinking setting and greedy decoding fixed. Check that reasoning remains present, including on the hard cases, and measure whether the model adopts the trained formats.
+
+## 2026-12-28 The opening penalty changed format and lost 109 answers
+
+The penalty displaced the frequent opening token in all 544 replies. All 96 ordering responses used the practice instruction for extending prefixes, and 79 contained adjacent six-letter permutations. None solved the problem. Of the 70 that hit the limit, every one repeated a contiguous 12-token sequence at least five times. This pattern also appeared in 30 of 32 truncated Python replies. Some repetition is expected in a structured table, so this measure alone cannot diagnose failure.
+
+The model solved 241 of 544 (210 GSM8K, 24 Python, seven packing and zero ordering) and hit the cap 131 times. The 52,778 input tokens were unchanged. Reasoning fell to 657,458 tokens with 666,378 total generated. On 230 jointly solved questions, reasoning fell from 135,303 to 63,569. Reject the penalty.
+
+Next test a frequency penalty of 0.03 by itself (`--condition frequency`). This subtracts 0.3 from the logit of a token that occurred ten times. Check for losses on tasks that require repeated use of numbers and variable names.

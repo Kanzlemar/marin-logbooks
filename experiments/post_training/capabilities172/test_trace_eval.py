@@ -68,3 +68,15 @@ def test_calibration_uses_new_questions_without_reusing_panel_items():
     assert all(p.messages[0]["content"] not in seen for p in probe)
     assert len({p.messages[0]["content"] for p in probe}) == 16
     assert all(p.target.isdecimal() for p in probe)
+
+
+def test_frequency_penalty_preserves_thinking_and_distinguishes_saved_replies():
+    original = compact_general.panel([gsm_transfer.GsmCase("row", 2, "What is 3+3?", "6")], [], "plain")
+    model = client.Binding.released_base()
+    penalized = trace_eval.prompted(original, "frequency")
+    payload = client._request(penalized.tasks[0], model, penalized.budget)
+    assert payload.pop("frequency_penalty") == 0.03
+    assert payload == client._request(original.tasks[0], model, original.budget)
+    assert client._panel_identity(penalized.tasks, model, penalized.budget, "server") != client._panel_identity(
+        original.tasks, model, original.budget, "server"
+    )
