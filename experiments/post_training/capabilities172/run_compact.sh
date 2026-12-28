@@ -5,7 +5,7 @@
 set -euo pipefail
 usage() {
     echo "Usage: run_compact.sh short|random preview|submit SHORT_SHA256 RANDOM_SHA256" >&2
-    echo "       run_compact.sh ledger preview|submit SYNTHETIC_SHA256" >&2
+    echo "       run_compact.sh ledger|mixed preview|submit TRAINING_SHA256" >&2
     exit 2
 }
 [[ $# -ge 3 && $2 =~ ^(preview|submit)$ ]] || usage
@@ -19,12 +19,12 @@ case "$1" in
         name=ih172-compact-$1-${3:0:8}-${4:0:8}
         description="Compare shortest and random correct Snowball completions ($1 arm)"
         ;;
-    ledger)
+    ledger|mixed)
         [[ $# -eq 3 ]] || usage
         recipe=experiments.post_training.capabilities172.trace_sft
-        args=(train "$3")
-        name=ih172-trace28-train-ledger-${3:0:12}
-        description="Teach Snowball concise calculations on synthetic examples"
+        args=(train "$3" --arm "$1")
+        name=ih172-trace28-train-$1-${3:0:12}
+        description="Teach Snowball concise calculations ($1 arm)"
         ;;
     *) usage ;;
 esac

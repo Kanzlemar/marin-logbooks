@@ -61,14 +61,19 @@ def verified_rows(files: dict[str, bytes]) -> dict[str, list[dict]]:
     return rows
 
 
-def _stage(*, source: str, pins: dict[str, str], arm: str, output: str) -> None:
+def practice_rows(source: str, pins: dict[str, str]) -> dict[str, list[dict]]:
+    """Read both verified practice files, checking content and prompt pairing."""
     files = {}
     for name in ARMS:
         raw = (StoragePath(source) / f"{name}.jsonl").read_bytes()
         if hashlib.sha256(raw).hexdigest() != pins[name]:
             raise ValueError(f"{name}.jsonl did not match its SHA-256 pin")
         files[name] = raw
-    rows = verified_rows(files)[arm]
+    return verified_rows(files)
+
+
+def _stage(*, source: str, pins: dict[str, str], arm: str, output: str) -> None:
+    rows = practice_rows(source, pins)[arm]
     path = StoragePath(output)
     path.mkdirs()
     (path / TRAIN_FILE).write_text("".join(json.dumps(row, ensure_ascii=False) + "\n" for row in rows))

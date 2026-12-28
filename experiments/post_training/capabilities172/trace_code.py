@@ -111,3 +111,59 @@ def examples(count: int) -> list[tuple[str, str, str]]:
             result.append(row)
             seen.add(row[0])
     return result
+
+
+def worked_programs(count: int) -> list[tuple[str, str, str]]:
+    """Show integer division and branch arithmetic explicitly for longer, stateful programs."""
+    rng = random.Random("trace28-long-programs")
+    result = []
+    for index in range(count):
+        values = rng.sample(range(2, 40), rng.randint(7, 11))
+        x, y = rng.sample(range(4, 32), 2)
+        divisor, modulus = rng.sample(range(4, 16), 2)
+        limit = rng.randint(1, divisor - 1)
+        factor = rng.randint(2, 9)
+        # Two different update rules. Neither is the held-out recurrence.
+        if index % 2:
+            updates = f"""if key < {limit}:
+        x, y = y + x // {factor}, (x + item) % {modulus}
+    else:
+        x, y = x + item, (y + x) // {factor}"""
+        else:
+            updates = f"""if key < {limit}:
+        x, y = x + item + y, (item * {factor}) % {modulus}
+    else:
+        x, y = (x + y) % {modulus}, y + item"""
+        program = f"""x, y = {x}, {y}
+for item in {values}:
+    key = (item + y) % {divisor}
+    {updates}
+print(x + {factor} * y)"""
+        question = f"Trace this Python code. Give only the printed integer.\n```python\n{program}\n```"
+        lines = [f"Start with x={x}, y={y}. Compute both right-hand sides on the old state each time."]
+        for step, item in enumerate(values, 1):
+            q, key = divmod(item + y, divisor)
+            lines.append(
+                f"{step}. item={item}, x={x}, y={y}. {item}+{y}={item+y}={q}*{divisor}+{key}. "
+                f"key={key}, so {key}<{limit} is {key < limit}."
+            )
+            if index % 2 and key < limit:
+                a, b = y + x // factor, (x + item) % modulus
+                detail = (
+                    f"x'={y}+{x}//{factor}={y}+{x//factor}={a}. " f"y'=({x}+{item})%{modulus}={x+item}%{modulus}={b}."
+                )
+            elif index % 2:
+                a, b = x + item, (y + x) // factor
+                detail = f"x'={x}+{item}={a}. y'=({y}+{x})//{factor}={x+y}//{factor}={b}."
+            elif key < limit:
+                a, b = x + item + y, (item * factor) % modulus
+                detail = f"x'={x}+{item}+{y}={a}. " f"y'=({item}*{factor})%{modulus}={item*factor}%{modulus}={b}."
+            else:
+                a, b = (x + y) % modulus, y + item
+                detail = f"x'=({x}+{y})%{modulus}={x+y}%{modulus}={a}. y'={y}+{item}={b}."
+            x, y = a, b
+            lines.append(f"{detail} New state ({x},{y}).")
+        answer = str(x + factor * y)
+        lines.append(f"Printed value: {x}+{factor}*{y}={x}+{factor*y}={answer}.")
+        result.append((question, "\n".join(lines), answer))
+    return result

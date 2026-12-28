@@ -3245,3 +3245,18 @@ The [verified synthetic checkpoint](#2026-12-28-the-synthetic-checkpoint-passed-
 The model gained six answers and lost 117. The accuracy change was −20.4 percentage points (paired 95% interval −23.0 to −18.0). Among the 96 Python replies, 95 were decimal integers and the remaining one had no visible answer. Relaxing the format to take the last integer still gives 12 correct. The model finished many more questions but often made calculation errors.
 
 Adding the [prior turns](#2026-12-28-prior-turns-reduced-output-but-added-more-input) reduced reasoning further to 96,139 tokens and generation to 98,456. Correct answers fell to 224 (209 arithmetic, 11 Python, two packing and two ordering). Six hit the limit. All had a reasoning span. Now test whether an accuracy cue requesting explicit intermediate values recovers correct answers within the original 4,096-token cap. Use the [same evaluation command](#2026-12-28-the-synthetic-checkpoint-passed-verification) with `--condition turns` and `--condition accurate`, respectively.
+
+## 2026-12-28 Test a mixture that preserves intermediate operations
+
+[The explicit accuracy instruction](https://github.com/marin-community/marin-logbooks/blob/d6eac6cbc0974087affa5584555debbb1e66264f/experiments/post_training/capabilities172/trace_eval.py) raised synthetic Python accuracy from 12 to 22 of 96 but lowered GSM8K accuracy from 224 to 195 of 256. Packing stayed at one and ordering at two. That leaves 220 correct, eight unfinished, 139,360 reasoning tokens and 147,474 generated tokens. It fails the accuracy criteria. The release confirmation results remain sealed.
+
+The first synthetic model was trained to write very short answers even when a problem needed multiple checks. Try a mixture that gives the model more space to compute program state. Start again from the release. Take 256 verified shortest-correct practice examples from the December 27 arithmetic, state and word problems without order edits. Include 256 new Python programs with explicit condition evaluation, integer division, remainders and both variables before and after each assignment. Independently execute each program to verify its answer. Keep the 512 concise discrete examples. The Python rules differ from the evaluation recurrence. The source templates share operations, so success would indicate transfer to new instances and a related program, with limited evidence about other kinds of code.
+
+Train 32 updates at batch 32 with a cosine peak of 0.00000125, length 2,048, unpacked. This changes the data and optimization together. Compare the whole intervention against the unprompted release. A lower peak and fewer updates aim to preserve accuracy. Neither factor is isolated. Preflight verified 1,024 distinct questions with 320,965 supervised tokens, longest rendered length 1,181. Both private source files matched the local copies byte for byte through fsutil. Use the same first-response rules and require 32 finite steps, successful jobs and a verified HF step-31 export before evaluation.
+
+```bash
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_sft preflight --practice scratch/compact27/base
+bash experiments/post_training/capabilities172/run_compact.sh mixed preview b8a14098835c93ae0d3ee83a2dcc866ebc1e01b339a07e8644f0798068fec076
+```
+
+Use `submit` in place of `preview` for the batch run.

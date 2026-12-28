@@ -9,7 +9,7 @@ import random
 
 import click
 from levanter.tokenizers import load_tokenizer
-from marin.execution.lazy import OUT, apply
+from marin.execution.lazy import OUT, ArtifactStep, apply
 from marin.execution.step_runner import StepRunner
 from rigging.filesystem.storage_path import StoragePath
 
@@ -22,12 +22,24 @@ GENERATORS = (trace_math.examples, trace_code.examples, trace_discrete.examples)
 UPDATES = PER_FAMILY * len(GENERATORS) // compact_sft.BATCH
 
 
+PINS = {
+    "short": "eccadaa903e04ae7d11eda1574c5d99ba1e9847d82bcecc5048f559e23fb304a",
+    "random": "6295366110ff4bd51d4ef950859ee12ff17433a4ef0d67f6985c0f497b673dab",
+}
+MIX_SIZE = 1024
+MIX_VERSION = "2026.12.28.2"
+
+
 def documents() -> bytes:
     """Interleave equal numbers of arithmetic, program execution and discrete examples."""
     examples = [item for generate in GENERATORS for item in generate(PER_FAMILY)]
     if len({q for q, _, _ in examples}) != compact_sft.BATCH * UPDATES:
         raise ValueError("Expected one full pass over distinct questions")
     random.Random("trace28-v1").shuffle(examples)
+    return encode_examples(examples)
+
+
+def encode_examples(examples: list[tuple[str, str, str]]) -> bytes:
     lines = []
     for question, working, answer in examples:
         messages = [
@@ -38,8 +50,26 @@ def documents() -> bytes:
     return ("\n".join(lines) + "\n").encode()
 
 
-def _stage(*, digest: str, output: str) -> None:
-    raw = documents()
+def mixed_documents(source: str) -> bytes:
+    """Combine natural practice reasoning with detailed code traces and concise discrete solutions."""
+    rows = compact_sft.practice_rows(source, PINS)["short"]
+    # The pilot's order-edit tasks alone have a system message.
+    natural = [r["messages"] for r in rows if len(r["messages"]) == 2]
+    rng = random.Random("trace28-mixed")
+    examples = [
+        (question["content"], reply["reasoning_content"], reply["content"])
+        for question, reply in rng.sample(natural, MIX_SIZE // 4)
+    ]
+    examples.extend(trace_code.worked_programs(MIX_SIZE // 4))
+    examples.extend(trace_discrete.examples(MIX_SIZE // 2))
+    if len({q for q, _, _ in examples}) != MIX_SIZE:
+        raise ValueError("Repeated practice prompt in mixed training")
+    rng.shuffle(examples)
+    return encode_examples(examples)
+
+
+def _stage(*, digest: str, output: str, source: str | None = None) -> None:
+    raw = documents() if source is None else mixed_documents(source)
     if hashlib.sha256(raw).hexdigest() != digest:
         raise ValueError("Training examples differ from the verified local documents")
     path = StoragePath(output)
@@ -56,6 +86,25 @@ def preset(digest: str) -> SFTPreset[SFTSpec]:
     )
 
 
+def mixed_preset(digest: str) -> SFTPreset[SFTSpec]:
+    """Train a fresh release initializer, pinning both input files and the rendered mixture."""
+    name = f"ih172/trace28-mixed/{digest}"
+    pair = hashlib.sha256("".join(PINS[a] for a in compact_sft.ARMS).encode()).hexdigest()
+    source = ArtifactStep.adopt(
+        f"inputs/ih172/{pair}", compact_sft.VERSION, source="documents", read_only=True, config=PINS
+    )
+    data = apply(f"documents/{name}", _stage, version=MIX_VERSION, source=source, digest=digest, output=OUT)
+    return compact_sft.training_preset(
+        "mixed",
+        name,
+        data,
+        version=MIX_VERSION,
+        seq_len=2048,
+        updates=MIX_SIZE // compact_sft.BATCH,
+        learning_rate=1.25e-6,
+    )
+
+
 @click.group()
 def cli():
     """Check or train the synthetic compact reasoning policy."""
@@ -63,24 +112,30 @@ def cli():
 
 @cli.command()
 @click.option("--tokenizer", type=click.Path(exists=True, file_okay=False), default="scratch/tokenizer")
-def preflight(tokenizer: str):
+@click.option("--practice", type=click.Path(exists=True, file_okay=False))
+def preflight(tokenizer: str, practice: str | None):
     """Render all examples through the training template before launch."""
-    raw = documents()
+    raw = documents() if practice is None else mixed_documents(practice)
     digest = hashlib.sha256(raw).hexdigest()
-    spec = preset(digest).recipe
+    spec = (preset(digest) if practice is None else mixed_preset(digest)).recipe
     rows = [json.loads(line) for line in raw.splitlines()]
-    stats = compact_sft.render_stats(spec, rows, ".", tokenizer, load_tokenizer(tokenizer), digest, "ledger")
+    stats = compact_sft.render_stats(
+        spec, rows, ".", tokenizer, load_tokenizer(tokenizer), digest, "ledger" if practice is None else "mixed"
+    )
     click.echo(json.dumps(stats))
 
 
 @cli.command()
 @click.argument("digest")
 @click.option("--run", is_flag=True)
-def train(digest: str, run: bool):
+@click.option("--arm", type=click.Choice(["ledger", "mixed"]), default="ledger")
+def train(digest: str, run: bool, arm: str):
     """Preview locally or run on an Iris coordinator after checking the dataset."""
-    if hashlib.sha256(documents()).hexdigest() != digest:
+    if len(digest) != 64 or len(bytes.fromhex(digest)) != 32:
+        raise click.ClickException("Supply the SHA-256 digest from preflight")
+    if arm == "ledger" and hashlib.sha256(documents()).hexdigest() != digest:
         raise click.ClickException("Expected the verified digest for this revision")
-    model = preset(digest).model()
+    model = (preset(digest) if arm == "ledger" else mixed_preset(digest)).model()
     StepRunner().run([model.step.lower()], dry_run=not run)
 
 
