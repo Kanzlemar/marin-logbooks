@@ -3034,3 +3034,72 @@ uv run --no-sync python -m experiments.post_training.capabilities172.compact_gen
     --mode report --left scratch/compact27/random ih172-compact27-random-any scratch/compact27/random.manifest \
     --right scratch/compact27/short ih172-compact27-short-any scratch/compact27/short.manifest
 ```
+
+## 2026-12-28 Shortest correct training saved four percent against the matched control
+
+I would keep random-correct fine-tuning as the baseline for general use. Choosing the shortest correct solution reduced unprompted reasoning by another 4.2% and cost seven correct Python answers out of 96. The most promising follow-up is to test a selective length target on a fresh math set while retaining longer examples for tasks that require tracking intermediate state.
+
+### What the control changes
+
+Both models trained on the same 512 prompts in the same order for 16 updates. Random chose one verified answer uniformly per prompt. Short chose the shortest verified reasoning span. [Selection](#2026-12-27-shortest-correct-samples-saved-23-percent-of-training-reasoning-tokens) cut training reasoning tokens by 22.6%. That saving translated only partially to new problems.
+
+| Model, no cue | Correct /544 | Cutoffs | Reasoning tokens | All generated tokens | Generated tokens per correct answer |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Release | 350 | 180 | 1,096,809 | 1,103,619 | 3,153 |
+| Random | 375 | 149 | 1,006,434 | 1,011,288 | 2,697 |
+| Short | 371 | 148 | 964,409 | 969,771 | 2,614 |
+
+Relative to the release, Random saved 8.2% of reasoning tokens and Short saved 12.1%. Relative to Random, Short saved 42,025 reasoning tokens and 41,517 total output tokens. This is 77 fewer reasoning tokens per question (paired 95% interval 40 to 117 fewer). The cost per correct answer divides all completion tokens, including failed attempts, by the number correct. It excludes input tokens and training cost.
+
+Short gained 21 correct answers and lost 25 versus Random. The net change was −0.7 percentage points (95% interval −3.1 to +1.7). This leaves material accuracy losses possible. On the 350 questions both trained models solved, Short used 269,243 reasoning tokens versus 298,923 (9.9% fewer) and 273,527 total output tokens versus 302,849 (9.7% fewer). This subset excludes regressions and gains.
+
+| Task | Release correct | Random correct | Short correct | Reasoning saved vs Random | Paired accuracy change vs Random in points (95% interval) |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GSM8K /256 | 244 | 242 | 245 | 11.3% | +1.2 (0.0 to +2.7) |
+| Python loops /96 | 95 | 95 | 88 | 6.0% | −7.3 (−13.5 to −2.1) |
+| Packing /96 | 4 | 30 | 26 | 2.9% | −4.2 (−14.6 to +5.2) |
+| Ordering /96 | 7 | 8 | 12 | 2.8% | +4.2 (−2.1 to +10.4) |
+
+Short solved all 242 GSM8K questions Random solved and three more. On those common questions, reasoning fell by 10.9%. Python gained one and lost eight. Both models finished every Python response, so the losses reflect completed mistakes. Packing and ordering together account for all 149 Random and 148 Short cutoffs. Their lengths are censored at the 4,096-token limit. In particular, the large packing improvement over the release also occurred under Random.
+
+### Prompt effects
+
+Each cell shows the number correct out of 544 and the reasoning token total. The cue conditions reuse the same questions. The plain comparison above was primary.
+
+| Prompt | Release | Random | Short |
+| --- | ---: | ---: | ---: |
+| Plain | 350 · 1,096,809 | 375 · 1,006,434 | 371 · 964,409 |
+| Brief | 359 · 1,082,469 | 363 · 998,373 | 383 · 950,827 |
+| Compact scratchpad | 357 · 1,085,811 | 375 · 962,138 | 376 · 927,414 |
+
+The brief cue gave Short the highest observed score. With the same cue Short gained 20 answers over Random, including 16 more packing answers. Short with the cue solved only 83 Python loops versus 88 without it. The within-Short overall change from adding the cue was +2.2 points (95% interval −0.4 to +4.6), so the ranking needs independent confirmation.
+
+### Secondary pilot panels
+
+Each cell shows correct answers out of 240 and all generated tokens. These panels include order edits. They are separate from the 544 general reasoning questions.
+
+| Completion limit | Release | Random | Short |
+| --- | ---: | ---: | ---: |
+| 256 | 85 · 50,943 | 102 · 50,171 | 112 · 47,827 |
+| 1,024 | 174 · 118,159 | 183 · 105,031 | 191 · 98,606 |
+| 4,096 | 227 · 142,869 | 225 · 117,019 | 224 · 107,004 |
+| 4,096 with brief cue | 222 · 127,554 | 224 · 111,743 | 218 · 97,657 |
+
+The advantage at 1,024 tokens came entirely from state updates (12 versus four correct). Without a cue at 4,096 tokens, all models handled all 24 permitted edits correctly. On the 24 forbidden edits the release, Random and Short scored 11, 10 and nine respectively. With a brief cue those counts fell to six, nine and three. Interpret these results in light of the training mix, which included only 21 forbidden edits and 96 permitted edits in each arm.
+
+On four-turn travel at 2,048 tokens per answer, the release passed five of 150 pairs, Random passed 19 and Short passed 28. Incomplete pairs fell from 142 to 120 to 88 respectively. Short gained 6.0 percentage points over Random (paired interval +1.3 to +10.7, resampling trips with the five service counts kept together). The corresponding 300 replies used 601,883, 566,272 and 539,076 generated tokens. All three policies still failed most pairs.
+
+### Scope and reproduction
+
+The [control server](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-compact27-random-any) connection reset after 1,614 general replies. Plain and brief were complete. We verified the saved request identities, resumed only the 18 missing scratchpad cases on the same endpoint and checked that the saved bytes were unchanged. Fourteen of those 18 responses reached the cap. The general panel has 1,632 unique prompt and condition combinations per model. Each policy supplied 2,892 first replies including the pilot panels. We checked unique case IDs within each panel and reconciled completion totals with server usage. All responses remain private.
+
+Each bootstrap interval uses 2,000 paired resamples of questions within task. These intervals reflect question variation for one pair of training runs. They do not cover training seed variation or adjust for multiple comparisons. Short and Random differ in the amount and content of supervision, including the reasoning style. The training distribution includes 117 order edits with a skew toward permitted requests. The primary evaluation excludes these edits. Most synthetic tasks require only an integer answer. Broader conclusions about general writing or code generation require separate evidence.
+
+The [pinned sources](https://github.com/marin-community/marin-logbooks/tree/a4c47097fefbaea8ea092547ce245caf096cf0f4/experiments/post_training/capabilities172) include the [training recipe](https://github.com/marin-community/marin-logbooks/blob/a4c47097fefbaea8ea092547ce245caf096cf0f4/experiments/post_training/capabilities172/compact_sft.py) and both paired comparisons. Use the [general comparison command](#2026-12-27-the-matched-control-passed-verification) and the following pilot command on the private records. To compare either trained model to the release, replace the left triple with `scratch/compact27/base ih172-compact27-base-any release` and put the chosen checkpoint on the right.
+
+```bash
+uv run --no-sync python -m experiments.post_training.capabilities172.compact_comparison \
+    --tokenizer scratch/tokenizer/tokenizer.json \
+    --left scratch/compact27/random ih172-compact27-random-any scratch/compact27/random.manifest \
+    --right scratch/compact27/short ih172-compact27-short-any scratch/compact27/short.manifest
+```
