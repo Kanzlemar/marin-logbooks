@@ -3344,3 +3344,12 @@ bash experiments/post_training/capabilities172/run_compact.sh rate preview e0458
 ```
 
 Use `submit` in place of `preview` for the batch run.
+
+## 2026-12-28 The higher learning rate checkpoint passed verification
+
+The [coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-train-rate-e0458a981fcb) and [trainer](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-train-rate-e0458a981fcb%2Frun_levanter_train_lm-ced4800b) succeeded with no failures or preemptions. All four trainer tasks completed in 42 minutes and 14 seconds. Finelog contained 32 distinct finite step losses, from 0.62350 to 0.17136, with one repeated measurement. The step-31 export passed the same configuration, tensor name, shard coverage and size checks. It has 79 weight files totaling 268,315,593,568 bytes. The XLA coordination warning appeared again at shutdown after a successful save. Manifest SHA-256 `5cdea075aff9f15fa9bc6f26088088e06e1ef0b79eb27137c993f97cfadca359`. [Training source](https://github.com/marin-community/marin-logbooks/blob/8795cc00c7cf5c4447953b0681c6bf9b3beeb183/experiments/post_training/capabilities172/trace_sft.py).
+
+```bash
+bash experiments/post_training/capabilities172/serve_transfer.sh --any-region trace28-rate scratch/trace28/rate.manifest
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/rate --endpoint ih172-trace28-rate-any --receipt scratch/trace28/rate.manifest --condition plain --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --baseline scratch/compact27/base ih172-compact27-base-any --mode collect
+```
