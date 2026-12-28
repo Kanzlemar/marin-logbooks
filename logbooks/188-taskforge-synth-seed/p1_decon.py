@@ -256,36 +256,53 @@ def l1_shard_name(index, count):
     return f"l1-shards/{index:02d}-of-{count:02d}.json"
 
 
-def score_l1(output, references):
+def l1_inputs(output, reuse_from):
+    seeds = read(output / "seed-screen-input.json")
+    if reuse_from is None:
+        return seeds, frozenset(), None
+    current = {seed["id"]: seed for seed in seeds}
+    prior = read(reuse_from / "seed-screen-input.json")
+    reused = frozenset(seed["id"] for seed in prior)
+    if len(current) != len(seeds) or len(reused) != len(prior) or any(current.get(seed["id"]) != seed for seed in prior):
+        raise ValueError("Earlier L1 inputs must match final accepted task inputs")
+    return [seed for seed in seeds if seed["id"] not in reused], reused, read(reuse_from / L1_RECEIPT)
+
+
+def score_l1(output, references, reuse_from):
     job = get_job_info()
     if job is None:
         raise RuntimeError("Run L1 scoring as an Iris job")
     options = {}
     if job.num_tasks > 1:
-        seeds = read(output / "seed-screen-input.json")
+        seeds, _, _ = l1_inputs(output, reuse_from)
         options["seed_ids"] = l1_partition(seeds, job.task_index, job.num_tasks)
         options["output_name"] = l1_shard_name(job.task_index, job.num_tasks)
+    elif reuse_from is not None:
+        raise ValueError("L1 reuse requires replicas and a merge")
     receipt = scan(str(output), references, device="cpu", **options)
     submitted = sum(group["submitted"] for group in receipt["families"].values())
     print("P1_L1_COMPLETE", job.task_index, submitted, len(receipt["flagged_seed_ids"]), flush=True)
 
 
-def merge_l1(output, references, count):
-    seeds = read(output / "seed-screen-input.json")
+def merge_l1(output, references, count, reuse_from):
+    seeds, reused, cached = l1_inputs(output, reuse_from)
     manifest = read(StoragePath(references) / "_manifest.json")
     reference_counts = {entry["name"]: entry["expected_records"] for entry in manifest["benchmarks"]}
     flagged = set()
     families = {}
     scope = None
-    for index in range(count):
-        partition = l1_partition(seeds, index, count)
-        receipt = read(output / l1_shard_name(index, count))
-        if receipt["references"] != reference_counts:
-            raise ValueError(f"L1 shard {index} screened a different evaluation corpus")
+    partitions = [
+        (l1_partition(seeds, index, count), read(output / l1_shard_name(index, count))) for index in range(count)
+    ]
+    if cached is not None:
+        partitions.append((reused, cached))
+    for partition, receipt in partitions:
+        if receipt["references"] != reference_counts or (scope is not None and scope != receipt["scope"]):
+            raise ValueError("L1 receipts must use the same screening scope and evaluation corpus")
         submitted = sum(group["submitted"] for group in receipt["families"].values())
         flags = set(receipt["flagged_seed_ids"])
         if submitted != len(partition) or not flags <= partition:
-            raise ValueError(f"Invalid L1 receipt for shard {index}")
+            raise ValueError("L1 receipt does not match its input partition")
         flagged.update(flags)
         scope = receipt["scope"]
         for family, measures in receipt["families"].items():
@@ -297,9 +314,11 @@ def merge_l1(output, references, count):
             "families": families,
             "scope": scope,
             "flagged_seed_ids": sorted(flagged),
+            "reused_seeds": len(reused),
+            "reused_from": str(reuse_from) if reuse_from is not None else None,
         },
     )
-    print("P1_L1_MERGED", len(seeds), len(flagged), count, flush=True)
+    print("P1_L1_MERGED", len(seeds) + len(reused), len(flagged), count, len(reused), flush=True)
 
 
 def main():
@@ -310,9 +329,12 @@ def main():
     parser.add_argument("--ready", action="store_true", help="Screen an early snapshot of completed families")
     parser.add_argument("--ready-batch", type=int, default=1, help="Output batch number for an early snapshot")
     parser.add_argument("--shards", type=int, help="Replica count of the L1 job when merging shard receipts")
+    parser.add_argument("--reuse-l1-from", type=StoragePath, help="Earlier L1 output for identical accepted inputs")
     args = parser.parse_args()
     if args.ready_batch < 1 or (args.ready_batch != 1 and not args.ready):
         parser.error("A numbered early batch requires --ready and a positive batch number")
+    if args.reuse_l1_from is not None and args.stage not in ("l1", "merge-l1"):
+        parser.error("L1 reuse applies only to scoring and merging")
     runs = StoragePath(args.runs)
     pre_release = runs / "pre-release"
     output = pre_release / ("decon-ready" if args.ready else "decon")
@@ -326,11 +348,11 @@ def main():
         index = pre_release / ("accepted-ready-index.json" if args.ready else "accepted-index.json")
         prepare(index, output, StoragePath(args.references))
     elif args.stage == "l1":
-        score_l1(output, args.references)
+        score_l1(output, args.references, args.reuse_l1_from)
     elif args.shards is None or args.shards < 2:
         parser.error("Merging L1 requires the replica count via --shards")
     else:
-        merge_l1(output, args.references, args.shards)
+        merge_l1(output, args.references, args.shards, args.reuse_l1_from)
 
 
 if __name__ == "__main__":
