@@ -93,6 +93,9 @@ def main():
         workpiece = WORKPIECE.validate_json(StoragePath(path).read_bytes())
         if workpiece.submission is None or entry["final_digest"] != workpiece.submission.digest:
             raise ValueError("Final submission no longer matches the independent decontamination receipt")
+        origin = workpiece.origin
+        if original_workpiece := entry.get("original_workpiece"):
+            origin = WORKPIECE.validate_json(StoragePath(original_workpiece).read_bytes()).origin
         upstream = None
         extra = {}
         mode = "synth"
@@ -110,11 +113,11 @@ def main():
                 "source_group": seed["source_group"],
             }
             extra = {"original": str(original_path), "repo_paths": []}
-        elif isinstance(workpiece.origin, Generated):
-            reference = workpiece.origin.proposal.header.source
+        elif isinstance(origin, Generated):
+            reference = origin.proposal.header.source
             upstream = {"ref": reference.ref, "content_hash": reference.hash}
             resources = StoragePath(entry["proposal"].removesuffix(".proposal.json") + ".resources")
-            for name in workpiece.origin.proposal.header.resources:
+            for name in origin.proposal.header.resources:
                 if name not in ("seed/fact.json", "seed/paper.json", "seed/evidence.json", "seed/window.json"):
                     continue
                 evidence = read(resources / name)

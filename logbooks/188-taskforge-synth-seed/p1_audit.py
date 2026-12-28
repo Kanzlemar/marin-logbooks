@@ -47,6 +47,62 @@ def publish_review_sheet(folder, audit_ids):
         path.write_text(sheet.getvalue())
 
 
+def publish_packets(root, cohort, accepted, rubric):
+    audit_key = {}
+    counts = {}
+    for family, pairs in sorted(accepted.items()):
+        review = random.Random(f"188:{cohort}:{family}").sample(pairs, min(AUDIT_COUNT, len(pairs)))
+        counts[family] = len(review)
+        folder = root / family
+        audit_ids = []
+        for task, entry in review:
+            blind = sha256(f"{cohort}:{entry['final_digest']}".encode()).hexdigest()[:16]
+            task = {field: value for field, value in task.items() if field not in {"id", "source", "labels"}}
+            write(folder / f"{blind}.json", {"audit_id": blind, "task": task})
+            audit_key[blind] = entry
+            audit_ids.append(blind)
+        (folder / "REVIEWER-RUBRIC.md").write_text(rubric)
+        publish_review_sheet(folder, audit_ids)
+    return audit_key, counts
+
+
+def apply_replays(receipts, original):
+    effective = original.copy()
+    accepted = {}
+    seen = set()
+    for receipt in receipts:
+        path = StoragePath(receipt)
+        batch = path.parent.name
+        if batch in accepted:
+            raise ValueError(f"Duplicate replay batch {batch}")
+        families = defaultdict(list)
+        accepted[batch] = families
+        for entry in json.loads(path.read_text())["tasks"]:
+            proposal = entry["proposal"]
+            if original.get(proposal, (None, None))[0] != entry["original_terminal"] or proposal in seen:
+                raise ValueError(f"Replay must match one original terminal slot: {proposal}")
+            seen.add(proposal)
+            band = (entry["difficulty"] or {}).get("band", "UNMEASURED")
+            effective[proposal] = entry["terminal"], band
+            if entry["terminal"] != Terminal.ACCEPTED:
+                continue
+            workpiece = WORKPIECE.validate_json(StoragePath(entry["workpiece"]).read_bytes())
+            if (
+                workpiece.terminal is not Terminal.ACCEPTED
+                or workpiece.submission is None
+                or workpiece.submission.digest != entry["final_digest"]
+            ):
+                raise ValueError(f"Replay receipt does not match its final submission: {proposal}")
+            fields = ("workpiece", "final_digest", "family", "proposal", "author_role", "original_workpiece")
+            families[entry["family"]].append(
+                (
+                    workpiece.submission.task.model_dump(mode="json"),
+                    {field: entry[field] for field in fields},
+                )
+            )
+    return accepted, effective
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", required=True)
@@ -56,6 +112,7 @@ def main():
     parser.add_argument(
         "--ready-only", action="store_true", help="Prepare packets for families whose 50 slots are terminal"
     )
+    parser.add_argument("--replay-receipt", action="append", default=[], help="Re-adjudication receipt to reconcile")
     args = parser.parse_args()
     root, runs = StoragePath(args.root), StoragePath(args.runs)
     outcomes = Counter()
@@ -63,6 +120,7 @@ def main():
     scheduled = Counter()
     terminal_by_family = Counter()
     indexed = set()
+    original = {}
     terminals = {}
     snapshot(root, args.phase, terminals)
     for index in sorted((root / f"p1/driver-inputs/{args.phase}/*/sample.json").glob(), key=str):
@@ -83,6 +141,7 @@ def main():
                 continue
             outcomes[terminal[0]] += 1
             terminal_by_family[family] += 1
+            original[uri] = terminal
             if terminal[0] != Terminal.ACCEPTED:
                 continue
             path = folder / "workpiece.json"
@@ -107,33 +166,38 @@ def main():
     if not args.ready_only and (len(indexed) != args.expected or outcomes["nonterminal"]):
         raise ValueError(f"Audit expects {args.expected} completed slots; {len(indexed)} scheduled, {outcomes}")
     ready = {family for family, count in scheduled.items() if count == terminal_by_family[family] == 50}
-    release = []
-    audit_key = {}
-    audit_counts = {}
     rubric = RUBRIC.read_text()
     (root / "p1/human-audit/REVIEWER-RUBRIC.md").write_text(rubric)
-    for family in sorted(ready):
-        pairs = accepted[family]
-        release.extend(entry for _, entry in pairs)
-        randomizer = random.Random(f"188:{args.phase}:{family}")
-        review = randomizer.sample(pairs, min(AUDIT_COUNT, len(pairs)))
-        audit_counts[family] = len(review)
-        folder = runs / "human-audit" / family
-        audit_ids = []
-        for task, entry in review:
-            blind = sha256(f"{args.phase}:{entry['final_digest']}".encode()).hexdigest()[:16]
-            task = {field: value for field, value in task.items() if field not in {"id", "source", "labels"}}
-            write(folder / f"{blind}.json", {"audit_id": blind, "task": task})
-            audit_key[blind] = entry
-            audit_ids.append(blind)
-        (folder / "REVIEWER-RUBRIC.md").write_text(rubric)
-        publish_review_sheet(folder, audit_ids)
+    original_ready = {family: accepted[family] for family in sorted(ready)}
+    audit_key, audit_counts = publish_packets(runs / "human-audit", args.phase, original_ready, rubric)
+    release = [entry for pairs in original_ready.values() for _, entry in pairs]
+    receipt = {"phase": args.phase, "outcomes": outcomes, "audit_sample_counts": audit_counts}
+    if args.replay_receipt:
+        replayed, effective = apply_replays(args.replay_receipt, original)
+        replay_counts = {}
+        for batch, families in sorted(replayed.items()):
+            replay_key, replay_counts[batch] = publish_packets(
+                runs / "human-audit-readjudicated" / batch, f"chat-readjudicated:{batch}", families, rubric
+            )
+            write(runs / "pre-release" / f"audit-key-readjudicated-{batch}.json", replay_key)
+        effective_outcomes = Counter(outcome for outcome, _ in effective.values())
+        if outcomes["nonterminal"]:
+            effective_outcomes["nonterminal"] = outcomes["nonterminal"]
+        receipt.update(
+            {
+                "reconciled_outcomes": effective_outcomes,
+                "reconciled_difficulty": dict(Counter(band for _, band in effective.values())),
+                "readjudicated_audit_sample_counts": replay_counts,
+            }
+        )
+        if not args.ready_only:
+            write(runs / "pre-release" / "original-accepted-index.json", release)
+            release.extend(entry for families in replayed.values() for pairs in families.values() for _, entry in pairs)
     if not args.ready_only:
         write(runs / "pre-release" / "accepted-index.json", release)
     else:
         write(runs / "pre-release" / "accepted-ready-index.json", release)
     write(runs / "pre-release" / "audit-key.json", audit_key)
-    receipt = {"phase": args.phase, "outcomes": outcomes, "audit_sample_counts": audit_counts}
     write(runs / "human-audit" / "receipt.json", receipt)
     print("P1_AUDIT", json.dumps(receipt, sort_keys=True), flush=True)
 
