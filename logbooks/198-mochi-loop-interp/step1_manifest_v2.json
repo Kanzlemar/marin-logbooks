@@ -1,0 +1,731 @@
+{
+  "version": "v1",
+  "checkpoint": "mochi_sft2_step404731",
+  "checkpoint_s3": "s3://marin-us-east-08a/marin/models/mochi-sft2/ricardo-lean-repair-books/step-404731/hf",
+  "trace_set_s3": "s3://marin-us-east-08a/marin/experiments/mochi-loop-interp/traces/v2/trace_set.jsonl.gz",
+  "prompts_s3": "s3://marin-us-east-08a/marin/experiments/mochi-loop-interp/traces/v2/prompts_for_intervention.jsonl.gz",
+  "trace_set_sha256_uncompressed": "004d22622192103e63c9f7844408033285ab7c8e4f9f09303cb749d756068435",
+  "trace_set_gz_bytes": 4494897,
+  "elapsed_sec": 383.7,
+  "max_eval_len": 24576,
+  "val_benchmarks": [
+    "gpqa-diamond",
+    "ifbench",
+    "imo-proofbench",
+    "pdbthink"
+  ],
+  "counts": {
+    "total_traces": 372,
+    "strict_loop": 170,
+    "non_loop_control": 170,
+    "rambling_loop": 32,
+    "train_pairs": 135,
+    "val_pairs": 35,
+    "total_eval_tokens": 4942101
+  },
+  "selected_period_buckets": {
+    "p_17_64": 27,
+    "p_257_2048": 62,
+    "p_gt_2048": 22,
+    "p_1_16": 24,
+    "p_65_256": 35
+  },
+  "selected_token_sources": {
+    "retokenized": 372
+  },
+  "selected_strict_stats": {
+    "period_p10_p50_p90": [
+      11,
+      254,
+      2165
+    ],
+    "onset_resp_p10_p50_p90": [
+      1695,
+      6981,
+      15568
+    ],
+    "eval_len_p10_p50_p90": [
+      3557,
+      11649,
+      22941
+    ],
+    "ctrl_eval_len_p10_p50_p90": [
+      3307,
+      11336,
+      22238
+    ]
+  },
+  "sample_strict_previews": [
+    {
+      "pair_id": "arc-agi-2_pair_000",
+      "benchmark": "arc-agi-2",
+      "period": 24,
+      "onset_resp": 15767,
+      "run_len": 72,
+      "n_repeats": 3.0,
+      "token_source": "retokenized",
+      "unit": "], [0, 0, 0, 0, 8, 8, 8, 8"
+    },
+    {
+      "pair_id": "arc-agi-2_pair_001",
+      "benchmark": "arc-agi-2",
+      "period": 913,
+      "onset_resp": 9249,
+      "run_len": 110692,
+      "n_repeats": 121.24,
+      "token_source": "retokenized",
+      "unit": " 8 8 8\nWait, the output BR has 3s at (19,16),(19,17),(19,18),(20,16),(20,17),(20,18), (21,20),(21,21),(21,22).\n2s at (19,19),(19,20),(19,21)"
+    },
+    {
+      "pair_id": "arc-agi-2_pair_002",
+      "benchmark": "arc-agi-2",
+      "period": 2170,
+      "onset_resp": 12100,
+      "run_len": 116223,
+      "n_repeats": 53.559,
+      "token_source": "retokenized",
+      "unit": "'s look at the \"frame\" or the \"background\".\nThe background is 7.\nThe 3x3 block is made of 3s.\nThe 2 is the center.\nThe 6s form a boundary.\nI"
+    },
+    {
+      "pair_id": "arc-agi-2_pair_003",
+      "benchmark": "arc-agi-2",
+      "period": 1110,
+      "onset_resp": 6588,
+      "run_len": 113476,
+      "n_repeats": 102.231,
+      "token_source": "retokenized",
+      "unit": "I think the pattern is: objects are moved to the left side of the grid, and their vertical positions are adjusted so that they don't overlap"
+    },
+    {
+      "pair_id": "arc-agi-2_pair_004",
+      "benchmark": "arc-agi-2",
+      "period": 1597,
+      "onset_resp": 7415,
+      "run_len": 115463,
+      "n_repeats": 72.3,
+      "token_source": "retokenized",
+      "unit": ", the input is 10x10. The output is 20x20. The top-left 10x10 is the input. The top-right 10x10 seems to be the input flipped horizontally b"
+    },
+    {
+      "pair_id": "arc-agi-2_pair_005",
+      "benchmark": "arc-agi-2",
+      "period": 2466,
+      "onset_resp": 9702,
+      "run_len": 119071,
+      "n_repeats": 48.285,
+      "token_source": "retokenized",
+      "unit": ". For example, if you start at the top-left and move right, you hit the vertical 6-line, then you go down, etc. But that would give a differ"
+    },
+    {
+      "pair_id": "arc-agi-2_pair_006",
+      "benchmark": "arc-agi-2",
+      "period": 24,
+      "onset_resp": 10993,
+      "run_len": 72,
+      "n_repeats": 3.0,
+      "token_source": "retokenized",
+      "unit": "], [0, 0, 0, 0, 8, 8, 8, 8"
+    },
+    {
+      "pair_id": "arc-agi-2_pair_007",
+      "benchmark": "arc-agi-2",
+      "period": 16,
+      "onset_resp": 14653,
+      "run_len": 86,
+      "n_repeats": 5.375,
+      "token_source": "retokenized",
+      "unit": ". . . . . . . . . . . . . . . .\n"
+    },
+    {
+      "pair_id": "arc-agi-2_pair_008",
+      "benchmark": "arc-agi-2",
+      "period": 252,
+      "onset_resp": 5668,
+      "run_len": 116148,
+      "n_repeats": 460.905,
+      "token_source": "retokenized",
+      "unit": "Let's check the 2s around (8,16).\n(8,17) is 2.\n(9,16) is 0.\n(10,16) is 2.\n(11,16) is 2.\n(8,16) is 0.\n(9,16) is 0.\n(10,16) is 2.\n(11,16"
+    },
+    {
+      "pair_id": "arc-agi-2_pair_009",
+      "benchmark": "arc-agi-2",
+      "period": 6,
+      "onset_resp": 7397,
+      "run_len": 66,
+      "n_repeats": 11.0,
+      "token_source": "retokenized",
+      "unit": "1, 0, "
+    },
+    {
+      "pair_id": "arc-agi-2_pair_010",
+      "benchmark": "arc-agi-2",
+      "period": 6,
+      "onset_resp": 8247,
+      "run_len": 120385,
+      "n_repeats": 20064.167,
+      "token_source": "retokenized",
+      "unit": "? 6+7-"
+    },
+    {
+      "pair_id": "arc-agi-2_pair_011",
+      "benchmark": "arc-agi-2",
+      "period": 22,
+      "onset_resp": 6996,
+      "run_len": 121768,
+      "n_repeats": 5534.909,
+      "token_source": "retokenized",
+      "unit": ".\n- There is a 3x3 block of 5s at rows3-5 cols? No"
+    }
+  ],
+  "benchmarks": [
+    {
+      "benchmark": "arc-agi-2",
+      "split": "train",
+      "run_id": "policy-marin-2026-12-10-mochi-sft2-step404731-arc-agi-2-81f9c59155f3688051933d2b5a00b4bd-fb309f94f982-a1",
+      "n_scored": 334,
+      "n_scanned": 334,
+      "n_exact_strict": 261,
+      "n_strict_within_len": 36,
+      "n_controls_pool": 26,
+      "n_rambling_pool": 5,
+      "n_pairs_selected": 14,
+      "token_sources": {
+        "retokenized": 334
+      },
+      "n_retok_mismatch": 0,
+      "period_buckets": {
+        "p_gt_2048": 98,
+        "p_65_256": 19,
+        "p_257_2048": 86,
+        "p_1_16": 31,
+        "p_17_64": 27
+      },
+      "onset_quantiles": {
+        "p10": 9906,
+        "p25": 17317,
+        "p50": 30971,
+        "p75": 49810,
+        "p90": 67644
+      },
+      "period_quantiles": {
+        "p10": 6,
+        "p25": 78,
+        "p50": 1596,
+        "p75": 2452,
+        "p90": 3112
+      }
+    },
+    {
+      "benchmark": "facts-grounding-v2",
+      "split": "train",
+      "run_id": "policy-marin-2026-12-10-mochi-sft2-step404731-facts-grounding-v2-25e601333220f2661a61c0d9ecdb4e5b-261fe732011b-a1",
+      "n_scored": 856,
+      "n_scanned": 600,
+      "n_exact_strict": 49,
+      "n_strict_within_len": 47,
+      "n_controls_pool": 516,
+      "n_rambling_pool": 5,
+      "n_pairs_selected": 14,
+      "token_sources": {
+        "retokenized": 600
+      },
+      "n_retok_mismatch": 0,
+      "period_buckets": {
+        "p_1_16": 1,
+        "p_17_64": 4,
+        "p_257_2048": 36,
+        "p_65_256": 7,
+        "p_gt_2048": 1
+      },
+      "onset_quantiles": {
+        "p10": 1786,
+        "p25": 3196,
+        "p50": 4622,
+        "p75": 6720,
+        "p90": 8967
+      },
+      "period_quantiles": {
+        "p10": 86,
+        "p25": 262,
+        "p50": 781,
+        "p75": 1219,
+        "p90": 1600
+      }
+    },
+    {
+      "benchmark": "frontierscience-olympiad",
+      "split": "train",
+      "run_id": "policy-marin-2026-12-10-mochi-sft2-step404731-frontierscience-olympiad-fc2574d7cf378d81debb735a148cb0ac-261fe732011b-a1",
+      "n_scored": 100,
+      "n_scanned": 100,
+      "n_exact_strict": 32,
+      "n_strict_within_len": 12,
+      "n_controls_pool": 68,
+      "n_rambling_pool": 0,
+      "n_pairs_selected": 12,
+      "token_sources": {
+        "retokenized": 100
+      },
+      "n_retok_mismatch": 0,
+      "period_buckets": {
+        "p_gt_2048": 9,
+        "p_257_2048": 23
+      },
+      "onset_quantiles": {
+        "p10": 6035,
+        "p25": 12669,
+        "p50": 21555,
+        "p75": 29540,
+        "p90": 45261
+      },
+      "period_quantiles": {
+        "p10": 1035,
+        "p25": 1258,
+        "p50": 1717,
+        "p75": 2115,
+        "p90": 2490
+      }
+    },
+    {
+      "benchmark": "frontierscience-research",
+      "split": "train",
+      "run_id": "policy-marin-2026-12-10-mochi-sft2-step404731-frontierscience-research-b797d5e39d22db274e4b3d2f3b6b5dc1-261fe732011b-a1",
+      "n_scored": 60,
+      "n_scanned": 60,
+      "n_exact_strict": 21,
+      "n_strict_within_len": 11,
+      "n_controls_pool": 37,
+      "n_rambling_pool": 2,
+      "n_pairs_selected": 11,
+      "token_sources": {
+        "retokenized": 60
+      },
+      "n_retok_mismatch": 0,
+      "period_buckets": {
+        "p_65_256": 1,
+        "p_257_2048": 15,
+        "p_gt_2048": 5
+      },
+      "onset_quantiles": {
+        "p10": 8163,
+        "p25": 12589,
+        "p50": 17363,
+        "p75": 24789,
+        "p90": 49747
+      },
+      "period_quantiles": {
+        "p10": 330,
+        "p25": 841,
+        "p50": 1516,
+        "p75": 2018,
+        "p90": 2622
+      }
+    },
+    {
+      "benchmark": "genomeqa",
+      "split": "train",
+      "run_id": "policy-marin-2026-12-10-mochi-sft2-step404731-genomeqa-da8094a993afcc7322460481feae692a-fb309f94f982-a1",
+      "n_scored": 4693,
+      "n_scanned": 600,
+      "n_exact_strict": 297,
+      "n_strict_within_len": 264,
+      "n_controls_pool": 291,
+      "n_rambling_pool": 6,
+      "n_pairs_selected": 14,
+      "token_sources": {
+        "retokenized": 600
+      },
+      "n_retok_mismatch": 0,
+      "period_buckets": {
+        "p_257_2048": 163,
+        "p_1_16": 47,
+        "p_65_256": 40,
+        "p_17_64": 30,
+        "p_gt_2048": 17
+      },
+      "onset_quantiles": {
+        "p10": 1585,
+        "p25": 2987,
+        "p50": 5869,
+        "p75": 10206,
+        "p90": 16758
+      },
+      "period_quantiles": {
+        "p10": 10,
+        "p25": 49,
+        "p50": 463,
+        "p75": 1046,
+        "p90": 1732
+      }
+    },
+    {
+      "benchmark": "gpqa-diamond",
+      "split": "val",
+      "run_id": "policy-marin-2026-12-10-mochi-sft2-step404731-gpqa-diamond-ad982772e82d9b3e1e6ee0ba9f741397-261fe732011b-a1",
+      "n_scored": 594,
+      "n_scanned": 594,
+      "n_exact_strict": 117,
+      "n_strict_within_len": 62,
+      "n_controls_pool": 418,
+      "n_rambling_pool": 3,
+      "n_pairs_selected": 14,
+      "token_sources": {
+        "retokenized": 594
+      },
+      "n_retok_mismatch": 0,
+      "period_buckets": {
+        "p_257_2048": 88,
+        "p_gt_2048": 24,
+        "p_65_256": 4,
+        "p_17_64": 1
+      },
+      "onset_quantiles": {
+        "p10": 5122,
+        "p25": 9436,
+        "p50": 15992,
+        "p75": 25945,
+        "p90": 38829
+      },
+      "period_quantiles": {
+        "p10": 425,
+        "p25": 733,
+        "p50": 1326,
+        "p75": 1916,
+        "p90": 2700
+      }
+    },
+    {
+      "benchmark": "ifbench",
+      "split": "val",
+      "run_id": "policy-marin-2026-12-10-mochi-sft2-step404731-ifbench-b1a7de4540be9aa2598a903bc7eb1cab-261fe732011b-a1",
+      "n_scored": 300,
+      "n_scanned": 300,
+      "n_exact_strict": 62,
+      "n_strict_within_len": 58,
+      "n_controls_pool": 223,
+      "n_rambling_pool": 5,
+      "n_pairs_selected": 14,
+      "token_sources": {
+        "retokenized": 300
+      },
+      "n_retok_mismatch": 0,
+      "period_buckets": {
+        "p_257_2048": 32,
+        "p_1_16": 3,
+        "p_65_256": 16,
+        "p_17_64": 8,
+        "p_gt_2048": 3
+      },
+      "onset_quantiles": {
+        "p10": 1234,
+        "p25": 3204,
+        "p50": 6118,
+        "p75": 9487,
+        "p90": 13988
+      },
+      "period_quantiles": {
+        "p10": 23,
+        "p25": 107,
+        "p50": 475,
+        "p75": 1092,
+        "p90": 1611
+      }
+    },
+    {
+      "benchmark": "imo-answerbench",
+      "split": "train",
+      "run_id": "policy-marin-2026-12-10-mochi-sft2-step404731-imo-answerbench-f297dffe05c56700c2df24f4d77bbaa0-261fe732011b-a1",
+      "n_scored": 1596,
+      "n_scanned": 590,
+      "n_exact_strict": 198,
+      "n_strict_within_len": 42,
+      "n_controls_pool": 287,
+      "n_rambling_pool": 98,
+      "n_pairs_selected": 14,
+      "token_sources": {
+        "retokenized": 590
+      },
+      "n_retok_mismatch": 0,
+      "period_buckets": {
+        "p_gt_2048": 54,
+        "p_1_16": 34,
+        "p_257_2048": 90,
+        "p_17_64": 7,
+        "p_65_256": 13
+      },
+      "onset_quantiles": {
+        "p10": 10381,
+        "p25": 24480,
+        "p50": 43993,
+        "p75": 74360,
+        "p90": 102627
+      },
+      "period_quantiles": {
+        "p10": 6,
+        "p25": 179,
+        "p50": 1348,
+        "p75": 2129,
+        "p90": 2879
+      }
+    },
+    {
+      "benchmark": "imo-proofbench",
+      "split": "val",
+      "run_id": "policy-marin-2026-12-10-mochi-sft2-step404731-imo-proofbench-e29d77f8165d61040b4aadfdfc965f77-fb309f94f982-a1",
+      "n_scored": 240,
+      "n_scanned": 240,
+      "n_exact_strict": 56,
+      "n_strict_within_len": 7,
+      "n_controls_pool": 164,
+      "n_rambling_pool": 18,
+      "n_pairs_selected": 7,
+      "token_sources": {
+        "retokenized": 240
+      },
+      "n_retok_mismatch": 0,
+      "period_buckets": {
+        "p_1_16": 5,
+        "p_65_256": 2,
+        "p_257_2048": 25,
+        "p_gt_2048": 19,
+        "p_17_64": 5
+      },
+      "onset_quantiles": {
+        "p10": 15846,
+        "p25": 32314,
+        "p50": 62551,
+        "p75": 78743,
+        "p90": 92960
+      },
+      "period_quantiles": {
+        "p10": 27,
+        "p25": 588,
+        "p50": 1623,
+        "p75": 2295,
+        "p90": 3047
+      }
+    },
+    {
+      "benchmark": "livecodebench",
+      "split": "train",
+      "run_id": "policy-marin-2026-12-10-mochi-sft2-step404731-livecodebench-bf8c09013c94cbe5d86d2a5009099603-261fe732011b-a1",
+      "n_scored": 1055,
+      "n_scanned": 499,
+      "n_exact_strict": 114,
+      "n_strict_within_len": 16,
+      "n_controls_pool": 290,
+      "n_rambling_pool": 13,
+      "n_pairs_selected": 14,
+      "token_sources": {
+        "retokenized": 499
+      },
+      "n_retok_mismatch": 0,
+      "period_buckets": {
+        "p_257_2048": 64,
+        "p_gt_2048": 35,
+        "p_65_256": 4,
+        "p_1_16": 7,
+        "p_17_64": 4
+      },
+      "onset_quantiles": {
+        "p10": 14751,
+        "p25": 24701,
+        "p50": 40446,
+        "p75": 54652,
+        "p90": 88661
+      },
+      "period_quantiles": {
+        "p10": 107,
+        "p25": 950,
+        "p50": 1558,
+        "p75": 2221,
+        "p90": 2592
+      }
+    },
+    {
+      "benchmark": "longbench-v2",
+      "split": "train",
+      "run_id": "policy-marin-2026-12-10-mochi-sft2-step404731-longbench-v2-c25c48a592679cd9dc152a23ec4064e3-261fe732011b-a1",
+      "n_scored": 503,
+      "n_scanned": 503,
+      "n_exact_strict": 58,
+      "n_strict_within_len": 0,
+      "n_controls_pool": 398,
+      "n_rambling_pool": 0,
+      "n_pairs_selected": 0,
+      "token_sources": {
+        "retokenized": 503
+      },
+      "n_retok_mismatch": 0,
+      "period_buckets": {
+        "p_257_2048": 31,
+        "p_65_256": 10,
+        "p_1_16": 8,
+        "p_17_64": 5,
+        "p_gt_2048": 4
+      },
+      "onset_quantiles": {
+        "p10": 1494,
+        "p25": 3446,
+        "p50": 8005,
+        "p75": 14757,
+        "p90": 21324
+      },
+      "period_quantiles": {
+        "p10": 9,
+        "p25": 103,
+        "p50": 392,
+        "p75": 1213,
+        "p90": 1608
+      }
+    },
+    {
+      "benchmark": "multichallenge",
+      "split": "train",
+      "run_id": "policy-marin-2026-12-10-mochi-sft2-step404731-multichallenge-5e7f6721093624cf5f7d84e8eb3eea4a-261fe732011b-a1",
+      "n_scored": 266,
+      "n_scanned": 266,
+      "n_exact_strict": 49,
+      "n_strict_within_len": 40,
+      "n_controls_pool": 125,
+      "n_rambling_pool": 0,
+      "n_pairs_selected": 14,
+      "token_sources": {
+        "retokenized": 266
+      },
+      "n_retok_mismatch": 1,
+      "period_buckets": {
+        "p_257_2048": 30,
+        "p_65_256": 12,
+        "p_gt_2048": 5,
+        "p_17_64": 1,
+        "p_1_16": 1
+      },
+      "onset_quantiles": {
+        "p10": 1160,
+        "p25": 3136,
+        "p50": 5282,
+        "p75": 8120,
+        "p90": 25091
+      },
+      "period_quantiles": {
+        "p10": 108,
+        "p25": 252,
+        "p50": 534,
+        "p75": 1371,
+        "p90": 2026
+      }
+    },
+    {
+      "benchmark": "pdbthink",
+      "split": "val",
+      "run_id": "policy-marin-2026-12-10-mochi-sft2-step404731-pdbthink-be7f3ee9f9f0d2dabe04a8f11d6ecfbe-261fe732011b-a1",
+      "n_scored": 264,
+      "n_scanned": 264,
+      "n_exact_strict": 52,
+      "n_strict_within_len": 0,
+      "n_controls_pool": 132,
+      "n_rambling_pool": 7,
+      "n_pairs_selected": 0,
+      "token_sources": {
+        "retokenized": 264
+      },
+      "n_retok_mismatch": 0,
+      "period_buckets": {
+        "p_gt_2048": 6,
+        "p_257_2048": 31,
+        "p_65_256": 6,
+        "p_17_64": 7,
+        "p_1_16": 2
+      },
+      "onset_quantiles": {
+        "p10": 5529,
+        "p25": 9563,
+        "p50": 21043,
+        "p75": 48408,
+        "p90": 69597
+      },
+      "period_quantiles": {
+        "p10": 32,
+        "p25": 136,
+        "p50": 777,
+        "p75": 1345,
+        "p90": 2046
+      }
+    },
+    {
+      "benchmark": "physics-verified",
+      "split": "train",
+      "run_id": "policy-marin-2026-12-10-mochi-sft2-step404731-physics-verified-55c61d5f8d75f8b2b589665f7cdbd3ad-fb309f94f982-a1",
+      "n_scored": 602,
+      "n_scanned": 530,
+      "n_exact_strict": 100,
+      "n_strict_within_len": 57,
+      "n_controls_pool": 426,
+      "n_rambling_pool": 2,
+      "n_pairs_selected": 14,
+      "token_sources": {
+        "retokenized": 530
+      },
+      "n_retok_mismatch": 0,
+      "period_buckets": {
+        "p_257_2048": 77,
+        "p_17_64": 2,
+        "p_gt_2048": 16,
+        "p_65_256": 4,
+        "p_1_16": 1
+      },
+      "onset_quantiles": {
+        "p10": 5546,
+        "p25": 8371,
+        "p50": 15963,
+        "p75": 24069,
+        "p90": 34558
+      },
+      "period_quantiles": {
+        "p10": 634,
+        "p25": 998,
+        "p50": 1244,
+        "p75": 1651,
+        "p90": 2284
+      }
+    },
+    {
+      "benchmark": "supergpqa-2500",
+      "split": "train",
+      "run_id": "policy-marin-2026-12-10-mochi-sft2-step404731-supergpqa-2500-8cc0e4c62257aa49bdb405950f7d225f-fb309f94f982-a1",
+      "n_scored": 2500,
+      "n_scanned": 600,
+      "n_exact_strict": 293,
+      "n_strict_within_len": 248,
+      "n_controls_pool": 263,
+      "n_rambling_pool": 7,
+      "n_pairs_selected": 14,
+      "token_sources": {
+        "retokenized": 600
+      },
+      "n_retok_mismatch": 0,
+      "period_buckets": {
+        "p_257_2048": 224,
+        "p_1_16": 5,
+        "p_gt_2048": 50,
+        "p_17_64": 3,
+        "p_65_256": 11
+      },
+      "onset_quantiles": {
+        "p10": 2744,
+        "p25": 4916,
+        "p50": 7868,
+        "p75": 12249,
+        "p90": 20727
+      },
+      "period_quantiles": {
+        "p10": 342,
+        "p25": 832,
+        "p50": 1290,
+        "p75": 1816,
+        "p90": 2368
+      }
+    }
+  ]
+}
