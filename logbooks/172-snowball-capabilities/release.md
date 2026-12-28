@@ -311,3 +311,64 @@ batch = replace(batch, capability_origin=None)
 The [routed endpoint change](https://github.com/marin-community/marin/commit/b983e927516c303bd24bcc7cafe17c7ae11e132c) addressed worker relocation after preemption. Direct addresses can become stale. Reject any screen with a worker replacement during evaluation or a broken counter window. Preserve partial answers for diagnosis. Keep the batch priority, task settings, 50-item limits and metering identical across arms.
 
 All 19 selected routing, placement, thinking and budget tests passed. The offline check now exercises remote inference setup with simulated Iris job and endpoint registration. For both models, it fails if the session requests a capability. All four prepared client environments used the registered direct address and passed Iris credential validation. Live client connectivity remains to be verified. Submit only the release baseline first.
+
+### 2026-12-28 Recover the first release screen from the completed clients
+
+Both clients in the [direct Reno screen](https://iris.oa.dev/#/job/%2Fdlwh%2Feval-20261228-233451-open-athena-Snowball-Smartie-RL-2026.10.15.32-step14-b6bc) succeeded on attempt zero. The coordinator failed at artifact validation for both tasks. The serving worker stayed on attempt zero through the final scrape and stopped on cleanup. Keep the original records marked `artifact_failed`. Recover the scores from the first answers without sending another inference request.
+
+| Release screen | Scored | Correct | Generated tokens | Reasoning tokens |
+| --- | ---: | ---: | ---: | ---: |
+| MATH500, thinking enabled | 50 | 49 | 105,730 | 104,903 |
+| Zero-shot GSM8K, thinking disabled | 50 | 47 | 21,670 | Unresolved |
+
+All 50 MATH500 requests had complete reasoning spans with no cutoffs or malformed boundaries. GSM8K emitted two malformed boundaries. Its reasoning count stays unknown. The screening plan uses that task for accuracy and total output length only. The canonical flexible extraction scored 47 correct. Strict matching scored zero, so preserve the distinction. Prior GSM8K development exposure also limits interpretation. Neither score qualifies a checkpoint for release.
+
+The first request was a one-token warmup. At 1, 51 and 101 completed requests the observer and vLLM both reported cumulative generation counts of 1, 105,731 and 127,401. Each difference matches its controller record. Use `release_meter.window` on MATH500. For GSM8K the malformed-span check precludes a reasoning estimate. Verify the generated and native differences independently against the record and retain both flags. Across the 100 requests the release used 127,400 generated tokens.
+
+#### Replay the artifact checks
+
+Private copies of both original archives reproduced the duplicate `_gen` error. The compacted shards already store generation numbers. The old reader appended a second column with the same name. Use only the version-column loop from [FineStore #10216](https://github.com/marin-community/marin/commit/d90a640a9fcecdd8fe7b2f1eec6f6c7808df3ca6) in the pinned policy checkout. Within `_scan_plan` replace the generation append and commit handling immediately before `parts.append(part)` with this block.
+
+```python
+        for name, value, data_type in (
+            (SystemColumns.GENERATION, generation, pa.int32()),
+            (SystemColumns.COMMIT, commit_sequence, pa.int64()),
+        ):
+            index = part.schema.get_field_index(name)
+            if index < 0:
+                part = part.append_column(name, pa.array([value] * part.num_rows, type=data_type))
+            elif part.column(index).null_count:
+                part = part.set_column(index, name, pc.fill_null(part.column(index), value))
+```
+
+```bash
+(
+  cd "$policy"
+  echo "1b2bef53a897a2451e14e73436fbbc41975807f04848bcca2ac090486666f8e9  lib/finestore/src/finestore/reader.py" | sha256sum -c -
+  unset UV_PROJECT_ENVIRONMENT VIRTUAL_ENV
+  uv run --no-sync --with pytest-xdist python -m pytest -q -n 0 \
+    lib/finestore/tests/test_finestore.py lib/finestore/tests/test_eval.py \
+    tests/evaluation/test_evaluation.py -k 'finestore or evalchemy'
+)
+```
+
+All 112 selected tests passed. For each run, copy the results tree to a disposable private directory. Replace the original root in the copied HEAD and manifest paths with the local file URI. Keep the Parquet shards unchanged. With `output` set to this URI, replay the pinned reader and scorer.
+
+```python
+from marin.evaluation.evalchemy import runner
+
+metrics = runner.FineStoreEvalchemyResult(path=output).task_metrics()
+summary = runner.summarize_native_eval_samples(output)
+if runner.preserved_sample_sources(output):
+    runner.rebuild_lm_eval_samples(output, tasks=summary.tasks, writer_id="ih172-offline")
+runner.normalize_rollouts(output, writer_id="ih172-offline-rollouts")
+summary = runner.summarize_native_eval_samples(output)
+coverage = runner._coverage_with_aggregate_counts(summary.coverage, metrics)
+assert not summary.recovered_metrics
+```
+
+Each archive contained 50 distinct document IDs. GSM8K has two extraction filters per document. Both tasks had 50 attempted, 50 scored, zero unanswered and no grading errors. The readback succeeded without changing either grader. Use the same patched reader in the candidate coordinator.
+
+#### Matched candidate configuration
+
+Use the direct Reno batch configuration above, 50 items per task, the step-31 packing checkpoint, release tokenizer and pinned generation configuration. The export receipt rechecked all 79 shards (268,315,593,568 bytes), configuration and index against manifest SHA-256 `2be998f1dd3ed9fab21bebdc4a701c038a7a6ce37ed6f67b1a1e1b2c3686ade7`. The prepared candidate clients passed credential and thinking-mode checks. Require identical item IDs and prompts before comparing paired outcomes. Do not use the screening subset to estimate the 23-task rank.
