@@ -139,3 +139,20 @@ def test_combined_requests_match_the_frozen_source_settings():
         assert policy.tasks[i] == trace_eval.prompted(plain, source).tasks[i]
     assert policy.tasks[0] != plain.tasks[0]
     assert policy.tasks[2] != trace_eval.prompted(plain, "unitcheck").tasks[2]
+
+
+def test_model_routing_uses_only_text_and_preserves_code_and_search_requests():
+    cases = [
+        gsm_transfer.GsmCase(key, i, q, "0")
+        for i, (key, q) in enumerate(
+            [
+                ("general-loop-1", "A train travels 10 miles in two hours. What is its speed?"),
+                ("prose", "Give only the integer."),
+                ("general-packing-2", "```python\nprint(12)\n```"),
+            ]
+        )
+    ]
+    plain = compact_general.panel(cases, [], "plain")
+    routed = trace_eval.specialist_requests(trace_eval.prompted(plain, "routed"))
+    assert routed.tasks == trace_eval.prompted(plain, "combined").tasks[1:]
+    assert routed.budget == plain.budget

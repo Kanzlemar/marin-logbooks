@@ -3609,3 +3609,31 @@ Reasoning fell from 1,096,809 to 310,381 tokens (3.53×), generation from 1,103,
 uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/ratio --endpoint ih172-trace28-ratio-any --receipt scratch/trace28/ratio.manifest --condition combined --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --baseline scratch/compact27/base ih172-compact27-base-any --mode report
 uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/ratio --endpoint ih172-trace28-ratio-any --receipt scratch/trace28/ratio.manifest --condition combined --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --split replication --baseline scratch/trace28/replica ih172-trace28-replica-any --mode collect
 ```
+
+## 2026-12-28 The single checkpoint saved 3.53× but missed held-out arithmetic
+
+The [frozen rule](https://github.com/marin-community/marin-logbooks/blob/1f658bf2af45bb0324ff43471106b4f53122dcfe/experiments/post_training/capabilities172/trace_eval.py) solved 750 of 1,088 versus 710 for the release. There were 78 wins and 38 losses for a paired gain of 3.68 percentage points (95% stratified bootstrap interval +1.93 to +5.51). Arithmetic lost six answers and fails the prespecified no-loss requirement. This remains a failed replication.
+
+| Family | Release | Combined | Reasoning tokens, release → combined |
+| --- | ---: | ---: | ---: |
+| GSM8K | 489/512 | 483/512 | 256,074 → 163,915 |
+| Python | 191/192 | 191/192 | 408,978 → 330,891 |
+| Packing | 12/192 | 75/192 | 772,272 → 106,014 |
+| Ordering | 18/192 | 1/192 | 762,624 → 22,360 |
+
+Reasoning fell from 2,199,948 to 623,180 tokens. Generation fell from 2,213,738 to 631,869 (3.50×). Input rose from 105,293 to 146,253 so total input plus output fell 2.98×. The 672 jointly solved questions used 631,105 versus 474,913 reasoning tokens (1.33×). Cutoffs fell from 352 to ten. Another 23 packing answers were empty. Every reply contained reasoning and the offline report matched exactly. Retire these questions. The opposing shifts on packing and ordering are large. The total does not imply a general improvement in combinatorial reasoning.
+
+## 2026-12-28 Freeze a two-checkpoint policy for a fresh panel
+
+Two single-checkpoint selections lost arithmetic accuracy on fresh questions. Preserve the release for ordinary prose, with the full original cost. Apply the frozen packing checkpoint and its existing settings only when the question includes fenced code or explicitly asks for only an integer. Decide from the user text before inference. This requires two checkpoints in deployment and runs just one per request. Comparing identical requests uses the same first response in both policies, so equality on release-routed questions is by construction. This tests an aggregate serving policy. It makes no claim of shorter prose reasoning.
+
+On the original development set the policy charges 256 release and 288 previously verified specialist replies. It solves 375 versus 350 (244 GSM8K, 96 Python, 33 packing, two ordering) at 347,227 reasoning tokens (3.16×) and 354,527 generated (3.11×). It has 62,762 input tokens. On the 342 joint successes the cost in reasoning tokens falls from 317,756 to 265,468 (1.20×). All five development criteria pass. Lint, type checks and 40 tests passed.
+
+Freeze this policy before collecting responses on the next 256 GSM8K questions in the original ranking (ranks 1,025–1,280) and one 96-question draw per algorithmic family with seed `trace28-reserve`. Preview verifies disjoint questions and identifiers across all four panels. Use all 544 responses for the original two threefold thresholds and require no loss overall or on arithmetic or Python. Report the remaining family regressions, missing answers and joint costs. No generation cap changes or external solver.
+
+```bash
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/ratio --endpoint ih172-trace28-ratio-any --receipt scratch/trace28/ratio.manifest --condition routed --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --baseline scratch/compact27/base ih172-compact27-base-any --mode report
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/ratio --endpoint ih172-trace28-ratio-any --receipt scratch/trace28/ratio.manifest --condition routed --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --split reserve --mode seal
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/reserve --endpoint ih172-trace28-reserve-any  --condition plain --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --split reserve --mode seal
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/ratio --endpoint ih172-trace28-ratio-any --receipt scratch/trace28/ratio.manifest --condition routed --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --split reserve --baseline scratch/trace28/reserve ih172-trace28-reserve-any --mode report
+```

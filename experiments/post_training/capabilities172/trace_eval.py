@@ -72,6 +72,7 @@ ADAPTIVE_STYLES = {
     "economy": {"plain": "plain", "cue": "cue", "accurate": "columns"},
     "doublecheck": {"plain": "verify", "cue": "cue", "accurate": "expanded"},
     "combined": {"plain": "units", "cue": "cue", "accurate": "expanded"},
+    "routed": {"plain": "plain", "cue": "cue", "accurate": "expanded"},
     "unitcheck": {"plain": "units", "cue": "cue", "accurate": "careful_columns"},
     "tables": {"plain": "units", "cue": "repeat", "accurate": "columns"},
 }
@@ -177,8 +178,9 @@ def reuse_requests(
             saved = compact.complete(directory, previous, binding, endpoint)
         if previous.budget != selected.budget:
             raise ValueError("Different budgets in replay")
-        for old, new in zip(previous.tasks, selected.tasks, strict=True):
-            if old == new:
+        by_id = {t.id: t for t in previous.tasks}
+        for new in selected.tasks:
+            if by_id[new.id] == new:
                 if new.id in cached and cached[new.id] != saved[new.id]:
                     raise ValueError("Conflicting first responses for an identical request")
                 cached[new.id] = saved[new.id]
@@ -266,6 +268,30 @@ def replication_panel(source: list[gsm_transfer.GsmCase]):
     return cases, problems, panel
 
 
+def reserve_panel(source: list[gsm_transfer.GsmCase]):
+    """Select the next 256 questions and a disjoint synthetic draw for the two-model policy."""
+    first = compact_general.panel(gsm_transfer.select_cases(source), compact_general.algorithmic(), "plain")
+    _, _, second = confirmation_panel(source)
+    _, _, third = replication_panel(source)
+    prior = (*first.tasks, *second.tasks, *third.tasks)
+    ids = {t.id for t in prior}
+    cases = [c for c in gsm_transfer.select_cases(source, count=1280) if c.case_id not in ids]
+    problems = [replace(p, id=f"reserve-{p.id}") for p in compact_general.algorithmic("trace28-reserve")]
+    panel = replace(compact_general.panel(cases, problems, "plain"), name="reserve-plain")
+    tasks = (*prior, *panel.tasks)
+    if len(cases) != 256 or len(panel.tasks) != 544 or len({t.id for t in tasks}) != len(tasks):
+        raise ValueError("Invalid reserve identifiers")
+    if len({t.messages[0]["content"] for t in tasks}) != len(tasks):
+        raise ValueError("Repeated reserve questions")
+    return cases, problems, panel
+
+
+def specialist_requests(panel: evaluation.Panel) -> evaluation.Panel:
+    """Leave ordinary prose requests on the original release, charged at their full cost."""
+    tasks = tuple(t for t in panel.tasks if request_style(t.messages[-1]["content"]) != "plain")
+    return replace(panel, name=panel.name + "-specialist", tasks=tasks)
+
+
 @click.command()
 @click.argument("directory", type=click.Path(path_type=Path))
 @click.option("--endpoint", required=True)
@@ -280,7 +306,7 @@ def replication_panel(source: list[gsm_transfer.GsmCase]):
 )
 @click.option("--gsm", type=click.Path(exists=True, path_type=Path), required=True)
 @click.option("--tokenizer", type=click.Path(exists=True, path_type=Path), required=True)
-@click.option("--split", type=click.Choice(["original", "confirmation", "replication"]), default="original")
+@click.option("--split", type=click.Choice(["original", "confirmation", "replication", "reserve"]), default="original")
 @click.option("--mode", type=click.Choice(["preview", "collect", "report", "seal"]), required=True)
 @click.option("--workers", type=click.IntRange(1, 96), default=64)
 def main(
@@ -296,15 +322,21 @@ def main(
     workers: int,
 ) -> None:
     """Collect one condition and report matched cost and first-answer accuracy."""
-    if split == "replication":
+    if split == "reserve":
+        cases, problems, original = reserve_panel(evaluation.gsm_source(gsm))
+    elif split == "replication":
         cases, problems, original = replication_panel(evaluation.gsm_source(gsm))
     elif split == "confirmation":
         cases, problems, original = confirmation_panel(evaluation.gsm_source(gsm))
     else:
         cases, problems = evaluation.gsm_cases(gsm), compact_general.algorithmic()
         original = compact_general.panel(cases, problems, "plain")
-    if mode == "seal" and (receipt or condition != "plain" or split == "original" or baseline):
-        raise click.UsageError("Only seal the unprompted held-out release")
+    if condition == "routed" and (not receipt or split not in {"original", "reserve"}):
+        raise click.UsageError("Supply the specialist receipt for development or reserve")
+    if mode == "seal" and (
+        split == "original" or baseline or not ((condition == "plain" and not receipt) or condition == "routed")
+    ):
+        raise click.UsageError("Only seal the held-out release or the routed specialist")
     if mode in {"collect", "report"} and not baseline:
         raise click.UsageError("Supply --baseline for a comparison")
     if baseline:
@@ -317,6 +349,8 @@ def main(
     ).ids != [HEADER_VERB_ID]:
         raise ValueError("Unexpected tokenizer for the calculation header")
     panel = prompted(original, condition)
+    if condition == "routed":
+        panel = specialist_requests(panel)
     binding = evaluation.model(receipt)
     click.echo(f"{panel.name} {len(panel.tasks)} {client._panel_identity(panel.tasks, binding, panel.budget, endpoint)}")
     cached = {}
@@ -325,6 +359,7 @@ def main(
         "adaptive": ("plain", "cue"),
         "checked": ("plain", "cue"),
         "bounds": ("tables",),
+        "routed": ("economy", "doublecheck"),
         "combined": ("economy", "doublecheck", "unitcheck"),
         "doublecheck": ("economy",),
         "unitcheck": ("economy",),
@@ -352,6 +387,12 @@ def main(
         click.echo(f"Sealed {len(rows)} first answers")
         return
     assert baseline is not None
+    if condition == "routed":
+        shared = {t.id: ref[t.id] for t in original.tasks if request_style(t.messages[-1]["content"]) == "plain"}
+        if shared.keys() & rows.keys() or shared.keys() | rows.keys() != ref.keys():
+            raise ValueError("Routed requests must partition the original panel")
+        click.echo(f"Charging {len(shared)} release and {len(rows)} specialist replies")
+        rows = shared | rows
     left, right = [compact_general.scores(cases, problems, data) for data in (ref, rows)]
     x, y = trace_lengths(ref, codec), trace_lengths(rows, codec)
     report = compact_general.compare(left, right, {k: (v, y[k]) for k, v in x.items()})
