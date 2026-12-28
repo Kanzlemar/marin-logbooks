@@ -3,12 +3,13 @@
 
 """Statistical analysis of four-variant agentic macro-BPB scores vs December policy scores (#193).
 
-Computes:
+Runs in-region as a lightweight CPU Iris job reading the exact per-checkpoint score JSONs from S3
+(cw-rno2a for Snowball, cw-us-east-08a for Mochi). Computes:
   - Cross-recipe and within-recipe Spearman / Pearson / Kendall correlations with 95% checkpoint-bootstrap CIs
-  - Paired bootstrap delta vs whole-trace assistant BPB baseline
-  - Item-bootstrap and split-half SNR per variant (analogous to marin#5401)
-  - Per-domain vs per-benchmark alignment matrix
-  - Cost per checkpoint (wall time, GPU-hours)
+  - Paired bootstrap delta vs whole-trace assistant BPB baseline (with p(beats baseline))
+  - Item-bootstrap SNR, split-half SNR, and repeat-serve determinism noise (snowball-v0.2 vs repeat)
+  - Per-domain x per-benchmark alignment matrix (for whole BPB, decisive BPB, and action-choice acc_norm)
+  - Cost per checkpoint (wall time, GPU-hours, tokens scored)
 """
 
 from __future__ import annotations
@@ -20,7 +21,15 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from rigging.filesystem.s3_compat import configure_coreweave_s3
+from rigging.filesystem.storage_path import StoragePath, prefix_join
 from scipy.stats import kendalltau, pearsonr, spearmanr
+
+REPO_ROOT = Path(__file__).resolve().parents[3]
+DEFAULT_DEC_JSON = REPO_ROOT / "logbooks/193-agentic-macro-bpb/data/december_scores.json"
+DEFAULT_RNO_SCORES = "s3://marin-rno2a/marin/users/benfeuer/agentic-macro-bpb/v1/scores"
+DEFAULT_E08_SCORES = "s3://marin-us-east-08a/marin/users/benfeuer/agentic-macro-bpb/v1/scores"
+DEFAULT_OUT_S3 = "s3://marin-rno2a/marin/users/benfeuer/agentic-macro-bpb/v1/analysis_report.json"
 
 DOMAINS = (
     "swe_repair",
@@ -42,13 +51,16 @@ VARIANTS: tuple[tuple[str, str, int], ...] = (
     ("tool_call_bpb", "Diag: Tool-call BPB", -1),
     ("final_answer_bpb", "Diag: Final-answer BPB", -1),
     ("thinking_bpb", "Diag: Thinking BPB", -1),
-    ("action_choice_bits", "C: Action-choice loss (bits)", -1),
-    ("action_choice_bits_norm", "C-norm: Action-choice loss (byte-norm bits)", -1),
-    ("action_choice_acc", "C-acc: Action-choice accuracy", +1),
-    ("action_choice_acc_norm", "C-acc-norm: Action-choice byte-norm acc", +1),
-    ("fail_minus_success_whole_bpb", "D-whole: Fail - Success BPB gap (whole)", +1),
-    ("fail_minus_success_decisive_bpb", "D-dec: Fail - Success BPB gap (decisive)", +1),
-    ("fail_minus_success_decisive_nothink_bpb", "D-nt: Fail - Success BPB gap (obs-only)", +1),
+    ("action_choice_bits", "C-raw: Action-choice loss (unnorm bits)", -1),
+    ("action_choice_bits_norm", "C-bits: Action-choice loss (byte-norm bits)", -1),
+    ("action_choice_acc", "C-acc: Action-choice accuracy (unnorm)", +1),
+    ("action_choice_acc_norm", "C-accN: Action-choice accuracy (byte-norm)", +1),
+    ("action_choice_gold_bpb", "C-gold: Action-choice gold BPB", -1),
+    ("fail_minus_success_whole_bpb", "D-whole: Fail - Success BPB gap (byte-wtd)", +1),
+    ("fail_minus_success_decisive_bpb", "D-dec: Fail - Success decisive gap (byte-wtd)", +1),
+    ("fail_minus_success_decisive_nothink_bpb", "D-nt: Fail - Success obs-only gap (byte-wtd)", +1),
+    ("fail_minus_success_whole_trmean_bpb", "D-whole-tm: Fail - Success BPB gap (trace-mean)", +1),
+    ("fail_minus_success_decisive_trmean_bpb", "D-dec-tm: Fail - Success decisive gap (trace-mean)", +1),
 )
 
 
@@ -111,7 +123,6 @@ def paired_bootstrap_delta(
     n_boot: int = 10_000,
     seed: int = 20261228,
 ) -> tuple[float, float, float, float]:
-    """Paired bootstrap CI for rho(variant) - rho(baseline) over checkpoints."""
     pt = aligned_spearman(x_var, y, sign_var) - aligned_spearman(x_base, y, sign_base)
     n = len(y)
     if n < 4 or math.isnan(pt):
@@ -137,7 +148,6 @@ def paired_bootstrap_delta(
 
 
 def compute_item_noise_sd(score_doc: dict[str, Any], *, n_boot: int = 500, seed: int = 20261228) -> dict[str, float]:
-    """Bootstrap standard error of each macro metric from item resampling within each domain."""
     traces = score_doc.get("traces") or []
     choices = score_doc.get("choices") or []
     if not traces:
@@ -147,7 +157,6 @@ def compute_item_noise_sd(score_doc: dict[str, Any], *, n_boot: int = 500, seed:
     by_dom_ch = {d: [r for r in choices if r["domain"] == d] for d in DOMAINS}
     rng = np.random.default_rng(seed)
 
-    # Pre-extract numpy arrays per domain for fast vectorized bootstrapping.
     tr_arrays = {}
     for d, rows in by_dom_tr.items():
         if not rows:
@@ -156,8 +165,10 @@ def compute_item_noise_sd(score_doc: dict[str, Any], *, n_boot: int = 500, seed:
             "passed": np.array([1 if r["passed"] else 0 for r in rows], dtype=np.int8),
             "asst_nll": np.array([r["assistant_nll"] for r in rows], dtype=np.float64),
             "asst_b": np.array([r["assistant_bytes"] for r in rows], dtype=np.float64),
+            "asst_bpb": np.array([r["assistant_bpb"] for r in rows], dtype=np.float64),
             "dec_nll": np.array([r["decisive_nll"] for r in rows], dtype=np.float64),
             "dec_b": np.array([r["decisive_bytes"] for r in rows], dtype=np.float64),
+            "dec_bpb": np.array([r["decisive_bpb"] for r in rows], dtype=np.float64),
             "nt_nll": np.array([r["decisive_nothink_nll"] for r in rows], dtype=np.float64),
             "nt_b": np.array([r["decisive_nothink_bytes"] for r in rows], dtype=np.float64),
         }
@@ -170,31 +181,36 @@ def compute_item_noise_sd(score_doc: dict[str, Any], *, n_boot: int = 500, seed:
             "bits_norm": np.array([r["choice_bits_norm"] for r in rows], dtype=np.float64),
             "acc": np.array([r["acc"] for r in rows], dtype=np.float64),
             "acc_norm": np.array([r["acc_norm"] for r in rows], dtype=np.float64),
+            "gold_bpb": np.array([r["gold_bpb"] for r in rows], dtype=np.float64),
         }
 
-    samples: dict[str, list[float]] = {k: [] for k in (
+    keys = (
         "whole_assistant_bpb",
         "decisive_bpb",
         "decisive_nothink_bpb",
         "fail_minus_success_whole_bpb",
         "fail_minus_success_decisive_bpb",
         "fail_minus_success_decisive_nothink_bpb",
+        "fail_minus_success_whole_trmean_bpb",
+        "fail_minus_success_decisive_trmean_bpb",
         "action_choice_bits",
         "action_choice_bits_norm",
         "action_choice_acc",
         "action_choice_acc_norm",
-    )}
+        "action_choice_gold_bpb",
+    )
+    samples: dict[str, list[float]] = {k: [] for k in keys}
 
     for _ in range(n_boot):
         w_d, dec_d, nt_d = [], [], []
-        gw_d, gd_d, gnt_d = [], [], []
+        gw_d, gd_d, gnt_d, gwtm_d, gdtm_d = [], [], [], [], []
         for d, arr in tr_arrays.items():
             n = len(arr["passed"])
             idx = rng.integers(0, n, size=n)
             p = arr["passed"][idx] == 1
             f = ~p
-            an, ab = arr["asst_nll"][idx], arr["asst_b"][idx]
-            dn, db = arr["dec_nll"][idx], arr["dec_b"][idx]
+            an, ab, abpb = arr["asst_nll"][idx], arr["asst_b"][idx], arr["asst_bpb"][idx]
+            dn, db, dbpb = arr["dec_nll"][idx], arr["dec_b"][idx], arr["dec_bpb"][idx]
             nn, nb = arr["nt_nll"][idx], arr["nt_b"][idx]
             w_d.append(an.sum() / (ln2 * ab.sum()))
             dec_d.append(dn.sum() / (ln2 * db.sum()))
@@ -203,14 +219,18 @@ def compute_item_noise_sd(score_doc: dict[str, Any], *, n_boot: int = 500, seed:
                 gw_d.append(an[f].sum() / (ln2 * ab[f].sum()) - an[p].sum() / (ln2 * ab[p].sum()))
                 gd_d.append(dn[f].sum() / (ln2 * db[f].sum()) - dn[p].sum() / (ln2 * db[p].sum()))
                 gnt_d.append(nn[f].sum() / (ln2 * nb[f].sum()) - nn[p].sum() / (ln2 * nb[p].sum()))
+                gwtm_d.append(abpb[f].mean() - abpb[p].mean())
+                gdtm_d.append(dbpb[f].mean() - dbpb[p].mean())
         samples["whole_assistant_bpb"].append(float(np.mean(w_d)))
         samples["decisive_bpb"].append(float(np.mean(dec_d)))
         samples["decisive_nothink_bpb"].append(float(np.mean(nt_d)))
         samples["fail_minus_success_whole_bpb"].append(float(np.mean(gw_d)))
         samples["fail_minus_success_decisive_bpb"].append(float(np.mean(gd_d)))
         samples["fail_minus_success_decisive_nothink_bpb"].append(float(np.mean(gnt_d)))
+        samples["fail_minus_success_whole_trmean_bpb"].append(float(np.mean(gwtm_d)))
+        samples["fail_minus_success_decisive_trmean_bpb"].append(float(np.mean(gdtm_d)))
 
-        cb, cbn, ca, can = [], [], [], []
+        cb, cbn, ca, can, cgb = [], [], [], [], []
         for d, arr in ch_arrays.items():
             n = len(arr["bits"])
             idx = rng.integers(0, n, size=n)
@@ -218,10 +238,12 @@ def compute_item_noise_sd(score_doc: dict[str, Any], *, n_boot: int = 500, seed:
             cbn.append(arr["bits_norm"][idx].mean())
             ca.append(arr["acc"][idx].mean())
             can.append(arr["acc_norm"][idx].mean())
+            cgb.append(arr["gold_bpb"][idx].mean())
         samples["action_choice_bits"].append(float(np.mean(cb)))
         samples["action_choice_bits_norm"].append(float(np.mean(cbn)))
         samples["action_choice_acc"].append(float(np.mean(ca)))
         samples["action_choice_acc_norm"].append(float(np.mean(can)))
+        samples["action_choice_gold_bpb"].append(float(np.mean(cgb)))
 
     return {k: float(np.std(v, ddof=1)) for k, v in samples.items()}
 
@@ -236,8 +258,6 @@ def analyze_panel(
     out: dict[str, Any] = {"panel": panel_name, "n_checkpoints": len(rows), "checkpoints": [c["id"] for c in rows], "targets": {}}
     if len(rows) < 3:
         return out
-
-    base_x = np.array([score_docs[c["id"]]["macro"]["whole_assistant_bpb"] for c in rows], dtype=np.float64)
 
     for tgt in targets:
         sub = [c for c in rows if c["scores"].get(tgt) is not None]
@@ -269,28 +289,70 @@ def analyze_panel(
     return out
 
 
+def domain_alignment_matrix(
+    ckpts: list[dict[str, Any]],
+    score_docs: dict[str, dict[str, Any]],
+    metric_key: str,
+    sign: int,
+    targets: tuple[str, ...],
+) -> dict[str, dict[str, float | None]]:
+    rows = [c for c in ckpts if c["id"] in score_docs]
+    out: dict[str, dict[str, float | None]] = {}
+    for d in DOMAINS:
+        out[d] = {}
+        for tgt in targets:
+            sub = [c for c in rows if c["scores"].get(tgt) is not None]
+            if len(sub) < 4:
+                out[d][tgt] = None
+                continue
+            x = np.array([score_docs[c["id"]]["per_domain"][d][metric_key] for c in sub], dtype=np.float64)
+            y = np.array([c["scores"][tgt] for c in sub], dtype=np.float64)
+            r = aligned_spearman(x, y, sign)
+            out[d][tgt] = round(r, 4) if not math.isnan(r) else None
+    return out
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Analyze agentic macro-BPB scores vs December eval policy.")
-    parser.add_argument("--december-json", required=True)
-    parser.add_argument("--scores-dir", required=True, help="Local directory containing <checkpoint_id>.json files")
-    parser.add_argument("--out-json", required=True)
+    parser.add_argument("--december-json", default=str(DEFAULT_DEC_JSON))
+    parser.add_argument("--rno-scores-root", default=DEFAULT_RNO_SCORES)
+    parser.add_argument("--e08-scores-root", default=DEFAULT_E08_SCORES)
+    parser.add_argument("--out-s3", default=DEFAULT_OUT_S3)
     args = parser.parse_args()
 
+    configure_coreweave_s3()
     dec = json.loads(Path(args.december_json).read_text())
     ckpts = dec["checkpoints"]
-    # Add derived 2-agent mean (SWE-ML + DS-1000) for merge variants that have those 2 agent benchmarks.
     for c in ckpts:
         s = c["scores"]
         if "swebench-multilingual" in s and "ds-1000" in s:
             s["swe_ds_mean"] = round(0.5 * (s["swebench-multilingual"] + s["ds-1000"]), 3)
 
-    scores_dir = Path(args.scores_dir)
     score_docs: dict[str, dict[str, Any]] = {}
-    for p in sorted(scores_dir.glob("*.json")):
-        doc = json.loads(p.read_text())
-        cid = doc.get("checkpoint_id")
-        if cid:
-            score_docs[cid] = doc
+    missing: list[str] = []
+    for c in ckpts:
+        cid = c["id"]
+        root = args.rno_scores_root if c["family"] == "snowball" else args.e08_scores_root
+        sp = StoragePath(prefix_join(root, f"{cid}.json"))
+        if sp.exists():
+            score_docs[cid] = json.loads(sp.read_text())
+        else:
+            missing.append(cid)
+
+    # Check repeat-serve determinism control on snowball-v0.2.
+    repeat_diff = {}
+    rep_sp = StoragePath(prefix_join(args.rno_scores_root, "snowball-v0.2-repeat.json"))
+    if rep_sp.exists() and "snowball-v0.2" in score_docs:
+        rep_doc = json.loads(rep_sp.read_text())
+        orig_m = score_docs["snowball-v0.2"]["macro"]
+        rep_m = rep_doc["macro"]
+        for k, _, _ in VARIANTS:
+            if orig_m.get(k) is not None and rep_m.get(k) is not None:
+                repeat_diff[k] = {
+                    "run1": round(orig_m[k], 6),
+                    "run2": round(rep_m[k], 6),
+                    "abs_diff": round(abs(orig_m[k] - rep_m[k]), 6),
+                }
 
     full23 = [c for c in ckpts if c.get("complete_23")]
     snowball_full = [c for c in full23 if c["family"] == "snowball"]
@@ -311,7 +373,6 @@ def main() -> None:
         "mochi_rl": analyze_panel("Mochi RL only (within-recipe from SFT-400407)", mochi_rl, score_docs, full_targets),
     }
 
-    # Compute item-bootstrap SNR across panels.
     noise_by_ckpt = {cid: compute_item_noise_sd(doc) for cid, doc in score_docs.items()}
     snr_report: dict[str, dict[str, Any]] = {}
     for pname, group in (
@@ -339,7 +400,14 @@ def main() -> None:
             }
         snr_report[pname] = p_snr
 
-    # Cost summary per family.
+    dom_align = {
+        "whole_assistant_bpb": domain_alignment_matrix(full23, score_docs, "whole_assistant_bpb", -1, full_targets),
+        "decisive_bpb": domain_alignment_matrix(full23, score_docs, "decisive_bpb", -1, full_targets),
+        "decisive_nothink_bpb": domain_alignment_matrix(full23, score_docs, "decisive_nothink_bpb", -1, full_targets),
+        "action_choice_acc_norm": domain_alignment_matrix(full23, score_docs, "action_choice_acc_norm", +1, full_targets),
+        "action_choice_bits_norm": domain_alignment_matrix(full23, score_docs, "action_choice_bits_norm", -1, full_targets),
+    }
+
     cost_summary = {}
     for fam in ("snowball", "mochi"):
         docs = [d for d in score_docs.values() if d.get("family") == fam]
@@ -356,7 +424,6 @@ def main() -> None:
             "mean_gpu_hours": round(float(np.mean([d["timing"]["gpu_hours"] for d in docs])), 3),
         }
 
-    # Summary checkpoint table.
     summary_table = []
     for c in ckpts:
         cid = c["id"]
@@ -369,25 +436,31 @@ def main() -> None:
                 "family": c["family"],
                 "stage": c["stage"],
                 "recipe": c["recipe"],
-                "agent_6_mean": c["scores"].get("agent_6_mean"),
-                "tb2": c["scores"].get("tb2"),
-                "swebench_ml": c["scores"].get("swebench-multilingual"),
-                "swebench_pro_hard": c["scores"].get("swebench-pro-hard"),
-                "ds_1000": c["scores"].get("ds-1000"),
+                "complete_23": c.get("complete_23", False),
+                "scores": c["scores"],
+                "micro210": c.get("micro210"),
                 "macro": d["macro"],
+                "per_domain": d["per_domain"],
                 "timing": d["timing"],
             }
         )
 
     report = {
         "scored_checkpoints": sorted(score_docs.keys()),
+        "missing_checkpoints": missing,
+        "repeat_serve_noise": repeat_diff,
         "panels": panels,
         "snr": snr_report,
+        "domain_alignment_full23": dom_align,
         "cost": cost_summary,
         "summary_table": summary_table,
     }
-    Path(args.out_json).write_text(json.dumps(report, indent=2))
-    print(f"Wrote analysis report for {len(score_docs)} checkpoints to {args.out_json}")
+    StoragePath(args.out_s3).write_text(json.dumps(report, indent=2))
+    print("=== ANALYSIS REPORT ===")
+    # Print compact version without per_domain bloat in summary_table for stdout readability.
+    compact = dict(report)
+    compact["summary_table"] = [{k: v for k, v in row.items() if k != "per_domain"} for row in summary_table]
+    print(json.dumps(compact, indent=2))
 
 
 if __name__ == "__main__":
