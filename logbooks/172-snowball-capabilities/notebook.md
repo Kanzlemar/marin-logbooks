@@ -3634,6 +3634,26 @@ Freeze this policy before collecting responses on the next 256 GSM8K questions i
 ```bash
 uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/ratio --endpoint ih172-trace28-ratio-any --receipt scratch/trace28/ratio.manifest --condition routed --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --baseline scratch/compact27/base ih172-compact27-base-any --mode report
 uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/ratio --endpoint ih172-trace28-ratio-any --receipt scratch/trace28/ratio.manifest --condition routed --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --split reserve --mode seal
-uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/reserve --endpoint ih172-trace28-reserve-any  --condition plain --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --split reserve --mode seal
-uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/ratio --endpoint ih172-trace28-ratio-any --receipt scratch/trace28/ratio.manifest --condition routed --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --split reserve --baseline scratch/trace28/reserve ih172-trace28-reserve-any --mode report
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/reserve --endpoint ih172-trace28-replica-any  --condition plain --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --split reserve --mode seal
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/ratio --endpoint ih172-trace28-ratio-any --receipt scratch/trace28/ratio.manifest --condition routed --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --split reserve --baseline scratch/trace28/reserve ih172-trace28-replica-any --mode report
 ```
+
+## 2026-12-28 Two checkpoints met the aggregate target on fresh questions
+
+The [frozen routing code](https://github.com/marin-community/marin-logbooks/blob/e64fb45b58d6e9a6022c29e36e1ae2ae91d2f960/experiments/post_training/capabilities172/trace_eval.py) reduced reasoning tokens **3.18×** and all generated tokens **3.14×** on the 544-question reserve panel. The policy solved **359 of 544** (66.0%) compared with **343** (63.1%) for the release. There were 24 wins and eight losses, a paired difference of +2.94 percentage points (95% stratified bootstrap interval +1.10 to +4.96). Arithmetic and Python counts held steady. These results pass the two cost thresholds and three accuracy thresholds. Stop the experiment here.
+
+| Family | Release correct | Routed correct | Reasoning tokens, release → routed | Generated tokens, release → routed |
+| --- | ---: | ---: | ---: | ---: |
+| GSM8K | 238/256 | 238/256 | 119,536 → 119,536 | 125,004 → 125,004 |
+| Python | 95/96 | 95/96 | 211,050 → 167,023 | 211,434 → 167,404 |
+| Packing | 4/96 | 26/96 | 389,560 → 47,782 | 389,668 → 48,125 |
+| Ordering | 6/96 | 0/96 | 379,700 → 11,277 | 379,824 → 11,661 |
+| Total | 343/544 | 359/544 | 1,099,846 → 345,618 | 1,105,930 → 352,194 |
+
+**The gain depends on the task mix.** Packing and ordering supplied 710,201 of 754,228 saved reasoning tokens (94%). Packing gained 22 correct answers while ordering lost all six prior successes. Python gained one answer and lost one. The 256 prose requests used the release unchanged, so the arithmetic tie follows from the routing rule. The two previous single-checkpoint candidates both missed the arithmetic requirement on independent questions.
+
+For the 335 questions both policies solved, reasoning fell from 320,744 to 266,079 tokens (**1.21×**). Input rose from 52,560 to 62,544 tokens. Counting input and generation together gives 1,158,490 versus 414,738 (**2.79×**). Token counts do not account for hosting both models. The 3.18× result applies to this mix of requests and does not establish a threefold reduction on typical successful answers or ordinary prose. The ordering regression rules out recommending this policy for general use.
+
+The release had 181 cutoffs. The routed policy had five cutoffs and 16 additional empty packing answers. Every response contained reasoning. Missing answers counted as failures, with full token cost charged. There were no unclosed or embedded thinking delimiters on this panel.
+
+The [release server](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-replica-any) was still available after an automatic restart, so the collection reused it for the 544 new baseline requests. The [specialist](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-ratio-any) served 288 new requests. The commands above use the actual endpoints. The 256 shared requests enter both totals at their full observed cost. All request hashes matched. An offline replay reproduced the full report, and a separate recount from private records matched both token totals. The raw responses remain private.
