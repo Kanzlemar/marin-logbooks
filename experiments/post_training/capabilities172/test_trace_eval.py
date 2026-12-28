@@ -80,3 +80,23 @@ def test_frequency_penalty_preserves_thinking_and_distinguishes_saved_replies():
     assert client._panel_identity(penalized.tasks, model, penalized.budget, "server") != client._panel_identity(
         original.tasks, model, original.budget, "server"
     )
+
+
+def test_adaptive_requests_follow_text_even_when_identifiers_suggest_different_domains():
+    questions = [
+        gsm_transfer.GsmCase("general-loop-123", 7, "How many seats remain?", "5"),
+        gsm_transfer.GsmCase("gsm-0", 8, "Count the subsets. Give only an integer.", "11"),
+        gsm_transfer.GsmCase("general-packing-234", 9, "Return only an integer.\n```python\nprint(13)\n```", "13"),
+    ]
+    original = compact_general.panel(questions, [], "plain")
+    panel = trace_eval.prompted(original, "adaptive")
+    model = client.Binding.released_base()
+    requests = {t.id: client._request(t, model, panel.budget) for t in panel.tasks}
+    assert [t.id for t in panel.tasks] == [t.id for t in original.tasks]
+    assert "logit_bias" not in requests["general-loop-123"]
+    assert requests["gsm-0"]["frequency_penalty"] == 0.06
+    assert requests["gsm-0"]["logit_bias"] == {"12849": 4.0}
+    code = requests["general-packing-234"]
+    assert code["messages"][0]["role"] == "system"
+    assert code["messages"][-1]["content"] == questions[-1].question
+    assert "logit_bias" not in code

@@ -3476,3 +3476,11 @@ Next give the second token of the header a +4 logit preference with the 0.06 fre
 With the +4 preference the model generated the header on all 288 algorithmic tasks and 206 of 256 GSM8K questions. It solved 339 of 544 (234 GSM8K, 80 Python, 21 packing and four ordering) using 156,779 reasoning and 159,325 total generated tokens. Nine questions had no answer, including two at the limit. Two traces contained a delimiter. Counting all generated tokens guards against parser effects. On 310 jointly solved questions the release used 266,658 reasoning tokens and this policy used 70,598.
 
 At a fixed frequency penalty of 0.06, changing the bias from zero to +4 changed header use from zero to 494. Test the midpoint +2 (`--condition cue2`) on all questions. Measure where the model switches formats, including on code where the strong preference lost 12 correct answers compared with the penalty alone.
+
+## 2026-12-28 A single opening preference behaved differently across tasks
+
+The +2 setting produced the header on 96 Python, 96 packing, 75 GSM8K and one ordering question. It solved 356 of 544 (243 GSM8K, 83 Python, 21 packing and nine ordering). It used 499,640 reasoning tokens and 502,495 generated tokens with 52,778 input tokens. All 83 cutoffs were on ordering. On 326 jointly solved questions, reasoning fell from 288,086 to 103,851. Neither fixed preference met the requirements.
+
+Test a single checkpoint with three decoding choices selected by the text of each request. If the user supplies fenced code, add the prior accuracy prompt with no logit changes. Otherwise, if the user explicitly requests only an integer, apply the +4 preference and 0.06 frequency penalty. Otherwise use plain decoding. Choose before generation and give no second attempt. Both the rule and its settings were chosen after looking at development aggregates. Here the request formats map closely to question families. Success on new instances would still leave transfer to different request formats untested.
+
+Run `--condition adaptive` on the selective checkpoint. For development, verify the full saved plain and cue panels and reuse replies where the requests are identical. Only 96 requests remain after this check. For confirmation, generate all 544 answers anew on the disjoint panel with the same rule. Count every answer and all prompt and generation costs.

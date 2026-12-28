@@ -5,6 +5,7 @@
 
 import asyncio
 import json
+import re
 from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -103,8 +104,47 @@ def history(examples: Sequence[trace_search.Example]) -> tuple[dict[str, str], .
     )
 
 
+def request_style(question: str) -> str:
+    """Choose the decoding condition before generation using only the user text."""
+    if "```" in question:
+        return "accurate"
+    if re.search(r"\bonly (?:the |an? )?integer\b", question, re.IGNORECASE):
+        return "cue"
+    return "plain"
+
+
+def adaptive_panel(plain: evaluation.Panel) -> evaluation.Panel:
+    """Keep the original question order and select one request per question."""
+    variants = {name: prompted(plain, name) for name in ("plain", "cue", "accurate")}
+    tasks = tuple(variants[request_style(t.messages[-1]["content"])].tasks[i] for i, t in enumerate(plain.tasks))
+    return replace(plain, name=plain.name.removesuffix("plain") + "adaptive", tasks=tasks)
+
+
+def reuse_requests(
+    directory: Path,
+    original: evaluation.Panel,
+    selected: evaluation.Panel,
+    binding: client.Binding,
+    endpoint: str,
+) -> tuple[dict[str, dict], evaluation.Panel]:
+    """Reuse identical development requests from the completed plain and cue panels."""
+    cached = {}
+    for condition in ("plain", "cue"):
+        previous = prompted(original, condition)
+        saved = compact.complete(directory, previous, binding, endpoint)
+        if previous.budget != selected.budget:
+            raise ValueError("Different budgets in replay")
+        for old, new in zip(previous.tasks, selected.tasks, strict=True):
+            if old == new:
+                cached[new.id] = saved[new.id]
+    pending = tuple(t for t in selected.tasks if t.id not in cached)
+    return cached, replace(selected, name=selected.name + "-fresh", tasks=pending)
+
+
 def prompted(plain: evaluation.Panel, condition: str) -> evaluation.Panel:
     """Preserve the evaluation questions, order, budgets and sampling parameters."""
+    if condition == "adaptive":
+        return adaptive_panel(plain)
     if condition == "plain":
         return plain
     if condition in FREQUENCY_PENALTIES:
@@ -164,7 +204,9 @@ def confirmation_panel(source: list[gsm_transfer.GsmCase]):
 @click.option("--baseline", type=(Path, str), metavar="RELEASE_DIRECTORY ENDPOINT")
 @click.option(
     "--condition",
-    type=click.Choice(["plain", *PROMPTS, "turns", "practice", *HEADER_BIASES, *FREQUENCY_PENALTIES, *TOKEN_BIASES]),
+    type=click.Choice(
+        ["plain", "adaptive", *PROMPTS, "turns", "practice", *HEADER_BIASES, *FREQUENCY_PENALTIES, *TOKEN_BIASES]
+    ),
     required=True,
 )
 @click.option("--gsm", type=click.Path(exists=True, path_type=Path), required=True)
@@ -199,19 +241,30 @@ def main(
     codec = Tokenizer.from_file(str(tokenizer))
     if condition in TOKEN_BIASES and codec.token_to_id("<|end_think|>") != END_THINK_ID:
         raise ValueError("Tokenizer does not match the release thinking delimiter")
-    if condition in HEADER_BIASES and codec.encode(" compute", add_special_tokens=False).ids != [HEADER_VERB_ID]:
+    if (condition in HEADER_BIASES or condition == "adaptive") and codec.encode(
+        " compute", add_special_tokens=False
+    ).ids != [HEADER_VERB_ID]:
         raise ValueError("Unexpected tokenizer for the calculation header")
     panel = prompted(original, condition)
     binding = evaluation.model(receipt)
     click.echo(f"{panel.name} {len(panel.tasks)} {client._panel_identity(panel.tasks, binding, panel.budget, endpoint)}")
+    cached = {}
+    collect_panel = panel
+    if condition == "adaptive" and split == "original":
+        cached, collect_panel = reuse_requests(directory, original, panel, binding, endpoint)
+        click.echo(f"Reusing {len(cached)} verified requests and collecting {len(collect_panel.tasks)}")
     if mode == "preview":
         return
     if mode in {"collect", "seal"}:
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         asyncio.run(
-            evaluation.run([panel], binding, endpoint, directory, workers, reasoning=client.ReasoningStorage.PRIVATE)
+            evaluation.run(
+                [collect_panel], binding, endpoint, directory, workers, reasoning=client.ReasoningStorage.PRIVATE
+            )
         )
-    rows = compact.complete(directory, panel, binding, endpoint)
+    rows = cached | compact.complete(directory, collect_panel, binding, endpoint)
+    if set(rows) != {t.id for t in panel.tasks}:
+        raise ValueError("Missing or unexpected adaptive requests")
     if mode == "seal":
         click.echo(f"Sealed {len(rows)} first answers")
         return
