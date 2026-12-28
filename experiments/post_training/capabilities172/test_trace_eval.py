@@ -17,3 +17,14 @@ def test_demonstrations_keep_grading_blind_and_preserve_the_question():
     assert request["chat_template_kwargs"]["enable_thinking"]
     assert request["max_tokens"] == plain.budget.max_completion_tokens
     assert len(plain.tasks[0].messages) == 1
+
+
+def test_confirmation_uses_next_ranked_block_and_keeps_separate_records():
+    source = [gsm_transfer.GsmCase(str(i), i, f"problem {i}", "0") for i in range(650)]
+    cases, problems, second = trace_eval.confirmation_panel(source)
+    first = gsm_transfer.select_cases(source)
+    assert {c.case_id for c in cases}.isdisjoint(c.case_id for c in first)
+    assert sorted(first + cases, key=lambda c: c.source_index) == gsm_transfer.select_cases(source, count=512)
+    assert len(problems) == 288
+    assert trace_eval.prompted(second, "worked").name == "confirmation-worked"
+    assert len(second.tasks) == 544

@@ -11,7 +11,7 @@ from pathlib import Path
 import click
 from tokenizers import Tokenizer
 
-from experiments.post_training.capabilities172 import compact, compact_general
+from experiments.post_training.capabilities172 import compact, compact_general, gsm_transfer
 from experiments.post_training.capabilities172 import transfer_client as client
 from experiments.post_training.capabilities172 import transfer_eval as evaluation
 
@@ -45,28 +45,49 @@ def prompted(plain: evaluation.Panel, condition: str) -> evaluation.Panel:
         return plain
     system = {"role": "system", "content": prefix}
     tasks = tuple(replace(t, messages=(system, *t.messages)) for t in plain.tasks)
-    return replace(plain, name=f"general-{condition}", tasks=tasks)
+    return replace(plain, name=f"{plain.name.removesuffix('plain')}{condition}", tasks=tasks)
 
 
 def trace_lengths(rows: dict[str, dict], codec: Tokenizer) -> dict[str, int]:
     return {k: len(codec.encode(row["reasoning_content"], add_special_tokens=False).ids) for k, row in rows.items()}
 
 
+def confirmation_cases(source: list[gsm_transfer.GsmCase]) -> list[gsm_transfer.GsmCase]:
+    """Take the next block in the original deterministic ranking, returned in source order."""
+    prior = {c.case_id for c in gsm_transfer.select_cases(source)}
+    return [c for c in gsm_transfer.select_cases(source, count=2 * len(prior)) if c.case_id not in prior]
+
+
+def confirmation_panel(source: list[gsm_transfer.GsmCase]):
+    """Require disjoint prompts and identifiers before sealing the second release panel."""
+    first = compact_general.panel(gsm_transfer.select_cases(source), compact_general.algorithmic(), "plain")
+    cases = confirmation_cases(source)
+    problems = [replace(p, id=f"confirm-{p.id}") for p in compact_general.algorithmic("trace28-confirm")]
+    second = replace(compact_general.panel(cases, problems, "plain"), name="confirmation-plain")
+    questions = {t.messages[0]["content"] for t in (*first.tasks, *second.tasks)}
+    ids = {t.id for t in (*first.tasks, *second.tasks)}
+    if len(questions) != 2 * len(first.tasks) or len(ids) != len(questions):
+        raise ValueError("Repeated or missing confirmation questions")
+    return cases, problems, second
+
+
 @click.command()
 @click.argument("directory", type=click.Path(path_type=Path))
 @click.option("--endpoint", required=True)
 @click.option("--receipt", type=click.Path(exists=True, path_type=Path))
-@click.option("--baseline", type=(Path, str), required=True, metavar="RELEASE_DIRECTORY ENDPOINT")
+@click.option("--baseline", type=(Path, str), metavar="RELEASE_DIRECTORY ENDPOINT")
 @click.option("--condition", type=click.Choice(list(PROMPTS)), required=True)
 @click.option("--gsm", type=click.Path(exists=True, path_type=Path), required=True)
 @click.option("--tokenizer", type=click.Path(exists=True, path_type=Path), required=True)
-@click.option("--mode", type=click.Choice(["preview", "collect", "report"]), required=True)
+@click.option("--split", type=click.Choice(["original", "confirmation"]), default="original")
+@click.option("--mode", type=click.Choice(["preview", "collect", "report", "seal"]), required=True)
 @click.option("--workers", type=click.IntRange(1, 96), default=64)
 def main(
     directory: Path,
     endpoint: str,
     receipt: Path | None,
-    baseline: tuple[Path, str],
+    baseline: tuple[Path, str] | None,
+    split: str,
     condition: str,
     gsm: Path,
     tokenizer: Path,
@@ -74,20 +95,32 @@ def main(
     workers: int,
 ) -> None:
     """Collect one condition and report matched cost and first-answer accuracy."""
-    cases, problems = evaluation.gsm_cases(gsm), compact_general.algorithmic()
-    original = compact_general.panel(cases, problems, "plain")
-    ref = compact.complete(baseline[0], original, evaluation.model(None), baseline[1])
+    if split == "confirmation":
+        cases, problems, original = confirmation_panel(evaluation.gsm_source(gsm))
+    else:
+        cases, problems = evaluation.gsm_cases(gsm), compact_general.algorithmic()
+        original = compact_general.panel(cases, problems, "plain")
+    if mode == "seal" and (receipt or condition != "plain" or split != "confirmation" or baseline):
+        raise click.UsageError("Only seal the unprompted confirmation release")
+    if mode in {"collect", "report"} and not baseline:
+        raise click.UsageError("Supply --baseline for a comparison")
+    if baseline:
+        ref = compact.complete(baseline[0], original, evaluation.model(None), baseline[1])
     panel = prompted(original, condition)
     binding = evaluation.model(receipt)
     click.echo(f"{panel.name} {len(panel.tasks)} {client._panel_identity(panel.tasks, binding, panel.budget, endpoint)}")
     if mode == "preview":
         return
-    if mode == "collect":
+    if mode in {"collect", "seal"}:
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         asyncio.run(
             evaluation.run([panel], binding, endpoint, directory, workers, reasoning=client.ReasoningStorage.PRIVATE)
         )
     rows = compact.complete(directory, panel, binding, endpoint)
+    if mode == "seal":
+        click.echo(f"Sealed {len(rows)} first answers")
+        return
+    assert baseline is not None
     codec = Tokenizer.from_file(str(tokenizer))
     left, right = [compact_general.scores(cases, problems, data) for data in (ref, rows)]
     x, y = trace_lengths(ref, codec), trace_lengths(rows, codec)

@@ -51,11 +51,15 @@ def _panel(name: str, budget: client.Budget, tasks: list[client.Task]) -> Panel:
     return Panel(name, budget, tuple(tasks))
 
 
-def gsm_cases(parquet: Path) -> list[gsm_transfer.GsmCase]:
-    """Pin the raw test file, its physical row order, and the sample."""
+def gsm_source(parquet: Path) -> list[gsm_transfer.GsmCase]:
+    """Pin the raw test file and its physical row order."""
     if hashlib.sha256(parquet.read_bytes()).hexdigest() != SOURCE_DIGEST:
         raise ValueError("GSM8K test parquet does not match the registered snapshot")
-    return gsm_transfer.select_cases(gsm_transfer.make_cases(pq.read_table(parquet).to_pylist()))
+    return gsm_transfer.make_cases(pq.read_table(parquet).to_pylist())
+
+
+def gsm_cases(parquet: Path) -> list[gsm_transfer.GsmCase]:
+    return gsm_transfer.select_cases(gsm_source(parquet))
 
 
 def gsm_panel(cases: Sequence[gsm_transfer.GsmCase]) -> Panel:

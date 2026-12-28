@@ -3134,3 +3134,11 @@ bash experiments/post_training/capabilities172/run_compact.sh ledger preview b8d
 ```
 
 Use `submit` in place of `preview` for the batch run.
+
+## 2026-12-28 Hold back a second panel
+
+Freeze a second set before scoring either new prompt. Take ranks 257 through 512 of the same GSM8K test split under the original hash ranking and 96 new instances per algorithmic family using seed `trace28-confirm`. The preview checks all 1,088 question strings and identifiers are distinct. This tests new instances within the same families. It cannot establish transfer to new families. Collect the unprompted release baseline on the existing endpoint and withhold its scores. Use this split once for the first policy that meets both length targets without losing overall, GSM8K or Python accuracy on the development set. Compare on the fresh panel against its own release totals.
+
+```bash
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/release --endpoint ih172-trace28-release-any  --condition plain --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --split confirmation --mode seal
+```

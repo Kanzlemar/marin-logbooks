@@ -53,11 +53,11 @@ def order_count(edges: list[tuple[str, str]], apart: tuple[str, str]) -> int:
     )
 
 
-def algorithmic() -> list[compact_tasks.Problem]:
+def algorithmic(seed: str = "compact-general-27") -> list[compact_tasks.Problem]:
     """Vary the size and values of three exact tasks with no practice templates."""
     problems = []
     for i in range(PER_FAMILY):
-        rng = random.Random(f"compact-general-27/{i}")
+        rng = random.Random(f"{seed}/{i}")
         items = list(zip(rng.sample(range(3, 18), 6 + i % 3), rng.sample(range(7, 44), 6 + i % 3), strict=True))
         capacity = sum(w for w, _ in items) // 3
         question = (
