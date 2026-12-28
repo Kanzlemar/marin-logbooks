@@ -7,20 +7,46 @@ import argparse
 import json
 from collections.abc import Iterator
 from dataclasses import replace
+from itertools import batched
 
+import pyarrow as pa
+import pyarrow.parquet as pq
 from overlap import FIRST_PARTY_LICENSE, repair_license, repair_overlap
+from rigging.filesystem.atomic import atomic_rename
 from rigging.filesystem.storage_path import StoragePath
 from taskcompendium.grader import verifyit_package
 from taskcompendium.models import TaskSpec, VerifyitGrader, judge_spec
 from taskforge.model.workpiece import WORKPIECE, Terminal
 from taskforge.stages.rules import passed
 
-from experiments.datakit.decontam.prepare_eval_corpus import _write_parquet
 from experiments.post_training.task_curation.datasets.taskforge import HOSTED_COUNTERPARTS
 from experiments.post_training.task_curation.prebuilt import TASK_SPEC_COLUMN
 
 COUNTERPARTS = ("author", "solver", "adversary", "solve_review", "validation_judge", "qc_review", "rl_judge")
 ADMITTED_L2 = {"INDEPENDENT"}
+RELEASE_BATCH_ROWS = 64
+RELEASE_SCHEMA = pa.schema(
+    [
+        (TASK_SPEC_COLUMN, pa.string()),
+        ("family", pa.string()),
+        ("benchmark", pa.string()),
+        ("mode", pa.string()),
+        ("roles_json", pa.string()),
+        ("upstream_json", pa.string()),
+        ("l2_verdict", pa.string()),
+        ("license", pa.string()),
+        ("ngram13_overlap", pa.float64()),
+        ("ngram13_overlap_prompt", pa.float64()),
+        ("counterpart_pass_rate", pa.float64()),
+        ("difficulty_band", pa.string()),
+        ("difficulty_trials", pa.int64()),
+        ("solver_passes", pa.list_(pa.bool_())),
+        ("controls_json", pa.string()),
+        ("adversary_json", pa.string()),
+        ("review_json", pa.string()),
+        ("workpiece", pa.string()),
+    ]
+)
 
 
 def record(entry: dict) -> dict:
@@ -118,14 +144,33 @@ def records(index: str) -> Iterator[dict]:
             yield record(entry)
 
 
+def write_release(index: str, output: str) -> int:
+    """Write validated TaskSpec rows and their evidence to one cohort Parquet."""
+    path = StoragePath(output)
+    if path.exists():
+        raise ValueError(f"Release already exists: {output}")
+    if path.parent.key:
+        path.parent.mkdirs()
+    count = 0
+    with atomic_rename(output) as temporary:
+        with (
+            StoragePath(temporary).open("wb") as stream,
+            pq.ParquetWriter(stream, RELEASE_SCHEMA, compression="zstd") as writer,
+        ):
+            for batch in batched(records(index), RELEASE_BATCH_ROWS):
+                writer.write_table(pa.Table.from_pylist(batch, schema=RELEASE_SCHEMA))
+                count += len(batch)
+        if not count:
+            raise ValueError(f"Release contains no rows: {index}")
+    return count
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--index", required=True, help="JSONL index of accepted workpieces and their provenance")
     parser.add_argument("--output", required=True)
     args = parser.parse_args()
-    if StoragePath(args.output).exists():
-        raise ValueError(f"Release already exists: {args.output}")
-    print(_write_parquet(args.output, records(args.index)))
+    print(write_release(args.index, args.output))
 
 
 if __name__ == "__main__":
