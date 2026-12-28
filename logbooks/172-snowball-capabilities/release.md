@@ -207,3 +207,23 @@ The local candidate preview verified the generation file inside the transport bu
 The [East coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-parity) ran [108796990f](https://github.com/marin-community/marin-logbooks/commit/108796990f7644ca02cb075a4571299d4ab56e09). It finished caching the release after one CPU preemption. At 22:07 UTC the first worker still reported `SchedulingGated` with zero attempts at inference. No benchmark request had run.
 
 Use `federated_cluster="cw-rno2a"` in the launch specification for the parity batch and both matched screens. For parity use `name="ih172-release28-parity-reno"` and set the coordinator's cluster constraint to `batch.accelerator.target_cluster` (Reno). Preserve batch priority, the pinned campaign runtime, eight H100s and the checks above. The release preview resolved both task definitions in Reno. Before submitting, confirm that the East worker is still awaiting admission, retire that exact job tree and verify both entries are terminal. Keep the first East cache under its existing expiry policy.
+
+### 2026-12-28 Restore the storage credential path for the release loader
+
+The [first Reno coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-parity-reno) used [42a4e906](https://github.com/marin-community/marin-logbooks/commit/42a4e9069907cc6b7211bcde1ab4fc66a86bc277). The release cache finished with 39 weight shards. The first worker selected the pinned GPU wheel. Both worker attempts failed in RunAI while reading object storage, before registering an endpoint. Neither the observer nor any benchmark ran.
+
+The failure matches [Marin #13142](https://github.com/marin-community/marin/pull/13142). The pinned RunAI 0.16.1 native loader cannot use the credential process now mounted by Iris. Apply just the upstream boto3 environment default to the pinned campaign checkout, leaving the loader, model, GPU topology, compilation and sampling unchanged. Use that same transport for both sides of parity and both scored models. This diagnosis still needs a live load.
+
+```bash
+server=lib/marin/src/marin/inference/vllm_server.py
+git show 6bb206c518ae393baa8f6d53e15fa431b75bd55d --format= -- "$server" | git -C "$policy" apply -
+echo "5993332365a3f0793932f1d3f540f4687b17630046eff739045e7eec7486a896  $policy/$server" | sha256sum -c -
+(
+  cd "$policy"
+  unset UV_PROJECT_ENVIRONMENT VIRTUAL_ENV
+  uv run --no-sync --with pytest-xdist python -m pytest -q -n 0 tests/inference/test_vllm_server.py \
+    -k 'test_vllm_env_allows_large_streamed_checkpoints_to_finish_loading or test_subprocess_environment_overrides_reach_vllm'
+)
+```
+
+Both tests passed. The launch preview verified the file hash inside the Iris workspace bundle and confirmed that the subprocess environment resolves `RUNAI_STREAMER_NO_BOTO3_SESSION=0`. Use the same Reno parity command above with `name="ih172-release28-parity-reno-boto"` after verifying that the failed tree is terminal.
