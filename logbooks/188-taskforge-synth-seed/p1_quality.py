@@ -17,8 +17,9 @@ AUTHORING_CHECKS = (
     "Write a natural request for the solver. Keep all evaluation, grading, exercise, control and label cues private. "
     "Avoid claims that the request is self-contained or contains everything needed. "
     "Do not restrict the solver's background knowledge except in FACTS Grounding and LongBench document work. "
-    "For a reply task, write the canonical worked reply to solution/answer.txt exactly as a solver should answer. "
-    "Record that same reply as a positive check and keep alternate-form and malformed probes separate. "
+    "For a reply task, embed the canonical worked reply in task.json as an inline resources.oracle file at "
+    "solution/answer.txt. A file present only in your work directory is not part of the task. "
+    "Put the exact same reply in a positive reply-only control and keep alternate-form and malformed probes separate. "
     "For multiple choice, use independently plausible options of comparable length, avoid copying the source into an "
     "option, and honor the supplied key position. Match proof grading to a substantive judge rubric. "
 )

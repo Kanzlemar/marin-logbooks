@@ -54,8 +54,8 @@ def main():
             if not any(ROLE_ERROR in reason for reason in getattr(prior, "reasons", ())):
                 continue
             backup = recovery / "before" / f"{cohort}-{rank:02d}"
-            (backup / "workpiece.json").write_bytes(raw)
-            (backup / "status.json").write_bytes((folder / "status.json").read_bytes())
+            (backup / "original-workpiece.json").write_bytes(raw)
+            (backup / "original-status.json").write_bytes((folder / "status.json").read_bytes())
             selected.setdefault(cohort, []).append((rank, str(path)))
     if not selected:
         raise ValueError("The original wave has no terminal developer-role failure to replay")

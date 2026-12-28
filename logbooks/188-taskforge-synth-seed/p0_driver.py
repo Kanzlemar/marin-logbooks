@@ -243,6 +243,7 @@ async def drive(
                 "with the allowed Python image. Use a placed stdio verifier for programming answers."
             )
         if quality_checks:
+            policy["quality.require_canonical_reply"] = True
             policy["quality.document_only"] = family in DOCUMENT_ONLY
             if family in {"longbench-v2", "mrcr"}:
                 policy["quality.context_min_tokens"] = 32_768

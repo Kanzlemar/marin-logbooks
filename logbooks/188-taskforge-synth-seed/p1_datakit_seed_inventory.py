@@ -15,11 +15,22 @@ from rigging.filesystem.storage_path import StoragePath
 PRETRAINING = frozenset(
     {
         "cp/arxiv_abstracts",
-        "cp/pubmed_central",
+        "cp/arxiv_papers",
         "cp/caselaw",
+        "cp/doab",
         "cp/library_of_congress",
+        "cp/libretexts",
+        "cp/oercommons",
+        "cp/peS2o",
+        "cp/peps",
         "cp/pre_1929_books",
+        "cp/pressbooks",
         "cp/project_gutenberg",
+        "cp/public_domain_review",
+        "cp/pubmed",
+        "cp/regulations",
+        "cp/stackexchange",
+        "cp/uk_hansard",
         "cp/wikiteam",
         "numinamath-1.5",
         "starcoder2/documentation",
@@ -48,14 +59,17 @@ def record(kind, name, normalized):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=StoragePath)
+    parser.add_argument("--pretraining-sources", nargs="+", choices=sorted(PRETRAINING))
     args = parser.parse_args()
+    sources = set(args.pretraining_sources) if args.pretraining_sources else PRETRAINING
     rows = []
     for name, source in sorted(all_sources().items()):
-        if name in PRETRAINING:
+        if name in sources:
             rows.append(record("pretraining", name, source.normalized))
-    for name, source in sorted(all_sft_sources().items()):
-        if name.startswith(CHAT_PREFIX):
-            rows.append(record("chat", name, source.chat_steps[-1]))
+    if not args.pretraining_sources:
+        for name, source in sorted(all_sft_sources().items()):
+            if name.startswith(CHAT_PREFIX):
+                rows.append(record("chat", name, source.chat_steps[-1]))
     args.output.write_text(json.dumps(rows, sort_keys=True))
     print("P1_DATAKIT_SEED_INVENTORY", len(rows), sum(row["exists"] for row in rows), flush=True)
     for row in rows:

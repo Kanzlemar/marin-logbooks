@@ -67,12 +67,12 @@ class Population:
             self.sample[index] = seed
 
 
-def near_duplicates(rows):
+def near_duplicates(rows, *, ngram_size=NGRAM):
     text = pa.record_batch({"text": [row["text"] for row in rows]})
     pipeline = [
         dupekit.Transformation.CleanText(input_col="text", output_col="clean"),
         dupekit.Transformation.MinHash(
-            input_col="clean", output_col="signature", num_perms=SIGNATURES, ngram_size=NGRAM, seed=SEED
+            input_col="clean", output_col="signature", num_perms=SIGNATURES, ngram_size=ngram_size, seed=SEED
         ),
     ]
     signatures = dupekit.transform(text, pipeline)["signature"].to_pylist()
@@ -96,7 +96,7 @@ def near_duplicates(rows):
         "flags": int(matched.sum()),
         "rate": float(matched.mean()),
         "matching_pairs": pairs,
-        "ngrams": NGRAM,
+        "ngrams": ngram_size,
         "minhash_permutations": SIGNATURES,
         "similarity_threshold": NEAR_DUPLICATE,
     }

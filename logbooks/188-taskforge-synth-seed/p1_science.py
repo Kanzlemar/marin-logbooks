@@ -1,7 +1,7 @@
 # Copyright The Marin Authors
 # SPDX-License-Identifier: Apache-2.0
 
-"""Build science tasks from a stratified selection of qualified paper records."""
+"""Build disciplinary reasoning tasks from stratified qualified sources."""
 
 import argparse
 
@@ -27,9 +27,11 @@ SPECS = {
         "check must use that exact answer format. Test the grader on a wrong value and a malformed reply."
     ),
     "supergpqa-2500": (
-        "Write a hard scientific or applied mathematics question that requires combining evidence or applying a "
-        "principle. Avoid a trivial calculation or an option that repeats the excerpt. Supply independently "
-        "plausible alternatives of comparable length and honor the prescribed key position."
+        "Write a graduate-level question in the discipline named in the evidence packet. Require an inference "
+        "across facts or an application of a disciplinary principle. Cover defense history and institutions "
+        "through historical analysis. Use scientific and engineering sources for analytical questions about "
+        "benign phenomena. Supply independently plausible alternatives of comparable length, express each "
+        "option independently of the source's wording, and honor the prescribed key position."
     ),
 }
 
@@ -38,10 +40,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("family", choices=tuple(SPECS))
     parser.add_argument("--seed-manifest", type=StoragePath, required=True)
+    parser.add_argument("--output", type=StoragePath, default=REPAIR_OUTPUT)
     args = parser.parse_args()
     rows = qualified_seed_rows(args.seed_manifest, args.family)
     records = ({**authoring_record(row), "excerpt": row["text"]} for row in rows)
-    admit(args.family, records, SPECS[args.family], output=REPAIR_OUTPUT)
+    admit(args.family, records, SPECS[args.family], output=args.output)
 
 
 if __name__ == "__main__":
