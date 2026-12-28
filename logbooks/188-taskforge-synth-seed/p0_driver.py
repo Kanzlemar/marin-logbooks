@@ -127,7 +127,11 @@ async def transport(root):
         provider = TypeAdapter(LLMProviderConfig).validate_python({**base, "model": model})
         async with GlmClient(source, provider, limit_output=False, effort=placement) as client:
             try:
-                reply = await client.complete(messages, LLMPolicy(max_tokens=2048, max_continuations=0, temperature=0))
+                reply = await client.complete(
+                    messages,
+                    LLMPolicy(max_tokens=2048, max_continuations=0, temperature=0),
+                    {"tools": []},
+                )
                 encoded = await client.tokenize({"messages": messages, "add_generation_prompt": True})
             except ModelUnavailable as error:
                 report = {

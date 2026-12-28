@@ -6,7 +6,9 @@ import asyncio
 import json
 from collections import Counter, defaultdict
 
+from iris.client.client import iris_ctx
 from rigging.filesystem.storage_path import StoragePath
+from rigging.timing import Timestamp
 from rolloutengine.models import GradedRollout
 from taskforge.driver import input_key
 from taskforge.effects.events import Resolved, Retrying
@@ -29,11 +31,35 @@ def tokens(event):
     return 0
 
 
+def sandbox_job_peak(prefix: str) -> dict[str, int]:
+    jobs = iris_ctx().client.list_jobs(prefix=prefix)
+    changes = Counter()
+    observed = preemptions = 0
+    now = Timestamp.now()
+    for job in jobs:
+        if not job.job_id.to_wire().rsplit("/", 1)[-1].startswith("shellbox-") or job.started_at is None:
+            continue
+        start = job.started_at.epoch_ms()
+        end = (job.finished_at or now).epoch_ms()
+        if start >= end:
+            continue
+        changes[start] += 1
+        changes[end] -= 1
+        observed += 1
+        preemptions += job.preemption_count
+    running = peak = 0
+    for when in sorted(changes):
+        running += changes[when]
+        peak = max(peak, running)
+    return {"sandbox_jobs": observed, "peak_overlapping_sandbox_jobs": peak, "preemptions": preemptions}
+
+
 async def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", required=True)
     parser.add_argument("--phase", required=True, choices=("agentic", "chat"))
     parser.add_argument("--runs", required=True)
+    parser.add_argument("--job-prefix", help="Iris job prefix for the combined sandbox lifetime measure")
     args = parser.parse_args()
     root = StoragePath(args.root)
     runs = StoragePath(args.runs)
@@ -108,6 +134,8 @@ async def main():
         "transcripts": transcripts,
         "incomplete": incomplete,
     }
+    if args.job_prefix:
+        summary["sandbox_lifetimes"] = sandbox_job_peak(args.job_prefix)
     sample = runs / "sandbox-samples.json"
     if sample.exists():
         summary["sandboxes"] = json.loads(sample.read_text())
