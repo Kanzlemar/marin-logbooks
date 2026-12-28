@@ -3304,3 +3304,20 @@ The [search coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-train
 bash experiments/post_training/capabilities172/serve_transfer.sh --any-region trace28-search scratch/trace28/search.manifest
 uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/search --endpoint ih172-trace28-search-any --receipt scratch/trace28/search.manifest --condition plain --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --baseline scratch/compact27/base ih172-compact27-base-any --mode collect
 ```
+
+## 2026-12-28 Search training improved accuracy but left most search costs intact
+
+On the [search server](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-search-any), the plain checkpoint solved 390 of 544 development questions. It gained 44 and lost four against the release. Of those gains, 41 came from questions the release left unfinished. The paired difference was +7.35 points (bootstrap 95% interval +5.15 to +9.74). Both used 52,778 prompt tokens. Reasoning fell 15.0% to 932,301 tokens and total generation fell to 935,548. On the 346 jointly solved questions, reasoning fell from 330,239 to 233,325. Every reply contained reasoning. The 130 replies that hit the limit all lacked an answer.
+
+| Family | Release correct | Mixed correct | Search correct | Search reasoning | Search at limit |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GSM8K | 244 | 245 | 245 | 78,681 | 0 |
+| Python | 95 | 96 | 96 | 145,790 | 0 |
+| Packing | 4 | 24 | 31 | 358,114 | 65 |
+| Ordering | 7 | 16 | 18 | 349,716 | 65 |
+
+Replacing the discrete examples saved 26,104 tokens across packing and ordering compared with mixed. These families still used 76% of all reasoning. The learned formats rarely appeared verbatim. No packing trace had two consecutive space-separated cost:gain pairs and no ordering trace had two consecutive space-separated six-letter permutations. These checks detect formatting only.
+
+Five prior turns solved 376 (224 GSM8K, 95 Python, 34 packing, 23 ordering). That cost 796,408 reasoning tokens, 799,514 generated tokens and 292,682 input tokens. Of 544 replies, 118 hit the limit. Reasoning on the 323 jointly solved fell from 309,917 to 153,882. This still misses both length targets and loses 20 GSM8K answers. The confirmation set remains sealed.
+
+Next give the same short system message to every question. It names the two trained methods explicitly and requests a careful program trace. The test asks whether a cue can elicit the compact representations learned in training. Keep the question, cap, thinking mode and checkpoint fixed. Run the command above with `--condition turns` or `--condition methods`.

@@ -42,7 +42,13 @@ For calculations, write out every intermediate result. For programs, evaluate ev
 any variables and keep old and new values separate. For optimization, verify feasibility and rule out better
 solutions. For counting, account for every case exactly once. Check the final calculation before answering.
 Follow the user's requested answer format."""
-PROMPTS = {"ledger": LEDGER, "worked": LEDGER + "\n" + EXAMPLES, "accurate": ACCURATE}
+METHODS = """Use these scratchpad methods where applicable. Start immediately with the calculation.
+For subset optimization keep only nondominated (cost,gain) pairs. Start at (0,0). For each option
+merge with its shifted copy under budget and write just one line of cost:gain pairs.
+For ordering, extend each prefix only by unused letters whose prerequisites are met. Prune
+forbidden neighbors immediately. List valid strings grouped by first letter and sum the counts.
+For code trace every update carefully. Otherwise solve normally. Give the requested final answer."""
+PROMPTS = {"ledger": LEDGER, "worked": LEDGER + "\n" + EXAMPLES, "accurate": ACCURATE, "methods": METHODS}
 
 
 # Authored demonstrations unrelated to the evaluation instances. Each is a
