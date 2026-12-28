@@ -175,3 +175,29 @@ with open_iris_client(config_file=config, workspace=policy) as client:
 ```
 
 Run two consecutive batch servers on eight H100s each. Keep TP1, DP8, expert parallelism and a 73,728-token context. Compare the entire response choice including generated IDs for a synthetic arithmetic question at temperature zero, seed 42 and limits 1,024 and 1. Require a complete reasoning span in the first response and a length cutoff in the second. Independently reconcile the observer against client IDs and native usage in each window. Discard individual responses after comparison. These probes contribute no benchmark scores.
+
+### Align the candidate's inference defaults before scoring
+
+The step-31 export still matches the private manifest with SHA-256 `2be998f1dd3ed9fab21bebdc4a701c038a7a6ce37ed6f67b1a1e1b2c3686ade7`. The 79 weight files total 268,315,593,568 bytes. Its generation file requests temperature 0.6, top-p 0.95 and an additional stop token (128008). Its chat template differs too. Leaving those settings in place would confound a weights comparison.
+
+Use the Smartie tokenizer and template at `6783e9743478bd25a9ce03ab3460e84d6a9814b0` for both arms as above. Its tokenizer configuration, chat template, model configuration and generation file matched the shipped release at `adc0078a19a4383bc998fcdb43867b3360baf5f3` byte for byte. The [pinned server](https://github.com/marin-community/vllm/blob/01911be34fac8715347962a8d791ca34a879e01e/vllm/config/model.py) reads special tokens separately from sampling overrides. Supply the whole release generation file to the candidate. Keep the raw checkpoint intact.
+
+```bash
+curl -fsSL https://huggingface.co/open-athena/Marin-Snowball-67B-A2B-v0.1/resolve/adc0078a19a4383bc998fcdb43867b3360baf5f3/generation_config.json -o "$target/generation_config.json"
+echo "fef404c3c02c0c5120a18a55820caac75222b507f27e1aef0e4cd482ba887d73  $target/generation_config.json" | sha256sum -c -
+```
+
+Apply the following to the resolved candidate model before preparing the batch. Keep the instrumented Smartie configuration unchanged. Verify the file digest inside the workspace bundle. Only submit the release screen after parity succeeds, then the candidate after verifying the release records. Use one batch at a time.
+
+```python
+from dataclasses import replace
+from experiments.evaluation.launch import launch_group
+
+options = ("--generation-config", "experiments/evaluation/campaigns/ih172", *model.serve.vllm_extra_args)
+model = replace(model, serve=replace(model.serve, vllm_extra_args=options))
+# Prepare the corresponding 50-item batch with the model above.
+with open_iris_client(config_file=config, workspace=policy) as client:
+    group = launch_group(batch, client)
+```
+
+The local candidate preview verified the generation file inside the transport bundle and the pinned tokenizer revision. Live loading and the scored comparison remain open.
