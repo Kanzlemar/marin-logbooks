@@ -4,10 +4,13 @@
 """Prepare the P1 release worklist and blinded human-review inputs."""
 
 import argparse
+import csv
 import json
 import random
 from collections import Counter, defaultdict
 from hashlib import sha256
+from io import StringIO
+from pathlib import Path
 
 from p1_monitor import snapshot
 from rigging.filesystem.storage_path import StoragePath
@@ -15,10 +18,33 @@ from taskforge.driver import input_key
 from taskforge.model.workpiece import WORKPIECE, Terminal
 
 AUDIT_COUNT = 10
+RUBRIC = Path(__file__).with_name("REVIEWER-RUBRIC.md")
+REVIEW_COLUMNS = (
+    "audit_id",
+    "well_posed",
+    "reference_correct",
+    "grader_robust",
+    "no_answer_leak",
+    "capability_fit",
+    "difficulty_guess",
+    "verdict",
+    "reason",
+)
 
 
 def write(path, record):
     path.write_text(json.dumps(record, sort_keys=True, indent=2))
+
+
+def publish_review_sheet(folder, audit_ids):
+    path = folder / "REVIEW-SHEET.csv"
+    if path.exists():
+        return
+    with StringIO() as sheet:
+        writer = csv.DictWriter(sheet, fieldnames=REVIEW_COLUMNS, lineterminator="\n")
+        writer.writeheader()
+        writer.writerows({"audit_id": identity} for identity in sorted(audit_ids))
+        path.write_text(sheet.getvalue())
 
 
 def main():
@@ -84,17 +110,24 @@ def main():
     release = []
     audit_key = {}
     audit_counts = {}
+    rubric = RUBRIC.read_text()
+    (root / "p1/human-audit/REVIEWER-RUBRIC.md").write_text(rubric)
     for family in sorted(ready):
         pairs = accepted[family]
         release.extend(entry for _, entry in pairs)
         randomizer = random.Random(f"188:{args.phase}:{family}")
         review = randomizer.sample(pairs, min(AUDIT_COUNT, len(pairs)))
         audit_counts[family] = len(review)
+        folder = runs / "human-audit" / family
+        audit_ids = []
         for task, entry in review:
             blind = sha256(f"{args.phase}:{entry['final_digest']}".encode()).hexdigest()[:16]
             task = {field: value for field, value in task.items() if field not in {"id", "source", "labels"}}
-            write(runs / "human-audit" / family / f"{blind}.json", {"audit_id": blind, "task": task})
+            write(folder / f"{blind}.json", {"audit_id": blind, "task": task})
             audit_key[blind] = entry
+            audit_ids.append(blind)
+        (folder / "REVIEWER-RUBRIC.md").write_text(rubric)
+        publish_review_sheet(folder, audit_ids)
     if not args.ready_only:
         write(runs / "pre-release" / "accepted-index.json", release)
     write(runs / "pre-release" / "audit-key.json", audit_key)
