@@ -58,6 +58,25 @@ status: active
 - Result, including failure or restart: Confirmed `#105` trainer probe never ran; confirmed `GrugMoeBridge` + `GrugGPTModel` in `vendor/skyrl/skyrl-train/skyrl_train/models/grug_megatron.py` supports Mochi Hero BF16 checkpoints directly on GB200; confirmed `cw-us-east-08a` is reachable via `--cluster=marin` with 235+ GB200s in SCAVENGER available for BATCH preemption.
 - Decision and next action: Step 1 — run an in-region CPU job to build and freeze the matched Mochi SFT2 strict-loop + non-loop control trace set with exact token-level loop onset and period annotations.
 
+### 2026-12-28 22:01 UTC - Step 1 complete: frozen matched Mochi SFT2 trace set (`v1`)
+
+- Question or hypothesis and reason for trying it: Build a balanced, benchmark- and length-matched corpus of exact verbatim strict-loop traces and non-loop controls (plus pure rambling controls) for Mochi SFT2 (`step-404731`) with exact token-level onset and primitive-period annotations.
+- Published source revision: `f1f0f6b6ca2` (`codex/198-mochi-loop-interp`)
+- Command or material configuration: Iris CPU job `/benfeuer/loopinterp-step1-traces-v2` on `cw-us-east-08a` (`BATCH` priority, 12 vCPU / 48 GB RAM, 5m45s wall time) running `logbooks/198-mochi-loop-interp/scripts/step1_build_trace_set.py` across 15 canonical Mochi SFT2 December-policy chat benchmarks (exact stride-1 64-bit hash + vectorized `arr[P:] == arr[:-P]` primitive-period detector, requiring `run_len >= max(3*P, 64)`). First attempt (`/benfeuer/loopinterp-step1-traces-v1`) failed immediately because the `#115` stage2 verdicts object was not present at `s3://marin-us-east-02a/marin/experiments/mochi-loop-audit/stage2/verdicts_mochi_sft2.jsonl.gz`; v2 made stage2 verdicts optional and used exact token-level detection directly on the canonical FineStore eval archives.
+- External inputs and artifact references:
+  - Frozen trace set: `s3://marin-us-east-08a/marin/experiments/mochi-loop-interp/traces/v1/trace_set.jsonl.gz` (8.15 MB gz; uncompressed SHA-256 `c11047b0efccca1701d44e34bb0d89a1f8faf70b750108fe5f6c6f51e6f1972d`)
+  - Manifest: `s3://marin-us-east-08a/marin/experiments/mochi-loop-interp/traces/v1/manifest.json` (copied locally at `logbooks/198-mochi-loop-interp/step1_manifest.json`)
+  - Intervention prompt bank: `s3://marin-us-east-08a/marin/experiments/mochi-loop-interp/traces/v1/prompts_for_intervention.jsonl.gz`
+- Result, including failure or restart:
+  - **430 frozen traces** (5.23M total eval tokens): **199 matched pairs** (150 train pairs across 11 benchmarks + 49 held-out validation pairs across 4 benchmarks: `gpqa-diamond`, `ifbench`, `imo-proofbench`, `pdbthink`) + **32 rambling-loop traces**.
+  - Tight length matching: strict `eval_len` p10/p50/p90 = `[2536, 10924, 22390]` vs. control `eval_len` = `[2515, 9856, 21921]`.
+  - Period distribution across selected strict loops (`p10/p50/p90 = [12, 234, 2166]`): `p_1_16`: 25, `p_17_64`: 35, `p_65_256`: 45, `p_257_2048`: 68, **`p_gt_2048`: 26**.
+  - Full-scan census across the 15 benchmarks found **1,658 exact verbatim strict loops**; notably, a large fraction have `P > 2048` (`arc-agi-2` 98/261, `imo-answerbench` 50/199, `livecodebench` 35/114, `supergpqa-2500` 44/294, `gpqa-diamond` 24/117 — e.g. `arc-agi-2_pair_004` repeats a `P=3064`-token block 36.7× verbatim for 112,543 tokens).
+- Interpretation and limitations:
+  - Because Mochi's 36 local layers have a hard 2,048-token sliding window, **periods `P > 2048` cannot be copied by local layers at all** — they provide a natural architectural test isolating the 12 global no-RoPE layers (`3, 7, ..., 47`).
+  - All 15 chat benchmarks stored text rather than `rolloutengine` token IDs in `result_blob`, so tokens were reconstructed via the exact SFT2 checkpoint tokenizer and chat template (`enable_thinking=True`).
+- Decision and next action: Step 2 — launch 4× `gb200-4x` (16 GB200 GPUs, NVLink-domain coscheduled, `BATCH` priority, `TP=1, PP=1, CP=1, EP=16`, BF16, `torch.no_grad()`) teacher-forced Megatron forward pass over all 430 frozen traces.
+
 ## Final decision
 
 - Pending.
