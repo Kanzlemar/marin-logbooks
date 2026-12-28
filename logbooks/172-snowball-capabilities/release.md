@@ -87,3 +87,21 @@ for file in "$RELEASE_CONFIG" "$CANDIDATE_CONFIG"; do
     --evalchemy-config "$EVALCHEMY_CONFIG_DIR/gsm8k-0shot.yaml"
 done
 ```
+
+## 2026-12-28 Count reasoning tokens before text cleanup
+
+The release template emits special tokens 128002 and 128003 around reasoning. In a local tokenizer check, decoding with special tokens skipped joined the reasoning and final text with no boundary. Counting the decoded answer alone can miss the entire trace. The pinned campaign measures all generated tokens through vLLM's cumulative counters. That total includes tokens the grader never sees.
+
+Use [the pinned vLLM output processor](https://github.com/marin-community/vllm/blob/01911be34fac8715347962a8d791ca34a879e01e/vllm/v1/engine/output_processor.py) on both sides. The research meter reads each completed request's retained token IDs at the statistics callback. The [detokenizer](https://github.com/marin-community/vllm/blob/01911be34fac8715347962a8d791ca34a879e01e/vllm/v1/engine/detokenizer.py) retains the final stop ID even when the text omits it. Count delimiter and stop IDs toward generation. Count only tokens inside reasoning spans toward reasoning, including unfinished spans up to cutoff. Count malformed boundaries separately. Keep requests, outputs, IDs and individual counts out of logs.
+
+Run the following from the research branch to stage the observer in the pinned launch checkout. The observer adds a single middleware argument to both model configurations for a separate instrumented screen. It changes the serving configuration, so record the difference from the uninstrumented policy and check response parity before interpreting the result.
+
+```bash
+meter=experiments/post_training/capabilities172/release_meter.py
+install -m 644 "$meter" "$POLICY_ROOT/experiments/evaluation/campaigns/ih172_release_meter.py"
+uv run --no-sync python -m pytest experiments/post_training/capabilities172/test_release_meter.py
+```
+
+Append `--middleware` and `experiments.evaluation.campaigns.ih172_release_meter.ReleaseMeter` to `serve.vllm_extra_args` in each screen configuration. Otherwise use the paired preview above. Verify the promoted wheel, tokenizer IDs and middleware import on the actual workers. Use the observer only in the evaluated server. Keep the judge separate. The module observes completion of the original statistics method in that process and forwards the existing responses. It relies on a private method specific to this wheel. Test integration with the live server before expanding beyond the screen.
+
+Compare the numeric `IH172_USAGE` snapshots at isolated evaluation boundaries with the controller record using `release_meter.window(before, after, record)`. Require the same server lifetime and an exact match of both generated-token deltas with the campaign count. Never select scrape pairs by score or use a partial run. Missing boundaries, ambiguous spans, unmatched aborts, counter resets or incomplete coverage leave the cost claim unresolved. Inspect requests with no reasoning against the task's thinking mode. The meter provides totals only. Inspect private records separately for paired successes.
