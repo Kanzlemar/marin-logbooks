@@ -6,6 +6,8 @@
 import argparse
 import json
 import math
+import multiprocessing
+import sys
 import time
 from itertools import batched
 from pathlib import Path
@@ -46,8 +48,12 @@ def main():
     score.add_argument("plan", type=Path)
     score.add_argument("result", type=Path)
     args = parser.parse_args()
+    # The isolated interpreter omits the script directory. Spawned ranks need this
+    # local module for vLLM's worker_cls import.
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     if args.command == "check":
         import torch  # noqa: PLC0415 - isolated GPU worker only
+        from qwen_fp8 import check_fp8  # noqa: PLC0415 - isolated GPU worker only
         from vllm.platforms import current_platform  # noqa: PLC0415 - isolated GPU worker only
 
         print(
@@ -65,10 +71,16 @@ def main():
             if torch.ones(16, device=f"cuda:{rank}").sum().item() != 16:
                 raise RuntimeError(f"CUDA check failed on device {rank}")
         print("verified vLLM and CUDA on all ranks", flush=True)
+        probe = multiprocessing.get_context("spawn").Process(target=check_fp8)
+        probe.start()
+        probe.join()
+        if probe.exitcode != 0:
+            raise RuntimeError(f"FP8 conversion probe failed with exit code {probe.exitcode}")
         return
 
     engine = LLM(
         model=args.model,
+        worker_cls="qwen_fp8.QwenWorker",
         tensor_parallel_size=TP_SIZE,
         max_model_len=MAX_LEN,
         language_model_only=True,
