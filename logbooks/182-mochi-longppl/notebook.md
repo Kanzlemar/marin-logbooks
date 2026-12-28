@@ -706,3 +706,13 @@ python -m logbooks.169-mochiko-context.measure \
   --qk 1.48 --log-scale 16384 .20 1 --sources "$source" --batch-tokens 16384 \
   --token-losses --conditions 4k 64k full
 ```
+
+### Paired analysis procedure
+
+Run from the research branch after fetching all 96 score files into the score directory and the two #169 65K parent score files into the previous directory. The parent enters the descriptive trajectory only. It is shared by every seed. The first seed contributes the four early checkpoints separately. The primary comparisons use only the common checkpoints and matched data seeds.
+
+```bash
+uv run --no-sync python -m logbooks.182-mochi-longppl.seed_curves --scores scratch/lp182/paired/scores --corpus /tmp --previous scratch/scores > scratch/lp182/paired/results.json
+```
+
+For each seed take the paired treatment difference at each measured update, then average the three differences. Estimate the early log-token shift as mean treatment gain advantage at 32 and 64 divided by the ordinary change over that doubling. If the ordinary slope is positive, report 2 raised to this shift. Score the fixed-shift prediction by taking the mean absolute error of this constant gain difference at 128 and 254, compared with zero. For observed equivalents only interpolate between adjacent ordinary saves with rising gains, returning no estimate outside that bracket. A positive advantage at the last measurement will therefore have no measured speed estimate. Check each sample’s per-token sums, model, context settings and identity against the frozen source. All 26 offline #182 tests passed.
