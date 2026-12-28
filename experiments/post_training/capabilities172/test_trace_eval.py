@@ -1,7 +1,13 @@
 # Copyright The Marin Authors
 # SPDX-License-Identifier: Apache-2.0
 
-from experiments.post_training.capabilities172 import compact_general, gsm_transfer, trace_eval
+from experiments.post_training.capabilities172 import (
+    compact_general,
+    gsm_transfer,
+    trace_calibration,
+    trace_eval,
+    trace_math,
+)
 from experiments.post_training.capabilities172 import transfer_client as client
 
 
@@ -52,3 +58,13 @@ def test_soft_preference_keeps_release_prompt_and_limits_but_cannot_resume_plain
     assert client._panel_identity(biased.tasks, model, biased.budget, "endpoint") != client._panel_identity(
         original.tasks, model, original.budget, "endpoint"
     )
+
+
+def test_calibration_uses_new_questions_without_reusing_panel_items():
+    prior = compact_general.algorithmic() + compact_general.algorithmic("trace28-confirm")
+    seen = {p.messages[0]["content"] for p in prior}
+    seen.update(q for q, _, _ in trace_math.examples(512))
+    probe = trace_calibration.practice()
+    assert all(p.messages[0]["content"] not in seen for p in probe)
+    assert len({p.messages[0]["content"] for p in probe}) == 16
+    assert all(p.target.isdecimal() for p in probe)

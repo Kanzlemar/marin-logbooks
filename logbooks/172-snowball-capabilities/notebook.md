@@ -3180,3 +3180,28 @@ If the demonstration policy misses the target or the endpoint omits its examples
 ```bash
 uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/release --endpoint ih172-trace28-release-any  --condition close4 --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --baseline scratch/compact27/base ih172-compact27-base-any --mode collect
 ```
+
+## 2026-12-28 Prior turns reduced output but added more input
+
+The [five demonstration exchanges](https://github.com/marin-community/marin-logbooks/blob/74ba36922799b58864e41d2077cccf3651e7a8d6/experiments/post_training/capabilities172/trace_eval.py) passed the rendering check. A separate practice request used exactly the expected 474 input tokens. Every evaluation request added exactly 441 tokens relative to the release.
+
+The model solved 362 of 544 questions, gaining 21 and losing nine against the release. The gain was 2.2 percentage points (paired 95% interval +0.2 to +4.2). Of the 21 gains, 16 came from questions where the release reached the limit. The demonstrations left 163 unfinished responses. Reasoning fell by 7.6% to 1,013,034 tokens, or 154 fewer per question (paired 95% interval 117 to 191 fewer). On 341 jointly correct pairs, reasoning fell from 324,525 to 265,797 tokens. All replies included reasoning.
+
+| Family | Release correct | Prior turns correct | Release reasoning | Prior turns reasoning |
+| --- | ---: | ---: | ---: | ---: |
+| GSM8K | 244 | 243 | 118,860 | 88,494 |
+| Python | 95 | 95 | 207,687 | 183,172 |
+| Packing | 4 | 11 | 386,549 | 376,915 |
+| Ordering | 7 | 13 | 383,713 | 364,453 |
+
+Total generation fell from 1,103,619 to 1,014,773 tokens. Input rose from 52,778 to 292,682 tokens. The demonstrations add 151,058 tokens to combined input and output. This tally treats tokens equally and does not estimate latency, prefix caching benefits or dollar cost. All intervals here are exploratory across questions on a panel used for development.
+
+## 2026-12-28 A four-logit preference produced little change
+
+[Close4](https://github.com/marin-community/marin-logbooks/blob/5e74313bbe6a2745de5a10052c777977adada341/experiments/post_training/capabilities172/trace_eval.py) used 1,093,721 reasoning tokens, down 0.3% from the release. The mean reduction was six tokens per question (95% interval from 21 more to 33 fewer). It solved 352 of 544 with 13 gains and 11 losses (accuracy change +0.4 percentage points, 95% interval −1.3 to +2.0). The counts were 244 GSM8K, 95 Python, seven packing and six ordering. Reasoning on the 339 jointly correct pairs barely changed, from 313,370 to 313,482 tokens. The input used the same 52,778 tokens, total generation used 1,100,155, and 178 replies hit the cap. All replies contained reasoning.
+
+Before allocating another full panel, test preferences of 0, 8, 12 and 16 on four new instances from each of arithmetic, Python, packing and ordering. Check for missing reasoning, unfinished answers and generation outside the parsed spans. A strong preference can repeatedly emit the delimiter instead of shortening a useful calculation. Use this small screen to reject broken behavior. It cannot establish accuracy on its own.
+
+```bash
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_calibration scratch/trace28/release --endpoint ih172-trace28-release-any --tokenizer scratch/tokenizer/tokenizer.json --mode collect
+```
