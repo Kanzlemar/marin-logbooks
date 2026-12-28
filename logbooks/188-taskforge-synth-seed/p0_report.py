@@ -84,6 +84,9 @@ async def main():
                     if isinstance(event.request, SolverRollout):
                         counts[f"harness:{event.request.spec.harness}"] += 1
     summary = {"phase": args.phase, "families": here, "cohorts": receipt, "transcripts": transcripts}
+    sample = runs / "sandbox-samples.json"
+    if sample.exists():
+        summary["sandboxes"] = json.loads(sample.read_text())
     if receipt:
         wall = max(item["finished"] for item in receipt) - min(item["started"] for item in receipt)
         completions = sum(counts["completion_tokens"] for counts in here.values())

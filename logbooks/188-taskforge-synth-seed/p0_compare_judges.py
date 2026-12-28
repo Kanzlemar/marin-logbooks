@@ -77,8 +77,8 @@ async def main():
             "hosted_status": two.status,
             "served_reward": one.reward,
             "hosted_reward": two.reward,
-            "served_transport": bool((one.detail or {}).get("transport_attempts")),
-            "hosted_transport": bool((two.detail or {}).get("transport_attempts")),
+            "served_transport": (one.detail or {}).get("model") == SERVED,
+            "hosted_transport": (two.detail or {}).get("model") == HOSTED,
             "seconds": time.monotonic() - started,
         }
         rows.append(row)
