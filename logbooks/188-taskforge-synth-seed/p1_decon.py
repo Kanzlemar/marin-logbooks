@@ -70,6 +70,8 @@ def prepare(runs, references):
         workpiece = WORKPIECE.validate_json(StoragePath(entry["workpiece"]).read_bytes())
         if workpiece.submission is None or workpiece.submission.digest != entry["final_digest"]:
             raise ValueError("Accepted submission changed during preparation")
+        source = StoragePath(entry["proposal"].removesuffix(".proposal.json") + ".resources/exemplar-ids.json")
+        exemplar_ids = read(source) if source.exists() else []
         seeds.append(
             {
                 "id": entry["workpiece"],
@@ -77,6 +79,7 @@ def prepare(runs, references):
                 "text": task_text(workpiece.submission.task),
                 "repair": entry["family"] == "pdbthink",
                 "repository": None,
+                "exemplars": exemplar_ids,
             }
         )
     write(output / "seed-screen-input.json", seeds)
@@ -86,14 +89,17 @@ def prepare(runs, references):
     refs = {row["id"]: row["text"] for entry in manifest["benchmarks"] for row in reference_rows(references, entry)}
     pairs = []
     for seed, match in zip(seeds, matches, strict=True):
-        for result in match["matches"]:
-            ref = refs[result["reference"]]
+        paired = {result["reference"]: result["score"] for result in match["matches"]}
+        for reference in seed["exemplars"]:
+            paired.setdefault(reference, None)
+        for reference, similarity in paired.items():
+            ref = refs[reference]
             excerpt = windows(seed["text"], ref)
             pairs.append(
                 {
                     "seed": seed["id"],
-                    "reference": result["reference"],
-                    "similarity": result["score"],
+                    "reference": reference,
+                    "similarity": similarity,
                     "eval_text": windows(ref, excerpt),
                     "document_excerpt": excerpt,
                 }

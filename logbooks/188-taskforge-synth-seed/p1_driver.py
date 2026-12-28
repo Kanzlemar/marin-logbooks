@@ -43,6 +43,7 @@ def groups(root, phase, families):
             samples = (root / "p1/agentic-seeds-v1" / family,)
         else:
             samples = (
+                root / "p1/chat-final-v1" / family,
                 root / "p1/chat-specialized-v1" / family,
                 root / "p1/chat-supplement-v2" / family,
                 root / "p1/chat-supplement-v1" / family,

@@ -91,7 +91,9 @@ def record(entry: dict) -> dict:
         "difficulty_band": difficulty.band.name if difficulty is not None else None,
         "difficulty_trials": difficulty.measured_trials if difficulty is not None else None,
         "solver_passes": [
-            trial.grade is not None and passed(trial.grade) for result in evidence for trial in result.solver
+            trial.cause is None and trial.grade is not None and passed(trial.grade)
+            for result in evidence
+            for trial in result.solver
         ],
         "controls_json": json.dumps([item["controls"] for item in rounds], sort_keys=True),
         "adversary_json": json.dumps([item["adversary"] for item in rounds], sort_keys=True),
