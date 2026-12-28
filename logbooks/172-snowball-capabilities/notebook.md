@@ -3295,3 +3295,12 @@ bash experiments/post_training/capabilities172/run_compact.sh search preview e04
 ```
 
 Use `submit` in place of `preview` for the batch run. Check both jobs, all 32 losses and the step-31 export as before.
+
+## 2026-12-28 The search checkpoint passed verification
+
+The [search coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-train-search-e0458a981fcb) and [trainer](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-train-search-e0458a981fcb%2Frun_levanter_train_lm-1411cec0) succeeded with no failures or preemptions. All four trainer tasks completed in under 38 minutes. Finelog contained 32 distinct finite step losses, from 0.62191 to 0.21753, with one repeated measurement. The step-31 export passed the same configuration, tensor name, shard coverage and size checks. It has 79 weight files totaling 268,315,593,568 bytes. The XLA coordination warning appeared again at shutdown after a successful save. Manifest SHA-256 `356dc872d81840adaff73515256a7f2d96763c55c2714a06f60b9b2edbb60421`. [Training source](https://github.com/marin-community/marin-logbooks/blob/1267bb4dd5ff4dc0b0e7852a56c554f0b72b2ec7/experiments/post_training/capabilities172/trace_sft.py).
+
+```bash
+bash experiments/post_training/capabilities172/serve_transfer.sh --any-region trace28-search scratch/trace28/search.manifest
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/search --endpoint ih172-trace28-search-any --receipt scratch/trace28/search.manifest --condition plain --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --baseline scratch/compact27/base ih172-compact27-base-any --mode collect
+```
