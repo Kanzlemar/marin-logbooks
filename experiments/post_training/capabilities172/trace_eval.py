@@ -37,7 +37,12 @@ n 0 1 2 3 4 5 6
 f 1 1 2 3 5 8 13"""
 END_THINK_ID = 128003
 END_BIASES = {"close4": 4.0}
-PROMPTS = {"ledger": LEDGER, "worked": LEDGER + "\n" + EXAMPLES}
+ACCURATE = """Prioritize accuracy. Take enough time in your scratchpad to solve the problem completely.
+For calculations, write out every intermediate result. For programs, evaluate every condition before updating
+any variables and keep old and new values separate. For optimization, verify feasibility and rule out better
+solutions. For counting, account for every case exactly once. Check the final calculation before answering.
+Follow the user's requested answer format."""
+PROMPTS = {"ledger": LEDGER, "worked": LEDGER + "\n" + EXAMPLES, "accurate": ACCURATE}
 
 
 # Authored demonstrations unrelated to the evaluation instances. Each is a

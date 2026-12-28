@@ -3229,3 +3229,19 @@ The step-47 HF export contained 79 nonempty shards totaling 268,315,593,568 byte
 bash experiments/post_training/capabilities172/serve_transfer.sh --any-region trace28-ledger scratch/trace28/ledger.manifest
 uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/ledger --endpoint ih172-trace28-ledger-any --receipt scratch/trace28/ledger.manifest --condition plain --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --baseline scratch/compact27/base ih172-compact27-base-any --mode collect
 ```
+
+## 2026-12-28 Synthetic training cut length more than sixfold and lost 111 answers
+
+The [verified synthetic checkpoint](#2026-12-28-the-synthetic-checkpoint-passed-verification) crossed both length targets and failed the accuracy criteria. Keep the confirmation data sealed. All 544 first replies included reasoning. Prompt length was unchanged. Reasoning fell from 1,096,809 to 170,422 tokens (6.44× shorter). Total generation fell from 1,103,619 to 173,136 (6.37× shorter). Median reasoning fell from 1,805 to 107 tokens. Even the 233 jointly correct responses used 116,470 versus 21,321 reasoning tokens, but these were mainly arithmetic.
+
+| Family | Release correct | Synthetic correct | Synthetic reasoning | Synthetic at limit |
+| --- | ---: | ---: | ---: | ---: |
+| GSM8K | 244 | 224 | 22,037 | 0 |
+| Python | 95 | 12 | 27,601 | 1 |
+| Packing | 4 | 1 | 49,549 | 7 |
+| Ordering | 7 | 2 | 71,235 | 15 |
+| All | 350 | 239 | 170,422 | 23 |
+
+The model gained six answers and lost 117. The accuracy change was −20.4 percentage points (paired 95% interval −23.0 to −18.0). Among the 96 Python replies, 95 were decimal integers and the remaining one had no visible answer. Relaxing the format to take the last integer still gives 12 correct. The model finished many more questions but often made calculation errors.
+
+Adding the [prior turns](#2026-12-28-prior-turns-reduced-output-but-added-more-input) reduced reasoning further to 96,139 tokens and generation to 98,456. Correct answers fell to 224 (209 arithmetic, 11 Python, two packing and two ordering). Six hit the limit. All had a reasoning span. Now test whether an accuracy cue requesting explicit intermediate values recovers correct answers within the original 4,096-token cap. Use the [same evaluation command](#2026-12-28-the-synthetic-checkpoint-passed-verification) with `--condition turns` and `--condition accurate`, respectively.
