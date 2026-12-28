@@ -97,4 +97,40 @@ Among `wrong_ordinal` failures, share picking the **last** matching needle (mean
 
 1. Snowball v0.1 and v0.2 exhibit the exact same recency-collapse ordinal-binding failure as Mochi, and even more severely on early ordinals (v0.2 scores 0.0% ≥0.9 on 1st/3rd/4th of 8 needles, vs 35.8% on 8th of 8).
 2. Existing v0.2 RL did not improve ordinal binding over v0.2 SFT (0.2926 → 0.2842), and v0.2 also shows a 64K drop (0.324 at 32K → 0.176 at 64K), supporting the two-target test (`#162` LCE r4 checkpoint + v0.2/v0.25).
-3. `#162` `2026.12.23-r4` (`s3://marin-us-east-02a/marin/lcemix/mix/2026.12.23-r4/data-262k.json`) exposes 164 Levanter `flat_cache` components under `s3://marin-us-east-02a/marin/lcemix/caches-r4/2026.12.23/` spanning prose (`a/`), single-file code (`b1/`), cross-repo contexts (`crossrepo/`), and replay (`d/`), tokenized with the manifest's tokenizer. Next: inspect the `flat_cache` reader and build the Step 2 ordinal-binding dataset generator in-region.
+3. `#162` `2026.12.23-r4` (`s3://marin-us-east-02a/marin/lcemix/mix/2026.12.23-r4/data-262k.json`) exposes 164 Levanter `flat_cache` components under `s3://marin-us-east-02a/marin/lcemix/caches-r4/2026.12.23/` spanning prose (`a/`), single-file code (`b1/`), cross-repo contexts (`crossrepo/`), and replay (`d/`), tokenized with `marin-community/marin-tokenizer`.
+
+### 2026-12-28 — Step 2 complete: `#162` r4 dataset build (8,000 train + 600 eval) and verifyit grader verification
+
+- Probe job: `/benfeuer/lc-ordinality-probe-r4` (interactive CPU on `cw-us-east-02a`, 52s, succeeded). Confirmed `marin-community/marin-tokenizer`, verified `starcoder2_ir_python` is LLVM IR while `crossrepo/prod_v1_band_topup` and `crossrepo/prod_v1_topup` contain clean `File: <path>` multi-file Python repositories.
+- Build job: `/benfeuer/lc-ordinality-build-v1` (BATCH CPU on `cw-us-east-02a`, 16 CPU / 64 GB RAM, 1h39m, succeeded; source `60357705feb`).
+- Artifacts: `s3://marin-us-east-02a/marin/rl-data/lc-ordinality/2026.12.28-v1/`:
+  - `train.parquet` (8,000 rows, [Filer](https://filer.marina.oa.dev/#s3%3A%2F%2Fmarin-us-east-02a%2Fmarin%2Frl-data%2Flc-ordinality%2F2026.12.28-v1%2Ftrain.parquet))
+  - `eval.parquet` (600 rows, [Filer](https://filer.marina.oa.dev/#s3%3A%2F%2Fmarin-us-east-02a%2Fmarin%2Frl-data%2Flc-ordinality%2F2026.12.28-v1%2Feval.parquet))
+  - `teacher_sample_400.parquet` (400 stratified rows, [Filer](https://filer.marina.oa.dev/#s3%3A%2F%2Fmarin-us-east-02a%2Fmarin%2Frl-data%2Flc-ordinality%2F2026.12.28-v1%2Fteacher_sample_400.parquet))
+  - `build_report.json` ([Filer](https://filer.marina.oa.dev/#s3%3A%2F%2Fmarin-us-east-02a%2Fmarin%2Frl-data%2Flc-ordinality%2F2026.12.28-v1%2Fbuild_report.json))
+
+#### Composition (strictly document-disjoint: 2,716 train source docs vs 279 eval source docs, 0 overlap)
+
+| Split | Total | Inserted / Mined | Doc / Chat / Agent-trace | `count` / `kth` / `kth_from_last` / `relative` / `ordered_list` | `8k` / `16k` / `32k` / `64k` / `128k` | Early-half ord | Last-ord share |
+| --- | ---: | --- | --- | --- | --- | ---: | ---: |
+| `train` | 8,000 | 4,800 / 3,200 | 3,286 / 2,423 / 2,291 | 1,418 / 2,261 / 1,468 / 1,395 / 1,458 | 1,702 / 2,070 / 2,172 / 1,541 / 515 | 67.0% | 6.7% |
+| `eval` | 600 | 360 / 240 | 259 / 172 / 169 | 107 / 173 / 100 / 118 / 102 | 112 / 154 / 168 / 125 / 41 | 70.1% | 4.9% |
+| `teacher_400` | 400 | 202 / 198 | 132 / 137 / 131 | 79 / 81 / 81 / 80 / 79 | 80 / 82 / 81 / 82 / 75 | 66.9% | 6.6% |
+
+Instance counts span `2..16`; inserted placements are balanced across `spread` (1,600), `clustered` (1,594), and `late_heavy` (1,606); domains span prose (3,493), crossrepo (3,380), and code (1,127).
+
+#### Programmatic `verifyit` `ExactSpec` grader verification (0 failures across all 8,600 rows)
+
+| Baseline / Check | Train (8,000) | Eval (600) | Contract |
+| --- | --- | --- | --- |
+| Oracle bare (`gold`) | 8,000 / 8,000 (100.0%) | 600 / 600 (100.0%) | Must be 1.0 |
+| Oracle `\boxed{gold}` | 8,000 / 8,000 (100.0%) | 600 / 600 (100.0%) | Must be 1.0 |
+| Oracle prose + `\boxed{gold}` | 8,000 / 8,000 (100.0%) | 600 / 600 (100.0%) | Must be 1.0 |
+| Empty reply | 8,000 / 8,000 score 0.0 | 600 / 600 score 0.0 | Must be 0.0 |
+| Copy last instance | 343/343 = 1.0 when gold; 7,657/7,657 = 0.0 when not (4.29% overall) | 19/19 = 1.0; 581/581 = 0.0 (3.17% overall) | 1 iff coincides |
+| Copy random instance | 1,429/1,429 = 1.0 when gold; 6,571/6,571 = 0.0 when not (17.86% overall) | 110/110 = 1.0; 490/490 = 0.0 (18.33% overall) | 1 iff coincides |
+| Copy near-miss distractor | 6,608 / 6,608 score 0.0 | 492 / 492 score 0.0 | Must be 0.0 |
+| Ordered-list reversed | 1,458 / 1,458 score 0.0 | 102 / 102 score 0.0 | Must be 0.0 |
+| Ordered-list truncated | 1,458 / 1,458 score 0.0 | 102 / 102 score 0.0 | Must be 0.0 |
+
+Next: run the teacher solvability audit on `teacher_sample_400.parquet` using surplus MRCR-strong `#155`/`#188` teacher routes (Inkling 2 Small, GLM-5.3, Mistral 5 Flash) at low concurrency, audit any all-teacher failures, and fix any defects before HF upload, RL source declaration PR, and full RL launch.
