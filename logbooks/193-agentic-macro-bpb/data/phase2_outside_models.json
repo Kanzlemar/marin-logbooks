@@ -1,0 +1,1621 @@
+{
+  "source_december_matrix": "marin-community/marin-logbooks logbooks/13731-big-mochi-evals/evidence/matrix.csv@c9baa542c2ebd5be254e5ef616f30ad2fc83c125",
+  "source_october_scores": "marin-community/marin#10283 gist b7deea3a2eaec1642a56c0d67ba1e41a/scores_with_95ci.csv",
+  "source_hublot_155": "s3://marin-rno2a/marin/users/benfeuer/seedtasks/{rollouts-20261222-agentic-v2,rollouts-20261222/nonagentic_chat}/rollouts",
+  "snowball_v01_october_scores": {
+    "math500": 96.2,
+    "humanevalplus": 87.2,
+    "mbppplus": 77.5,
+    "olympiadbench": 31.3,
+    "gsm8k-0shot": 91.4,
+    "winogrande": 76.7,
+    "boolq": 83.2,
+    "truthfulqa": 48.6758,
+    "aime24": 73.0,
+    "mmlu-pro": 73.6,
+    "gpqa-diamond": 63.5,
+    "cruxeval": 69.125,
+    "ifbench": 30.0,
+    "mrcr": 22.1439,
+    "NUPA": 66.8,
+    "swebench-verified": 24.3461,
+    "ot-tblite-recovery": 19.6205,
+    "tb2-recovery": 9.8485,
+    "ds-1000-local": 23.5,
+    "bfclparity-pi": 34.1,
+    "bixbench-pi": 9.3,
+    "tau3-pi": 9.6,
+    "SOTOPIA-hard": 66.9286,
+    "oct_agent_8_mean": 24.6555,
+    "oct_core_4_mean": 19.3288,
+    "oct_all_23_mean": 51.6343
+  },
+  "api_only_excluded": [],
+  "deduped_already_in_step1": [
+    "marin-snowball-67b-a2b-v0.1 (snowball-v0.1; also October Snowball-Smartie-RL-2026.10.15.32-step14)",
+    "mochi-sft-step400407 (mochi-sft-400407)"
+  ],
+  "models": [
+    {
+      "id": "muse-glimmer-30b",
+      "cohorts": [
+        "december_baseline"
+      ],
+      "yaml_path": "experiments/evaluation/serve/models/meta-models/Muse-Glimmer-30B.yaml",
+      "vllm_release_path": null,
+      "weights": "meta-models/Muse-Glimmer-30B",
+      "revision": "cec94fcfd6512f2cfe708138c32533b346ea4f69",
+      "cluster": "cw-rno2a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 2
+        }
+      },
+      "december_scores": {
+        "tb2": 48.6891,
+        "swebench-pro-hard": 37.2549,
+        "swebench-science": 19.4915,
+        "gpqa-diamond": 82.8283,
+        "supergpqa-2500": 60.0,
+        "arc-agi-2": 12.5,
+        "genomeqa": 51.1667,
+        "pdbthink": 74.4152,
+        "frontierscience-olympiad": 71.7172,
+        "frontierscience-research": 15.0,
+        "imo-proofbench": 34.881,
+        "facts-grounding-v2": 64.7196,
+        "simpleqa-verified": 14.3,
+        "mrcr": 67.3491,
+        "ds-1000": 82.0,
+        "swebench-multilingual": 74.0,
+        "ot-tblite": 70.5191,
+        "multichallenge": 66.5414,
+        "longbench-v2": 58.2505,
+        "ifbench": 76.3333,
+        "physics-verified": 76.412,
+        "livecodebench": 76.9668,
+        "imo-answerbench": 79.8872,
+        "agent_6_mean": 55.3258,
+        "all_23_mean": 57.1836
+      },
+      "october_scores": null,
+      "hublot_155": null,
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "nvidia-nemotron-3.5-super-vl-120b-a12b-bf16",
+      "cohorts": [
+        "december_baseline"
+      ],
+      "yaml_path": "experiments/evaluation/serve/models/nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16.yaml",
+      "vllm_release_path": null,
+      "weights": "nvidia/NVIDIA-Nemotron-3.5-Super-VL-120B-A12B-BF16",
+      "revision": "fb0ee0bc6b3f70342afd8d84cb80dbadbaa8a1fe",
+      "cluster": "cw-rno2a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 4
+        }
+      },
+      "december_scores": {
+        "tb2": 51.3109,
+        "swebench-pro-hard": 37.2549,
+        "swebench-science": 23.7288,
+        "gpqa-diamond": 85.5219,
+        "supergpqa-2500": 63.4,
+        "arc-agi-2": 2.9167,
+        "genomeqa": 48.1833,
+        "pdbthink": 78.2164,
+        "frontierscience-olympiad": 66.0,
+        "frontierscience-research": 6.6667,
+        "imo-proofbench": 60.1786,
+        "facts-grounding-v2": 41.1215,
+        "simpleqa-verified": 16.6,
+        "mrcr": 36.508,
+        "ds-1000": 77.5,
+        "swebench-multilingual": 64.0,
+        "ot-tblite": 70.6891,
+        "multichallenge": 60.9023,
+        "longbench-v2": 61.2326,
+        "ifbench": 70.0,
+        "physics-verified": 82.7243,
+        "livecodebench": 88.6256,
+        "imo-answerbench": 73.3709,
+        "agent_6_mean": 54.0806,
+        "all_23_mean": 55.0718
+      },
+      "october_scores": null,
+      "hublot_155": null,
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "nvidia-nemotron-3-super-120b-a12b-bf16",
+      "cohorts": [
+        "december_matrix_extra"
+      ],
+      "yaml_path": "logbooks/193-agentic-macro-bpb/configs/models/NVIDIA-Nemotron-3-Super-120B-A12B-BF16.yaml",
+      "vllm_release_path": null,
+      "weights": "nvidia/NVIDIA-Nemotron-3-Super-120B-A12B-BF16",
+      "revision": "2dc98e2afe4face0e4ce40972a915c45368bd34a",
+      "cluster": "cw-rno2a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 4
+        }
+      },
+      "december_scores": {
+        "tb2": 30.3371,
+        "swebench-pro-hard": 7.8431,
+        "swebench-science": 12.7119,
+        "gpqa-diamond": 81.6498,
+        "supergpqa-2500": 56.8,
+        "arc-agi-2": 0.8333,
+        "genomeqa": 46.7,
+        "pdbthink": 58.1871,
+        "frontierscience-olympiad": 58.0,
+        "frontierscience-research": 13.3333,
+        "imo-proofbench": 28.75,
+        "facts-grounding-v2": 21.2617,
+        "simpleqa-verified": 14.4,
+        "mrcr": 42.7026,
+        "ds-1000": 75.5,
+        "swebench-multilingual": 43.0,
+        "ot-tblite": 53.7314,
+        "multichallenge": 54.1353,
+        "longbench-v2": 49.1054,
+        "ifbench": 70.0,
+        "physics-verified": 71.4286,
+        "livecodebench": 85.6872,
+        "imo-answerbench": 76.2531,
+        "agent_6_mean": 37.1872,
+        "all_23_mean": 45.7544
+      },
+      "october_scores": null,
+      "hublot_155": null,
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "qwen3.8-27b",
+      "cohorts": [
+        "december_baseline"
+      ],
+      "yaml_path": "experiments/evaluation/serve/models/Qwen/Qwen3.8-27B.yaml",
+      "vllm_release_path": null,
+      "weights": "Qwen/Qwen3.8-27B",
+      "revision": "37561816e66b5b9153b1b64c10968c18c1e6f4a0",
+      "cluster": "cw-us-east-02a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 2
+        }
+      },
+      "december_scores": {
+        "tb2": 54.6816,
+        "swebench-pro-hard": 78.4314,
+        "swebench-science": 29.661,
+        "gpqa-diamond": 88.7205,
+        "supergpqa-2500": 63.56,
+        "arc-agi-2": 55.5556,
+        "genomeqa": 41.5167,
+        "pdbthink": 84.0643,
+        "frontierscience-olympiad": 68.6869,
+        "frontierscience-research": 10.0,
+        "imo-proofbench": 74.7619,
+        "facts-grounding-v2": 48.4813,
+        "simpleqa-verified": 6.8,
+        "mrcr": 82.0908,
+        "ds-1000": 82.5,
+        "swebench-multilingual": 53.0,
+        "ot-tblite": 70.1533,
+        "multichallenge": 71.0526,
+        "longbench-v2": 64.6123,
+        "ifbench": 82.0,
+        "physics-verified": 79.9003,
+        "livecodebench": 92.7962,
+        "imo-answerbench": 89.0977,
+        "agent_6_mean": 61.4046,
+        "all_23_mean": 64.0054
+      },
+      "october_scores": null,
+      "hublot_155": null,
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "gemma-4-31b-it",
+      "cohorts": [
+        "december_baseline"
+      ],
+      "yaml_path": "experiments/evaluation/serve/models/google/gemma-4-31B-it.yaml",
+      "vllm_release_path": null,
+      "weights": "google/gemma-4-31B-it",
+      "revision": "842da3794eaa0b77d5f08bae87a17459d91ff475",
+      "cluster": "cw-us-east-02a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 4
+        }
+      },
+      "december_scores": {
+        "tb2": 38.9513,
+        "swebench-pro-hard": 19.6078,
+        "swebench-science": 12.7119,
+        "gpqa-diamond": 83.5017,
+        "supergpqa-2500": 64.12,
+        "arc-agi-2": 7.0833,
+        "genomeqa": 56.2333,
+        "pdbthink": 65.7895,
+        "frontierscience-olympiad": 64.0,
+        "frontierscience-research": 6.6667,
+        "imo-proofbench": 34.5833,
+        "facts-grounding-v2": 55.0234,
+        "simpleqa-verified": 7.9,
+        "mrcr": 70.9796,
+        "ds-1000": 78.5,
+        "swebench-multilingual": 59.0,
+        "ot-tblite": 58.6447,
+        "multichallenge": 70.6767,
+        "longbench-v2": 64.2147,
+        "ifbench": 76.6667,
+        "physics-verified": 71.5947,
+        "livecodebench": 89.9526,
+        "imo-answerbench": 78.0075,
+        "agent_6_mean": 44.5693,
+        "all_23_mean": 53.67
+      },
+      "october_scores": null,
+      "hublot_155": null,
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "granite-4.2-30b",
+      "cohorts": [
+        "december_baseline"
+      ],
+      "yaml_path": "experiments/evaluation/serve/models/ibm-granite/granite-4.2-30b.yaml",
+      "vllm_release_path": null,
+      "weights": "ibm-granite/granite-4.2-30b",
+      "revision": "9e668ce1c538387ef24d3644e9b0606647762636",
+      "cluster": "cw-us-east-02a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 4
+        }
+      },
+      "december_scores": {
+        "tb2": 25.4682,
+        "swebench-pro-hard": 17.6471,
+        "swebench-science": 7.6271,
+        "gpqa-diamond": 60.101,
+        "supergpqa-2500": 49.72,
+        "arc-agi-2": 0.0,
+        "genomeqa": 40.1833,
+        "pdbthink": 50.1462,
+        "frontierscience-olympiad": 42.0,
+        "frontierscience-research": 0.0,
+        "imo-proofbench": 28.9881,
+        "facts-grounding-v2": 34.1121,
+        "simpleqa-verified": 3.7,
+        "mrcr": 34.5726,
+        "ds-1000": 72.0,
+        "swebench-multilingual": 33.0,
+        "ot-tblite": 51.6366,
+        "multichallenge": 62.406,
+        "longbench-v2": 48.3101,
+        "ifbench": 76.6667,
+        "physics-verified": 52.3256,
+        "livecodebench": 88.1517,
+        "imo-answerbench": 70.614,
+        "agent_6_mean": 34.5632,
+        "all_23_mean": 41.2772
+      },
+      "october_scores": null,
+      "hublot_155": null,
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "deepseek-v4.1-flash-1017",
+      "cohorts": [
+        "december_baseline"
+      ],
+      "yaml_path": "experiments/evaluation/serve/models/deepseek-ai/DeepSeek-V4.1-Flash-1017.yaml",
+      "vllm_release_path": null,
+      "weights": "deepseek-ai/DeepSeek-V4.1-Flash-1017",
+      "revision": "08c8657f02291e11b6f6b63e0e16014f8e748518",
+      "cluster": "cw-rno2a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 8
+        },
+        "memory": "1600g",
+        "disk": "700g"
+      },
+      "december_scores": null,
+      "october_scores": null,
+      "hublot_155": null,
+      "is_reference_policy": false,
+      "notes": "Excluded from 13731 matrix.csv because it served as the December judge; still a marin-2026-12-10 policy baseline."
+    },
+    {
+      "id": "inkling-2-small",
+      "cohorts": [
+        "december_baseline",
+        "hublot_155_teacher"
+      ],
+      "yaml_path": "logbooks/193-agentic-macro-bpb/configs/models/Inkling-2-Small-H100.yaml",
+      "vllm_release_path": null,
+      "weights": "thinkingmachines/Inkling-2-Small",
+      "revision": "885d78bfca61a7e9a498e33cfa7ad35850533b8c",
+      "cluster": "cw-us-east-02a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 8
+        },
+        "memory": "1024g",
+        "disk": "600g"
+      },
+      "december_scores": {
+        "tb2": 71.0526,
+        "swebench-pro-hard": 84.3137,
+        "swebench-science": 37.2881,
+        "gpqa-diamond": 91.4141,
+        "supergpqa-2500": 66.44,
+        "arc-agi-2": 75.5556,
+        "genomeqa": 57.9,
+        "pdbthink": 85.3801,
+        "frontierscience-olympiad": 71.0,
+        "frontierscience-research": 23.3333,
+        "imo-proofbench": 79.1071,
+        "facts-grounding-v2": 39.8364,
+        "simpleqa-verified": 16.3,
+        "mrcr": 88.6935,
+        "ds-1000": 86.5,
+        "swebench-multilingual": 82.0,
+        "ot-tblite": 80.4543,
+        "multichallenge": 70.6767,
+        "longbench-v2": 67.1968,
+        "ifbench": 74.6667,
+        "physics-verified": 83.5548,
+        "livecodebench": 91.6588,
+        "imo-answerbench": 84.5238,
+        "agent_6_mean": 73.6014,
+        "all_23_mean": 69.9498
+      },
+      "october_scores": null,
+      "hublot_155": {
+        "agentic": {
+          "n_graded": 141097,
+          "micro_pass_rate": 0.735,
+          "macro_source_pass_rate": 0.5745,
+          "n_sources": 51,
+          "top_revision": "885d78bfca61a7e9a498e33cfa7ad35850533b8c"
+        },
+        "chat": {
+          "n_graded": 95963,
+          "micro_pass_rate": 0.5868,
+          "macro_source_pass_rate": 0.6625,
+          "n_sources": 14,
+          "top_revision": "885d78bfca61a7e9a498e33cfa7ad35850533b8c"
+        }
+      },
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "k2-horizon-375b-a23b",
+      "cohorts": [
+        "december_baseline"
+      ],
+      "yaml_path": "experiments/evaluation/serve/models/IFM/K2-Horizon-375B-A23B.yaml",
+      "vllm_release_path": null,
+      "weights": "IFM/K2-Horizon-375B-A23B",
+      "revision": "7a17b47a74b9371e71ed64b4080192e01caa6174",
+      "cluster": "cw-us-east-08a",
+      "priority": "batch",
+      "resource_hint": {
+        "gpu": {
+          "GB200": 4
+        },
+        "memory": "768g"
+      },
+      "december_scores": {
+        "tb2": 51.6854,
+        "swebench-pro-hard": 64.7059,
+        "swebench-science": 21.1864,
+        "gpqa-diamond": 88.2155,
+        "supergpqa-2500": 56.36,
+        "arc-agi-2": 8.75,
+        "genomeqa": 49.0667,
+        "pdbthink": 73.538,
+        "frontierscience-olympiad": 68.0,
+        "frontierscience-research": 13.3333,
+        "imo-proofbench": 32.5595,
+        "facts-grounding-v2": 23.5981,
+        "simpleqa-verified": 9.7,
+        "mrcr": 35.9953,
+        "ds-1000": 70.5,
+        "swebench-multilingual": 71.0,
+        "ot-tblite": 71.7512,
+        "multichallenge": 38.7218,
+        "longbench-v2": 58.8469,
+        "ifbench": 53.0,
+        "physics-verified": 79.2359,
+        "livecodebench": 88.7204,
+        "imo-answerbench": 75.6892,
+        "agent_6_mean": 58.4715,
+        "all_23_mean": 52.3548
+      },
+      "october_scores": null,
+      "hublot_155": null,
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "command-a-plus-05-2026-bf16",
+      "cohorts": [
+        "december_baseline"
+      ],
+      "yaml_path": "experiments/evaluation/serve/models/CohereLabs/command-a-plus-05-2026-bf16.yaml",
+      "vllm_release_path": null,
+      "weights": "CohereLabs/command-a-plus-05-2026-bf16",
+      "revision": "5fb6fde5fd12ff89356aae552e11883bc49f069b",
+      "cluster": "cw-us-east-08a",
+      "priority": "batch",
+      "resource_hint": {
+        "gpu": {
+          "GB200": 4
+        }
+      },
+      "december_scores": {
+        "tb2": 14.2322,
+        "swebench-pro-hard": 5.8824,
+        "swebench-science": 5.0847,
+        "gpqa-diamond": 75.2525,
+        "supergpqa-2500": 48.96,
+        "arc-agi-2": 0.0,
+        "genomeqa": 46.35,
+        "pdbthink": 52.193,
+        "frontierscience-olympiad": 49.0,
+        "frontierscience-research": 1.6667,
+        "imo-proofbench": 25.2381,
+        "facts-grounding-v2": 17.6402,
+        "simpleqa-verified": 4.1,
+        "mrcr": 22.3876,
+        "ds-1000": 63.0,
+        "swebench-multilingual": 23.0,
+        "ot-tblite": 26.9237,
+        "multichallenge": 48.8722,
+        "longbench-v2": 37.7734,
+        "ifbench": 71.0,
+        "physics-verified": 56.3123,
+        "livecodebench": 88.91,
+        "imo-answerbench": 68.985,
+        "agent_6_mean": 23.0205,
+        "all_23_mean": 37.0767
+      },
+      "october_scores": null,
+      "hublot_155": null,
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "mistral-large-4-1t-a52b",
+      "cohorts": [
+        "december_baseline"
+      ],
+      "yaml_path": "experiments/evaluation/serve/models/mistralai/Mistral-Large-4-1T-A52B.yaml",
+      "vllm_release_path": null,
+      "weights": "mistralai/Mistral-Large-4-1T-A52B",
+      "revision": "6c0166e17ab8a3d504ff1553804abec9fb0993dc",
+      "cluster": "cw-us-east-08a",
+      "priority": "batch",
+      "resource_hint": {
+        "gpu": {
+          "GB200": 4
+        },
+        "memory": "768g",
+        "disk": "1400g"
+      },
+      "december_scores": {
+        "tb2": 56.1798,
+        "swebench-pro-hard": 86.2745,
+        "swebench-science": 33.8983,
+        "gpqa-diamond": 90.5724,
+        "supergpqa-2500": 64.76,
+        "arc-agi-2": 25.2778,
+        "genomeqa": 56.6333,
+        "pdbthink": 88.5965,
+        "frontierscience-olympiad": 74.7475,
+        "frontierscience-research": 13.3333,
+        "imo-proofbench": 78.5119,
+        "facts-grounding-v2": 33.9953,
+        "simpleqa-verified": 15.3,
+        "mrcr": 71.3673,
+        "ds-1000": 80.0,
+        "swebench-multilingual": 74.0,
+        "ot-tblite": 69.4023,
+        "multichallenge": 65.4135,
+        "longbench-v2": 66.7992,
+        "ifbench": 70.0,
+        "physics-verified": 80.897,
+        "livecodebench": 93.1754,
+        "imo-answerbench": 90.7895,
+        "agent_6_mean": 66.6258,
+        "all_23_mean": 64.3446
+      },
+      "october_scores": null,
+      "hublot_155": null,
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "trinity-large-thinking",
+      "cohorts": [
+        "december_baseline"
+      ],
+      "yaml_path": "experiments/evaluation/serve/models/arcee-ai/Trinity-Large-Thinking.yaml",
+      "vllm_release_path": null,
+      "weights": "arcee-ai/Trinity-Large-Thinking",
+      "revision": "6d0ca02131d134c9a94d8964ed57b6d088e9e655",
+      "cluster": "cw-us-east-08a",
+      "priority": "batch",
+      "resource_hint": {
+        "gpu": {
+          "GB200": 4
+        },
+        "memory": "768g"
+      },
+      "december_scores": {
+        "tb2": 18.3521,
+        "swebench-pro-hard": 11.7647,
+        "swebench-science": 8.4746,
+        "gpqa-diamond": 74.5791,
+        "supergpqa-2500": 56.28,
+        "arc-agi-2": 1.9444,
+        "genomeqa": 30.45,
+        "pdbthink": 46.0526,
+        "frontierscience-olympiad": 59.0,
+        "frontierscience-research": 6.6667,
+        "imo-proofbench": 26.0714,
+        "facts-grounding-v2": 17.6402,
+        "simpleqa-verified": 19.4,
+        "mrcr": 29.9189,
+        "ds-1000": 54.5,
+        "swebench-multilingual": 43.0,
+        "ot-tblite": 33.2087,
+        "multichallenge": 41.3534,
+        "longbench-v2": 49.3042,
+        "ifbench": 52.3333,
+        "physics-verified": 66.4452,
+        "livecodebench": 87.2986,
+        "imo-answerbench": 79.3233,
+        "agent_6_mean": 28.2167,
+        "all_23_mean": 39.7114
+      },
+      "october_scores": null,
+      "hublot_155": null,
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "beam-1.0-501b-a23b-nvfp4",
+      "cohorts": [
+        "december_baseline"
+      ],
+      "yaml_path": "experiments/evaluation/serve/models/reflection/Beam-1.0-501B-A23B-NVFP4.yaml",
+      "vllm_release_path": null,
+      "weights": "reflection/Beam-1.0-501B-A23B-NVFP4",
+      "revision": "bf06a4cef0664104f4dec6b2dd6777c5ff8be2d8",
+      "cluster": "cw-us-east-08a",
+      "priority": "batch",
+      "resource_hint": {
+        "gpu": {
+          "GB200": 4
+        }
+      },
+      "december_scores": {
+        "tb2": 62.1723,
+        "swebench-pro-hard": 76.4706,
+        "swebench-science": 19.4915,
+        "gpqa-diamond": 89.3939,
+        "supergpqa-2500": 66.24,
+        "arc-agi-2": 27.5,
+        "genomeqa": 55.7333,
+        "pdbthink": 85.6725,
+        "frontierscience-olympiad": 70.0,
+        "frontierscience-research": 11.6667,
+        "imo-proofbench": 42.2024,
+        "facts-grounding-v2": 68.2243,
+        "simpleqa-verified": 28.3283,
+        "mrcr": 76.3961,
+        "ds-1000": 84.0,
+        "swebench-multilingual": 70.0,
+        "ot-tblite": 74.4062,
+        "multichallenge": 63.5338,
+        "longbench-v2": 64.2147,
+        "ifbench": 73.6667,
+        "physics-verified": 75.9136,
+        "livecodebench": 92.0379,
+        "imo-answerbench": 89.6617,
+        "agent_6_mean": 64.4234,
+        "all_23_mean": 63.7794
+      },
+      "october_scores": null,
+      "hublot_155": null,
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "glm-5.3-flash",
+      "cohorts": [
+        "december_baseline"
+      ],
+      "yaml_path": "experiments/evaluation/serve/models/zai-org/GLM-5.3-Flash.yaml",
+      "vllm_release_path": null,
+      "weights": "zai-org/GLM-5.3-Flash",
+      "revision": "46a050bec13002ad29ee795c16e61cf4fa3c4a9c",
+      "cluster": "cw-us-east-08a",
+      "priority": "batch",
+      "resource_hint": {
+        "gpu": {
+          "GB200": 4
+        }
+      },
+      "december_scores": {
+        "tb2": 75.6554,
+        "swebench-pro-hard": 86.2745,
+        "swebench-science": 30.5085,
+        "gpqa-diamond": 90.9091,
+        "supergpqa-2500": 56.72,
+        "arc-agi-2": 41.25,
+        "genomeqa": 59.1167,
+        "pdbthink": 81.1404,
+        "frontierscience-olympiad": 69.0,
+        "frontierscience-research": 11.6667,
+        "imo-proofbench": 47.381,
+        "facts-grounding-v2": 35.514,
+        "simpleqa-verified": 29.1,
+        "mrcr": 74.7198,
+        "ds-1000": 83.0,
+        "swebench-multilingual": 80.0,
+        "ot-tblite": 75.8906,
+        "multichallenge": 65.7895,
+        "longbench-v2": 63.2207,
+        "ifbench": 59.6667,
+        "physics-verified": 81.7276,
+        "livecodebench": 88.436,
+        "imo-answerbench": 68.4211,
+        "agent_6_mean": 71.8882,
+        "all_23_mean": 63.2656
+      },
+      "october_scores": null,
+      "hublot_155": null,
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "oct-kolibri-1",
+      "cohorts": [
+        "october_baseline"
+      ],
+      "yaml_path": "experiments/evaluation/campaigns/eval-campaign-09-25-unlabeled/model-configs/Aleph-Alpha-Kolibri-1.yaml",
+      "vllm_release_path": null,
+      "weights": "Aleph-Alpha/Kolibri-1",
+      "revision": "e52eb4627d11516b0c01de49210ab5a4e4061444",
+      "cluster": "cw-us-west-01a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 2
+        }
+      },
+      "december_scores": null,
+      "october_scores": {
+        "math500": 99.2,
+        "humanevalplus": 76.8,
+        "mbppplus": 72.5,
+        "olympiadbench": 23.0,
+        "gsm8k-0shot": 89.2343,
+        "winogrande": 62.8,
+        "boolq": 86.5,
+        "truthfulqa": 48.8282,
+        "aime24": 93.3333,
+        "mmlu-pro": 79.9,
+        "gpqa-diamond": 77.9,
+        "cruxeval": 78.375,
+        "ifbench": 34.3,
+        "mrcr": 32.5583,
+        "NUPA": 73.76,
+        "swebench-verified": 27.5,
+        "ot-tblite-recovery": 52.3692,
+        "tb2-recovery": 22.3938,
+        "ds-1000-local": 37.5,
+        "bfclparity-pi": 67.0,
+        "bixbench-pi": 29.4,
+        "tau3-pi": 12.6,
+        "SOTOPIA-hard": 65.0956,
+        "oct_agent_8_mean": 39.2323,
+        "oct_core_4_mean": 34.9408,
+        "oct_all_23_mean": 58.3847
+      },
+      "hublot_155": null,
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "oct-k2-horizon-mova-36b",
+      "cohorts": [
+        "october_baseline"
+      ],
+      "yaml_path": "experiments/evaluation/campaigns/eval-campaign-09-25-unlabeled/model-configs/IFM-K2-Horizon-MoVA-36B-A4B.yaml",
+      "vllm_release_path": null,
+      "weights": "IFM/K2-Horizon-MoVA-36B-A4B",
+      "revision": "7730b92d1b574e04663b04023d5d6fa83475432f",
+      "cluster": "cw-us-west-01a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 2
+        }
+      },
+      "december_scores": null,
+      "october_scores": {
+        "math500": 97.2,
+        "humanevalplus": 84.1,
+        "mbppplus": 71.4,
+        "olympiadbench": 40.6667,
+        "gsm8k-0shot": 94.4655,
+        "winogrande": 72.1,
+        "boolq": 88.4,
+        "truthfulqa": 55.3414,
+        "aime24": 92.6667,
+        "mmlu-pro": 73.9,
+        "gpqa-diamond": 82.3,
+        "cruxeval": 56.125,
+        "ifbench": 25.7,
+        "mrcr": 2.4932,
+        "NUPA": 68.36,
+        "swebench-verified": 45.1,
+        "ot-tblite-recovery": 51.5991,
+        "tb2-recovery": 38.3142,
+        "ds-1000-local": 27.5,
+        "bfclparity-pi": 62.6,
+        "bixbench-pi": 45.0,
+        "tau3-pi": 38.7701,
+        "SOTOPIA-hard": 66.2036,
+        "oct_agent_8_mean": 46.8859,
+        "oct_core_4_mean": 40.6283,
+        "oct_all_23_mean": 60.0133
+      },
+      "hublot_155": null,
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "oct-qwen3-coder-30b",
+      "cohorts": [
+        "october_baseline"
+      ],
+      "yaml_path": "experiments/evaluation/campaigns/eval-campaign-09-25-unlabeled/model-configs/Qwen-Qwen3-Coder-30B-A3B-Instruct.yaml",
+      "vllm_release_path": null,
+      "weights": "Qwen/Qwen3-Coder-30B-A3B-Instruct",
+      "revision": "b2cff646eb4bb1d68355c01b18ae02e7cf42d120",
+      "cluster": "cw-us-west-01a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 2
+        }
+      },
+      "december_scores": null,
+      "october_scores": {
+        "math500": 89.0,
+        "humanevalplus": 87.2,
+        "mbppplus": 77.0,
+        "olympiadbench": 46.6667,
+        "gsm8k-0shot": 88.8552,
+        "winogrande": 71.7,
+        "boolq": 88.0,
+        "truthfulqa": 59.7659,
+        "aime24": 29.0,
+        "mmlu-pro": 71.2,
+        "gpqa-diamond": 51.7,
+        "cruxeval": 80.5,
+        "ifbench": 24.7,
+        "mrcr": 31.4711,
+        "NUPA": 33.98,
+        "swebench-verified": 25.8,
+        "ot-tblite-recovery": 25.4559,
+        "tb2-recovery": 10.8527,
+        "ds-1000-local": 20.0,
+        "bfclparity-pi": 60.2,
+        "bixbench-pi": 15.6,
+        "tau3-pi": 8.0,
+        "SOTOPIA-hard": 69.1151,
+        "oct_agent_8_mean": 29.378,
+        "oct_core_4_mean": 20.5271,
+        "oct_all_23_mean": 50.6853
+      },
+      "hublot_155": null,
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "oct-qwen3-next-80b",
+      "cohorts": [
+        "october_baseline"
+      ],
+      "yaml_path": "experiments/evaluation/campaigns/eval-campaign-09-25-unlabeled/model-configs/Qwen-Qwen3-Next-80B-A3B-Instruct.yaml",
+      "vllm_release_path": null,
+      "weights": "Qwen/Qwen3-Next-80B-A3B-Instruct",
+      "revision": "9c7f2fbe84465e40164a94cc16cd30b6999b0cc7",
+      "cluster": "cw-us-west-01a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 4
+        }
+      },
+      "december_scores": null,
+      "october_scores": {
+        "math500": 96.8,
+        "humanevalplus": 89.6,
+        "mbppplus": 80.4,
+        "olympiadbench": 55.6667,
+        "gsm8k-0shot": 94.8446,
+        "winogrande": 78.9,
+        "boolq": 90.9,
+        "truthfulqa": 60.7081,
+        "aime24": 80.3333,
+        "mmlu-pro": 81.2,
+        "gpqa-diamond": 72.6,
+        "cruxeval": 89.5,
+        "ifbench": 38.0,
+        "mrcr": 34.2478,
+        "NUPA": 38.58,
+        "swebench-verified": 11.6,
+        "ot-tblite-recovery": 0.0,
+        "tb2-recovery": 0.0,
+        "ds-1000-local": 0.0,
+        "bfclparity-pi": 16.3,
+        "bixbench-pi": 14.2857,
+        "tau3-pi": 0.0,
+        "SOTOPIA-hard": 59.8115,
+        "oct_agent_8_mean": 12.7497,
+        "oct_core_4_mean": 2.9,
+        "oct_all_23_mean": 51.4903
+      },
+      "hublot_155": null,
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "oct-qwen3.6-35b-a3b",
+      "cohorts": [
+        "october_baseline"
+      ],
+      "yaml_path": "experiments/evaluation/campaigns/eval-campaign-09-25-unlabeled/model-configs/Qwen-Qwen3.6-35B-A3B.yaml",
+      "vllm_release_path": null,
+      "weights": "Qwen/Qwen3.6-35B-A3B",
+      "revision": "995ad96eacd98c81ed38be0c5b274b04031597b0",
+      "cluster": "cw-us-west-01a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 4
+        },
+        "memory": "320g"
+      },
+      "december_scores": null,
+      "october_scores": {
+        "math500": 98.4,
+        "humanevalplus": 88.4,
+        "mbppplus": 78.3,
+        "olympiadbench": 32.6667,
+        "gsm8k-0shot": 90.7506,
+        "winogrande": 77.0,
+        "boolq": 85.0,
+        "truthfulqa": 54.5918,
+        "aime24": 95.0,
+        "mmlu-pro": 85.3,
+        "gpqa-diamond": 82.7,
+        "cruxeval": 86.625,
+        "ifbench": 35.7,
+        "mrcr": 92.6834,
+        "NUPA": 83.06,
+        "swebench-verified": 56.7,
+        "ot-tblite-recovery": 61.8597,
+        "tb2-recovery": 36.5385,
+        "ds-1000-local": 25.5,
+        "bfclparity-pi": 76.4,
+        "bixbench-pi": 40.0,
+        "tau3-pi": 35.1206,
+        "SOTOPIA-hard": 64.2208,
+        "oct_agent_8_mean": 49.5425,
+        "oct_core_4_mean": 45.1495,
+        "oct_all_23_mean": 67.9355
+      },
+      "hublot_155": null,
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "oct-trinity-mini",
+      "cohorts": [
+        "october_baseline"
+      ],
+      "yaml_path": "experiments/evaluation/campaigns/eval-campaign-09-25-unlabeled/model-configs/arcee-ai-Trinity-Mini.yaml",
+      "vllm_release_path": null,
+      "weights": "arcee-ai/Trinity-Mini",
+      "revision": "cdb81e8130815fec299cccc8f8700004b8366e1e",
+      "cluster": "cw-us-west-01a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 2
+        }
+      },
+      "december_scores": null,
+      "october_scores": {
+        "math500": 95.0,
+        "humanevalplus": 56.1,
+        "mbppplus": 69.6,
+        "olympiadbench": 18.0,
+        "gsm8k-0shot": 94.0864,
+        "winogrande": 72.5,
+        "boolq": 86.8,
+        "truthfulqa": 54.2947,
+        "aime24": 61.6667,
+        "mmlu-pro": 73.8,
+        "gpqa-diamond": 48.3,
+        "cruxeval": 36.0,
+        "ifbench": 18.3,
+        "mrcr": 11.3801,
+        "NUPA": 47.88,
+        "swebench-verified": 1.6,
+        "ot-tblite-recovery": 3.5992,
+        "tb2-recovery": 0.3968,
+        "ds-1000-local": 4.5918,
+        "bfclparity-pi": 17.9,
+        "bixbench-pi": 0.0,
+        "tau3-pi": 6.7,
+        "SOTOPIA-hard": 66.4624,
+        "oct_agent_8_mean": 12.6563,
+        "oct_core_4_mean": 2.547,
+        "oct_all_23_mean": 41.0851
+      },
+      "hublot_155": null,
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "oct-gemma-4-26b-a4b",
+      "cohorts": [
+        "october_baseline"
+      ],
+      "yaml_path": "experiments/evaluation/campaigns/eval-campaign-09-25-unlabeled/model-configs/google-gemma-4-26B-A4B-it.yaml",
+      "vllm_release_path": null,
+      "weights": "google/gemma-4-26B-A4B-it",
+      "revision": "4d7ae4984b7db7de8f8457170b3f1a419ee76d52",
+      "cluster": "cw-us-west-01a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 2
+        }
+      },
+      "december_scores": null,
+      "october_scores": {
+        "math500": 98.0,
+        "humanevalplus": 90.2,
+        "mbppplus": 80.2,
+        "olympiadbench": 62.0,
+        "gsm8k-0shot": 93.3283,
+        "winogrande": 53.4,
+        "boolq": 68.9,
+        "truthfulqa": 55.1351,
+        "aime24": 88.6667,
+        "mmlu-pro": 85.0,
+        "gpqa-diamond": 78.6,
+        "cruxeval": 90.125,
+        "ifbench": 42.0,
+        "mrcr": 43.862,
+        "NUPA": 76.02,
+        "swebench-verified": 36.7,
+        "ot-tblite-recovery": 48.1202,
+        "tb2-recovery": 32.8185,
+        "ds-1000-local": 41.5,
+        "bfclparity-pi": 80.0,
+        "bixbench-pi": 30.4,
+        "tau3-pi": 3.2086,
+        "SOTOPIA-hard": 67.2664,
+        "oct_agent_8_mean": 42.5017,
+        "oct_core_4_mean": 39.7847,
+        "oct_all_23_mean": 62.8457
+      },
+      "hublot_155": null,
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "oct-ling-lite-1.5",
+      "cohorts": [
+        "october_baseline"
+      ],
+      "yaml_path": "experiments/evaluation/campaigns/eval-campaign-09-25-unlabeled/model-configs/inclusionAI-Ling-lite-1.5.yaml",
+      "vllm_release_path": null,
+      "weights": "inclusionAI/Ling-lite-1.5",
+      "revision": "ef1ac33ce4c3dca4bc01873b2030e6a264c5ef99",
+      "cluster": "cw-us-east-02a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 1
+        }
+      },
+      "december_scores": null,
+      "october_scores": {
+        "math500": 85.0,
+        "humanevalplus": 76.2,
+        "mbppplus": 62.7,
+        "olympiadbench": 44.6667,
+        "gsm8k-0shot": 84.7612,
+        "winogrande": 68.5,
+        "boolq": 87.2,
+        "truthfulqa": 50.7434,
+        "aime24": 19.3333,
+        "mmlu-pro": 60.5,
+        "gpqa-diamond": 34.3,
+        "cruxeval": 60.125,
+        "ifbench": 22.3,
+        "mrcr": 9.7034,
+        "NUPA": 15.84,
+        "swebench-verified": 0.2217,
+        "ot-tblite-recovery": 1.0051,
+        "tb2-recovery": 0.3831,
+        "ds-1000-local": 0.0,
+        "bfclparity-pi": 8.9431,
+        "bixbench-pi": 1.5,
+        "tau3-pi": 12.0,
+        "SOTOPIA-hard": 65.4956,
+        "oct_agent_8_mean": 11.1936,
+        "oct_core_4_mean": 0.4025,
+        "oct_all_23_mean": 37.8879
+      },
+      "hublot_155": null,
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "oct-kimi-linear-48b",
+      "cohorts": [
+        "october_baseline"
+      ],
+      "yaml_path": "experiments/evaluation/campaigns/eval-campaign-09-25-unlabeled/model-configs/moonshotai-Kimi-Linear-48B-A3B-Instruct.yaml",
+      "vllm_release_path": null,
+      "weights": "moonshotai/Kimi-Linear-48B-A3B-Instruct",
+      "revision": "e1df551a447157d4658b573f9a695d57658590e9",
+      "cluster": "cw-us-east-02a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 4
+        }
+      },
+      "december_scores": null,
+      "october_scores": {
+        "math500": 91.2,
+        "humanevalplus": 77.4,
+        "mbppplus": 70.6,
+        "olympiadbench": 32.6667,
+        "gsm8k-0shot": 87.718,
+        "winogrande": 80.1,
+        "boolq": 89.3,
+        "truthfulqa": 57.8864,
+        "aime24": 75.3333,
+        "mmlu-pro": 68.4,
+        "gpqa-diamond": 65.2,
+        "cruxeval": 58.5,
+        "ifbench": 25.7,
+        "mrcr": 82.156,
+        "NUPA": 35.58,
+        "swebench-verified": 20.8,
+        "ot-tblite-recovery": 17.2787,
+        "tb2-recovery": 7.6336,
+        "ds-1000-local": 17.1,
+        "bfclparity-pi": 25.2,
+        "bixbench-pi": 12.3153,
+        "tau3-pi": 10.9,
+        "SOTOPIA-hard": 66.4765,
+        "oct_agent_8_mean": 22.213,
+        "oct_core_4_mean": 15.7031,
+        "oct_all_23_mean": 51.1063
+      },
+      "hublot_155": null,
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "oct-nemotron-3-nano-30b",
+      "cohorts": [
+        "october_baseline"
+      ],
+      "yaml_path": "experiments/evaluation/campaigns/eval-campaign-09-25-unlabeled/model-configs/nvidia-NVIDIA-Nemotron-3-Nano-30B-A3B-BF16.yaml",
+      "vllm_release_path": null,
+      "weights": "nvidia/NVIDIA-Nemotron-3-Nano-30B-A3B-BF16",
+      "revision": "bf77c3174f68ad409e1c2aa60daeb46e32d1c606",
+      "cluster": "cw-us-east-02a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 2
+        }
+      },
+      "december_scores": null,
+      "october_scores": {
+        "math500": 97.4,
+        "humanevalplus": 84.1,
+        "mbppplus": 70.4,
+        "olympiadbench": 39.3333,
+        "gsm8k-0shot": 85.7468,
+        "winogrande": 71.2,
+        "boolq": 85.0,
+        "truthfulqa": 51.4036,
+        "aime24": 91.3333,
+        "mmlu-pro": 78.4,
+        "gpqa-diamond": 69.9,
+        "cruxeval": 44.0,
+        "ifbench": 31.7,
+        "mrcr": 16.4492,
+        "NUPA": 78.08,
+        "swebench-verified": 23.6,
+        "ot-tblite-recovery": 20.0738,
+        "tb2-recovery": 8.5603,
+        "ds-1000-local": 30.0,
+        "bfclparity-pi": 76.4,
+        "bixbench-pi": 23.9,
+        "tau3-pi": 6.7,
+        "SOTOPIA-hard": 64.8458,
+        "oct_agent_8_mean": 31.76,
+        "oct_core_4_mean": 20.5585,
+        "oct_all_23_mean": 54.2837
+      },
+      "hublot_155": null,
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "oct-nemotron-3.5-lightning-30b",
+      "cohorts": [
+        "october_baseline"
+      ],
+      "yaml_path": "experiments/evaluation/campaigns/eval-campaign-09-25-unlabeled/model-configs/nvidia-NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16.yaml",
+      "vllm_release_path": null,
+      "weights": "nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-BF16",
+      "revision": "a9904d24bcc1d289a1950fa9d2b978c47cf903b9",
+      "cluster": "cw-us-east-02a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 2
+        }
+      },
+      "december_scores": null,
+      "october_scores": {
+        "math500": 97.0,
+        "humanevalplus": 82.3,
+        "mbppplus": 76.2,
+        "olympiadbench": 22.0,
+        "gsm8k-0shot": 51.7817,
+        "winogrande": 76.2,
+        "boolq": 89.3,
+        "truthfulqa": 55.4062,
+        "aime24": 89.3333,
+        "mmlu-pro": 81.7,
+        "gpqa-diamond": 74.9,
+        "cruxeval": 65.0,
+        "ifbench": 29.0,
+        "mrcr": 40.6934,
+        "NUPA": 75.9,
+        "swebench-verified": 30.2,
+        "ot-tblite-recovery": 36.9974,
+        "tb2-recovery": 22.0472,
+        "ds-1000-local": 29.5,
+        "bfclparity-pi": 75.6,
+        "bixbench-pi": 31.7,
+        "tau3-pi": 12.0,
+        "SOTOPIA-hard": 67.305,
+        "oct_agent_8_mean": 38.1687,
+        "oct_core_4_mean": 29.6861,
+        "oct_all_23_mean": 57.0463
+      },
+      "hublot_155": null,
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "oct-gpt-oss-20b",
+      "cohorts": [
+        "october_baseline"
+      ],
+      "yaml_path": "experiments/evaluation/campaigns/eval-campaign-09-25-unlabeled/model-configs/openai-gpt-oss-20b.yaml",
+      "vllm_release_path": null,
+      "weights": "openai/gpt-oss-20b",
+      "revision": "6cee5e81ee83917806bbde320786a8fb61efebee",
+      "cluster": "cw-us-east-02a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 1
+        }
+      },
+      "december_scores": null,
+      "october_scores": {
+        "math500": 94.6,
+        "humanevalplus": 84.1,
+        "mbppplus": 67.5,
+        "olympiadbench": 49.3333,
+        "gsm8k-0shot": 93.859,
+        "winogrande": 59.0,
+        "boolq": 75.7,
+        "truthfulqa": 53.032,
+        "aime24": 78.3333,
+        "mmlu-pro": 73.9,
+        "gpqa-diamond": 66.7,
+        "cruxeval": 57.5,
+        "ifbench": 26.0,
+        "mrcr": 0.0,
+        "NUPA": 74.34,
+        "swebench-verified": 18.6613,
+        "ot-tblite-recovery": 18.1053,
+        "tb2-recovery": 6.5134,
+        "ds-1000-local": 24.5,
+        "bfclparity-pi": 66.7,
+        "bixbench-pi": 16.7,
+        "tau3-pi": 7.5,
+        "SOTOPIA-hard": 66.3897,
+        "oct_agent_8_mean": 28.1337,
+        "oct_core_4_mean": 16.945,
+        "oct_all_23_mean": 51.2594
+      },
+      "hublot_155": null,
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "oct-glm-4.7-flash",
+      "cohorts": [
+        "october_baseline"
+      ],
+      "yaml_path": "experiments/evaluation/campaigns/eval-campaign-09-25-unlabeled/model-configs/zai-org-GLM-4.7-Flash.yaml",
+      "vllm_release_path": null,
+      "weights": "zai-org/GLM-4.7-Flash",
+      "revision": "7dd20894a642a0aa287e9827cb1a1f7f91386b67",
+      "cluster": "cw-us-east-02a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 2
+        }
+      },
+      "december_scores": null,
+      "october_scores": {
+        "math500": 96.2,
+        "humanevalplus": 81.1,
+        "mbppplus": 68.0,
+        "olympiadbench": 3.0,
+        "gsm8k-0shot": 59.9697,
+        "winogrande": 73.5,
+        "boolq": 88.4,
+        "truthfulqa": 51.3233,
+        "aime24": 58.6667,
+        "mmlu-pro": 74.3,
+        "gpqa-diamond": 43.3,
+        "cruxeval": 66.625,
+        "ifbench": 37.7,
+        "mrcr": 29.8266,
+        "NUPA": 37.5,
+        "swebench-verified": 32.9,
+        "ot-tblite-recovery": 27.8537,
+        "tb2-recovery": 15.5039,
+        "ds-1000-local": 28.5,
+        "bfclparity-pi": 66.7,
+        "bixbench-pi": 23.0,
+        "tau3-pi": 18.0,
+        "SOTOPIA-hard": 65.2226,
+        "oct_agent_8_mean": 34.71,
+        "oct_core_4_mean": 26.1894,
+        "oct_all_23_mean": 49.8735
+      },
+      "hublot_155": null,
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "t155-deepseek-v4.1-flash-1214",
+      "cohorts": [
+        "hublot_155_teacher"
+      ],
+      "yaml_path": "logbooks/193-agentic-macro-bpb/configs/models/DeepSeek-V4.1-Flash-1214.yaml",
+      "vllm_release_path": null,
+      "weights": "deepseek-ai/DeepSeek-V4.1-Flash-1214",
+      "revision": "1589ebaad349c28fa53ee02584ff0b48c1728522",
+      "cluster": "cw-rno2a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 8
+        },
+        "memory": "1600g",
+        "disk": "700g"
+      },
+      "december_scores": null,
+      "october_scores": null,
+      "hublot_155": {
+        "agentic": {
+          "n_graded": 115164,
+          "micro_pass_rate": 0.7306,
+          "macro_source_pass_rate": 0.6409,
+          "n_sources": 51,
+          "top_revision": "1589ebaad349c28fa53ee02584ff0b48c1728522"
+        },
+        "chat": {
+          "n_graded": 78582,
+          "micro_pass_rate": 0.5624,
+          "macro_source_pass_rate": 0.6415,
+          "n_sources": 14,
+          "top_revision": "1589ebaad349c28fa53ee02584ff0b48c1728522"
+        }
+      },
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "t155-amazon-ergo-1.0",
+      "cohorts": [
+        "hublot_155_teacher"
+      ],
+      "yaml_path": "logbooks/193-agentic-macro-bpb/configs/models/Ergo.yaml",
+      "vllm_release_path": null,
+      "weights": "Amazon-FMR/Ergo",
+      "revision": "6c3135eb42c8ef2ae46eb693e1a503f57432ff26",
+      "cluster": "cw-rno2a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 8
+        },
+        "memory": "1024g",
+        "disk": "900g"
+      },
+      "december_scores": null,
+      "october_scores": null,
+      "hublot_155": {
+        "agentic": {
+          "n_graded": 91779,
+          "micro_pass_rate": 0.7397,
+          "macro_source_pass_rate": 0.6541,
+          "n_sources": 46,
+          "top_revision": "6c3135eb42c8ef2ae46eb693e1a503f57432ff26"
+        },
+        "chat": {
+          "n_graded": 73045,
+          "micro_pass_rate": 0.5069,
+          "macro_source_pass_rate": 0.6362,
+          "n_sources": 12,
+          "top_revision": "6c3135eb42c8ef2ae46eb693e1a503f57432ff26"
+        }
+      },
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "t155-mistral-5-flash-preview",
+      "cohorts": [
+        "hublot_155_teacher"
+      ],
+      "yaml_path": "logbooks/193-agentic-macro-bpb/configs/models/NemoChonk-Flash-422B-A24B-Preview.yaml",
+      "vllm_release_path": "logbooks/193-agentic-macro-bpb/configs/vllm_releases/mistral5-0df539f37.json",
+      "weights": "mistralai/NemoChonk-Flash-422B-A24B-Preview",
+      "revision": "418b84aa0a1f4c912fe220f544f515a44b259389",
+      "cluster": "cw-rno2a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 8
+        },
+        "memory": "1024g",
+        "disk": "500g"
+      },
+      "december_scores": null,
+      "october_scores": null,
+      "hublot_155": {
+        "agentic": {
+          "n_graded": 104587,
+          "micro_pass_rate": 0.65,
+          "macro_source_pass_rate": 0.5957,
+          "n_sources": 51,
+          "top_revision": "418b84aa0a1f4c912fe220f544f515a44b259389"
+        },
+        "chat": {
+          "n_graded": 78308,
+          "micro_pass_rate": 0.6348,
+          "macro_source_pass_rate": 0.6895,
+          "n_sources": 14,
+          "top_revision": "418b84aa0a1f4c912fe220f544f515a44b259389"
+        }
+      },
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "t155-kimi-k3.1-pro-reap50",
+      "cohorts": [
+        "hublot_155_teacher"
+      ],
+      "yaml_path": "logbooks/193-agentic-macro-bpb/configs/models/Kimi-K3.1-Pro-REAP50.yaml",
+      "vllm_release_path": null,
+      "weights": "penfever/Kimi-K3.1-Pro-REAP50",
+      "revision": "c584c8fbee992c928998ada12efc605a34d0927e",
+      "cluster": "cw-rno2a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 8
+        },
+        "memory": "1024g",
+        "disk": "1000g"
+      },
+      "december_scores": null,
+      "october_scores": null,
+      "hublot_155": {
+        "agentic": {
+          "n_graded": 23762,
+          "micro_pass_rate": 0.5548,
+          "macro_source_pass_rate": 0.5456,
+          "n_sources": 50,
+          "top_revision": "c584c8fbee992c928998ada12efc605a34d0927e"
+        },
+        "chat": {
+          "n_graded": 7151,
+          "micro_pass_rate": 0.3024,
+          "macro_source_pass_rate": 0.3266,
+          "n_sources": 14,
+          "top_revision": "c584c8fbee992c928998ada12efc605a34d0927e"
+        }
+      },
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "t155-muse-spark-open-816b",
+      "cohorts": [
+        "hublot_155_teacher"
+      ],
+      "yaml_path": "logbooks/193-agentic-macro-bpb/configs/models/Muse-Spark-Open-816B-A42B-NVFP4.yaml",
+      "vllm_release_path": null,
+      "weights": "unsloth/Muse-Spark-Open-816B-A42B-NVFP4",
+      "revision": "fc6908f53c6882d4ec48fca5ba144e41d21e1f92",
+      "cluster": "cw-us-east-02a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 8
+        },
+        "memory": "1024g",
+        "disk": "750g"
+      },
+      "december_scores": null,
+      "october_scores": null,
+      "hublot_155": {
+        "agentic": {
+          "n_graded": 171473,
+          "micro_pass_rate": 0.6869,
+          "macro_source_pass_rate": 0.6128,
+          "n_sources": 51,
+          "top_revision": "fc6908f53c6882d4ec48fca5ba144e41d21e1f92"
+        },
+        "chat": {
+          "n_graded": 82773,
+          "micro_pass_rate": 0.5624,
+          "macro_source_pass_rate": 0.5966,
+          "n_sources": 14,
+          "top_revision": "fc6908f53c6882d4ec48fca5ba144e41d21e1f92"
+        }
+      },
+      "is_reference_policy": true,
+      "notes": "Fixed reference policy that generated the v1/v2 traces; report self-score separately and exclude from cross-model correlation."
+    },
+    {
+      "id": "t155-glm-5.3-awq-int4",
+      "cohorts": [
+        "hublot_155_teacher"
+      ],
+      "yaml_path": "logbooks/193-agentic-macro-bpb/configs/models/GLM-5.3-AWQ-INT4.yaml",
+      "vllm_release_path": null,
+      "weights": "cyankiwi/GLM-5.3-AWQ-INT4",
+      "revision": "d56665c74c8d6bf64e96197eb46318b62a38d184",
+      "cluster": "cw-us-west-01a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 8
+        },
+        "memory": "1024g",
+        "disk": "700g"
+      },
+      "december_scores": null,
+      "october_scores": null,
+      "hublot_155": {
+        "agentic": {
+          "n_graded": 95980,
+          "micro_pass_rate": 0.6542,
+          "macro_source_pass_rate": 0.4533,
+          "n_sources": 45,
+          "top_revision": "d56665c74c8d6bf64e96197eb46318b62a38d184"
+        },
+        "chat": {
+          "n_graded": 80921,
+          "micro_pass_rate": 0.3955,
+          "macro_source_pass_rate": 0.4952,
+          "n_sources": 12,
+          "top_revision": "d56665c74c8d6bf64e96197eb46318b62a38d184"
+        }
+      },
+      "is_reference_policy": false,
+      "notes": null
+    },
+    {
+      "id": "t155-hy4-nvfp4",
+      "cohorts": [
+        "hublot_155_teacher"
+      ],
+      "yaml_path": "logbooks/193-agentic-macro-bpb/configs/models/Hy4-NVFP4.yaml",
+      "vllm_release_path": null,
+      "weights": "RedHatAI/Hy4-NVFP4",
+      "revision": "88e74418d42f061b06c2b99e23e5a0a8df9c1fa3",
+      "cluster": "cw-us-west-01a",
+      "priority": "interactive",
+      "resource_hint": {
+        "gpu": {
+          "H100": 8
+        },
+        "memory": "1024g",
+        "disk": "700g"
+      },
+      "december_scores": null,
+      "october_scores": null,
+      "hublot_155": {
+        "agentic": {
+          "n_graded": 11284,
+          "micro_pass_rate": 0.4784,
+          "macro_source_pass_rate": 0.4797,
+          "n_sources": 50,
+          "top_revision": "88e74418d42f061b06c2b99e23e5a0a8df9c1fa3"
+        },
+        "chat": {
+          "n_graded": 3944,
+          "micro_pass_rate": 0.6058,
+          "macro_source_pass_rate": 0.4934,
+          "n_sources": 14,
+          "top_revision": "88e74418d42f061b06c2b99e23e5a0a8df9c1fa3"
+        }
+      },
+      "is_reference_policy": false,
+      "notes": null
+    }
+  ]
+}

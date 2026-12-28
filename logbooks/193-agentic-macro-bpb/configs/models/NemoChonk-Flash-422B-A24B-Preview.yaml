@@ -32,7 +32,6 @@ serve:
   reasoning_parser: mistral
   tool_call_parser: mistral
   vllm_source: marin_fork
-  vllm_release_path: logbooks/193-agentic-macro-bpb/configs/vllm_releases/mistral5-0df539f37.json
   auto_overrides: false
   vllm_extra_args:
   - --enable-prefix-caching

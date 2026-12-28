@@ -39,6 +39,7 @@ from marin.evaluation.hardware import default_platform
 from marin.evaluation.model_config import load_model_config
 from marin.evaluation.serving_config import inference_config_for_model
 from marin.inference.iris import remote_inference
+from marin.inference.vllm_release import load_vllm_gpu_release
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("amb193.score_phase2_choices")
@@ -410,6 +411,7 @@ def main() -> None:
     parser.add_argument("--decisive-only", action="store_true", help="Skip non-decisive intermediate-turn ablation rows")
     parser.add_argument("--max-choices", type=int, default=None, help="Optional cap on choices per question (preserving gold + mixed tiers)")
     parser.add_argument("--plain-transcript", action="store_true", help="Force plain-text transcript rendering instead of chat template")
+    parser.add_argument("--vllm-release-path", default=None, help="Optional Marin vLLM GPU release manifest JSON path")
     parser.add_argument("--max-questions-per-domain", type=int, default=None)
     args = parser.parse_args()
 
@@ -465,6 +467,11 @@ def main() -> None:
         api_model=model.name,
         secret_refs=("secret/tasks/users/me/hf",),
     )
+    if args.vllm_release_path:
+        rp = Path(args.vllm_release_path)
+        if not rp.is_absolute():
+            rp = REPO_ROOT / rp
+        inference = replace(inference, engine=replace(inference.engine, release=load_vllm_gpu_release(rp)))
 
     t0 = time.time()
     with remote_inference(inference) as session:
