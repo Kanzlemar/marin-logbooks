@@ -120,6 +120,23 @@ def effects(base: np.ndarray, treatment: np.ndarray) -> dict:
             slope = y[1] - y[0]
             item["early_speed"] = float(np.exp2(early[0] / slope)) if slope > 0 else None
             item["equivalent_speed"] = [speed(y, v, i) for i, v in enumerate(alt)]
+            # Diagnose whether the calibration slope and interpolation brackets are stable across documents.
+            baseline_draws = base[..., k].mean(axis=0).T
+            alternative_draws = treatment[..., k].mean(axis=0).T
+            slopes = baseline_draws[:, 1] - baseline_draws[:, 0]
+            item["ordinary_early_slope"] = estimate(slopes)
+            item["rising_fraction"] = float(np.mean(slopes[1:] > 0))
+            item["bracket_fraction"] = [
+                float(
+                    np.mean(
+                        [
+                            speed(line, value, i) is not None
+                            for line, value in zip(baseline_draws[1:], alternative_draws[1:, i], strict=True)
+                        ]
+                    )
+                )
+                for i in range(len(MATCHED))
+            ]
         result[name] = item
     return result
 

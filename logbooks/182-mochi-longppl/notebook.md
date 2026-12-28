@@ -716,3 +716,58 @@ uv run --no-sync python -m logbooks.182-mochi-longppl.seed_curves --scores scrat
 ```
 
 For each seed take the paired treatment difference at each measured update, then average the three differences. Estimate the early log-token shift as mean treatment gain advantage at 32 and 64 divided by the ordinary change over that doubling. If the ordinary slope is positive, report 2 raised to this shift. Score the fixed-shift prediction by taking the mean absolute error of this constant gain difference at 128 and 254, compared with zero. For observed equivalents only interpolate between adjacent ordinary saves with rising gains, returning no estimate outside that bracket. A positive advantage at the last measurement will therefore have no measured speed estimate. Check each sample’s per-token sums, model, context settings and identity against the frozen source. All 26 offline #182 tests passed.
+
+### D1024 paired results
+
+**Keep 16× sampling and the original global attention learning rate for the full budget.** Both alternatives increased the measured gain over 4K at the end in all three shuffles. Neither improved mean full-context loss there. The clearest opportunity was at half budget. At 128 updates, 32× sampling reduced full-context loss on all three seeds. That edge disappeared at 254. A follow-up could return to 16× after 128 updates and compare against both fixed recipes on new shuffles.
+
+![Three-seed gains and full-context loss with paired differences and early forecasts](curves.png)
+
+#### What the gap measures
+
+One mBPB is 0.001 bits per byte. G4 equals 4K loss minus full loss. G64 uses 64K in place of 4K. A larger gain can come from better full-context predictions, worse short-context predictions, or both. All figures below give books and code equal weight. The shared parent scored 45.695 mBPB on G4 and 595.864 mBPB on full loss.
+
+| Updates | Tokens (M) | G4, 16× | G4, 32× | G4, 2× LR | Full, 16× | Full, 32× | Full, 2× LR |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 32 | 134 | 48.654 | 48.635 | 48.709 | 594.783 | 595.523 | 594.824 |
+| 64 | 268 | 48.756 | 49.262 | 48.754 | 594.524 | 594.683 | 594.658 |
+| 128 | 537 | 49.544 | 49.780 | 49.620 | 594.315 | 593.431 | 594.372 |
+| 254 | 1,065 | 50.065 | 50.507 | 50.178 | 593.001 | 593.547 | 593.097 |
+
+At 128 updates 32× reduced full loss by 0.884 mBPB (95% interval for the change −1.440 to −0.314, individual changes −0.103, −1.203 and −1.345). At 254 the short-context loss rose by 0.988 and full loss rose by 0.546 relative to 16×. Subtracting those changes gave a positive G4 difference despite worse predictions on average under both views. The higher learning rate showed the same issue on G64. Its 64K loss rose by 0.274 and full loss rose by 0.096.
+
+| Endpoint change vs 16× in mBPB | 32× sampling | 2× global attention LR |
+| --- | ---: | ---: |
+| G4, primary | +0.442 [+0.013, +0.884] | +0.113 [−0.056, +0.271] |
+| G4 on seeds 262144, 262145, 262146 | +0.541, +0.302, +0.483 | +0.199, +0.098, +0.043 |
+| G64 | +0.064 [−0.294, +0.426] | +0.178 [+0.025, +0.327] |
+| 4K loss | +0.988 [+0.283, +1.659] | +0.209 [+0.074, +0.341] |
+| Full loss | +0.546 [−0.212, +1.238] | +0.096 [−0.035, +0.225] |
+| Full loss on books | +1.167 [+0.329, +1.967] | +0.165 [−0.036, +0.364] |
+| Full loss on code | −0.075 [−1.285, +1.044] | +0.027 [−0.148, +0.197] |
+
+Intervals are paired 95% percentiles over 4,000 document draws conditional on these three shuffles and one parent. The same draws cover both views, all updates and all recipes within a domain. The two domains have independent draws. Only the endpoint G4 contrasts were primary. Treat the midpoint and domain breakdowns as exploratory. Neither endpoint full-loss interval rules out a modest improvement.
+
+#### Can early gains predict later savings?
+
+![Single-shuffle learning curves and token equivalents for each paired recipe](equivalents.png)
+
+| G4 versus 16× | Early advantage | Late advantage | Late minus early, 95% interval | Late MAE using early fit | Late MAE predicting zero |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 32× sampling | +0.244 | +0.339 | +0.095 [−0.360, +0.548] | 0.103 | 0.339 |
+| 2× global attention LR | +0.027 | +0.095 | +0.068 [−0.061, +0.199] | 0.068 | 0.095 |
+
+The early fit predicted extra G4 in mBPB better than zero on the two late saves by point estimate. The differences in mean absolute error had intervals of [−0.409, +0.194] and [−0.100, +0.064]. The gain advantages persisted in the point estimates. These data leave both fading and growth plausible. The curves do not identify a plateau.
+
+| Recipe | Early implied ratio | 32 | 64 | 128 | 254 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 32× sampling | 5.22× | — | 1.56× | 1.36× | — |
+| 2× global attention LR | 1.20× | 1.46× | 0.99× | 1.11× | — |
+
+The 16× baseline gained only 0.102 mBPB from 32 to 64 updates (−0.268 to +0.474) and 0.788 from 64 to 128. Dividing by that small early slope inflated predicted savings. Only 70.3% of document resamples had a positive early slope. At 128, interpolation puts the matching ordinary run at about 175 and 141 updates respectively. A rising adjacent bracket existed for 86.7% and 97.5% of resamples. These extra diagnostics measure how often a ratio can be estimated. A dash means no such point estimate. Both final gains exceeded the measured ordinary range. The ratios measure tokens to match G4 only. They cannot establish wall-clock or full-loss savings.
+
+**Verification and retention.** Six training jobs and 18 scoring jobs on Reno exited successfully. All trainers logged the last update at 31,317 and saved step 31,318. All 96 source files under [paired scores](https://filer.marina.oa.dev/#s3%3A%2F%2Fmarin-us-east-02a%2Fmarin%2Fexperiments%2Flp182%2Fpaired%2F) (`s3://marin-us-east-02a/marin/experiments/lp182/paired/`) passed the model, corpus and token checks above, covering 22,896 rows. The report includes per-file SHA-256 hashes. Its SHA-256 is `d308b539db028521174231a2b582c2750ccf6bf3ad1ee3cc97a5c0a1b7b54599`. After verification, removed 42 intermediate saves from these six new runs (9,241 objects, 1,716,671,460,899 bytes). A second inventory confirmed unchanged metadata, object counts and byte totals for all six finals. Parents and 16× controls remain untouched. Reproduce both figures from the report above with
+
+```bash
+uv run --no-sync python -m logbooks.182-mochi-longppl.curve_figure scratch/lp182/paired/results.json logbooks/182-mochi-longppl/curves.png
+```
