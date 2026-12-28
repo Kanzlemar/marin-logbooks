@@ -163,7 +163,10 @@ Instance counts span `2..16`; inserted placements are balanced across `spread` (
   - Strong-teacher union solve rate: **393/400 (98.25%)**; **0/211** all-strong-teacher failures in `inserted`. All 7 remaining all-strong-teacher failures (1.75%, all `mined`) inspected and documented on `#195`.
 - Posted cleared `v2` table & Atlas handoff on `marin-logbooks#195`.
 
-### Step 3: Atlas handoff (in progress)
+### Step 3: Atlas ingestion confirmed — ready for RL handoff
 
-- Handing `s3://marin-us-east-02a/marin/rl-data/lc-ordinality/2026.12.28-v2/` to `atlasmgr` (`rhizome agy-4453eb8272b1`) for standard Atlas RL source ingestion (OpenMDW 1.1).
-- Waiting for `atlasmgr` confirmation (source Available, release pinned), after which we will report the Atlas source/release ID and links to the coordinator (`b610073d-d871-4fd6-a41f-c087d2723ec1`), update `#195` body & index PR `#196`, and stop (RL goes to Karan Sagar per 12:45 ruling).
+- `atlasmgr` ingested `2026.12.28-v2` via draft PR [`marin-community/marin#13970`](https://github.com/marin-community/marin/pull/13970) (Stages 1–9 passed in-region on `cw-us-east-02a`: `openmdw-1.1` permit, 0 rejections, 0 duplicates, 1.0 oracle pass rate, `GOOD` QC on both splits, 0/8,000 contamination, live Postgres promotion to **`Available`**, and `/benfeuer/atlas-ingest-lc-ordinality-verify` `published_artifacts_ok=True`):
+  - **`Marin:lc-ordinality/train`** (`Available`, `IntendedUse.TRAIN`, 8,000 tasks): `commit_receipt_id` `4ae0b6e3-661f-4e67-a7fb-1f064a27e780`, `final_tasks_sha256` `e056f4afdfe35e32d1294f339468b17fab99592a057ee779aff51de321c6b501`, `final_tasks_uri` `s3://marin-us-east-02a/marin/scratch/atlas-manager/ingest-lc-ordinality/storage-r2/deduped/marin-lc-ordinality-train/e056f4afdfe3/v2/tasks.parquet`, upstream `train.parquet` SHA-256 `2c637e49ef658d37ed5211af8cd575987e439b24e415b33ed8f3a249809c5808`.
+  - **`Marin:lc-ordinality/eval`** (`Available`, `IntendedUse.EVAL`, 600 tasks, doc-disjoint): `commit_receipt_id` `29ee8e10-b9b2-42ed-a772-8e6da9ec307e`, `final_tasks_sha256` `3fc8b149c346553ed1cb7ae76414852e1ef0df8e10530a03d0122c6a207075bf`, `final_tasks_uri` `s3://marin-us-east-02a/marin/scratch/atlas-manager/ingest-lc-ordinality/storage-r2/deduped/marin-lc-ordinality-eval/3fc8b149c346/v2/tasks.parquet`, upstream `eval.parquet` SHA-256 `1446c5c38bb16ae745ea1623cb71be73bd1510e86ede348dd58c547513adb3d8`.
+  - Note: frozen Atlas load/flip is a separate follow-up per PR `#13970`.
+- Reported final Atlas source/release IDs and links to the coordinator (`b610073d-d871-4fd6-a41f-c087d2723ec1`). Per the 12:45 user ruling, this lane stops here and `#195` hands off to Karan Sagar for RL.
