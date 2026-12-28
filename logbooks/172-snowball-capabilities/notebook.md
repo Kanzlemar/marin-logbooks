@@ -3103,3 +3103,21 @@ uv run --no-sync python -m experiments.post_training.capabilities172.compact_com
     --left scratch/compact27/random ih172-compact27-random-any scratch/compact27/random.manifest \
     --right scratch/compact27/short ih172-compact27-short-any scratch/compact27/short.manifest
 ```
+
+## 2026-12-28 Can compact calculations reduce reasoning threefold?
+
+The [matched pilot](#2026-12-28-shortest-correct-training-saved-four-percent-against-the-matched-control) only changed the length of successful examples by 23% during selection. Try a larger change in how the model writes intermediate calculations while keeping the operations needed for correct answers.
+
+Use the same 544 general questions and pinned release. Threefold compression means at most 365,603 parsed reasoning tokens compared with 1,096,809. Also check all completion tokens against one third of 1,103,619 to detect work moved into answers. Report input tokens, accuracy by family, early cutoffs and tokens on jointly solved questions. Keep thinking enabled and the original 4,096-token generation cap. Look for at least the release's 350 correct answers and check for regressions on the 244 GSM8K and 95 loop answers before claiming a general improvement. Use fresh instances for confirmation of a promising policy because the original results have already informed the design.
+
+First compare two fixed system prompts against the existing unprompted release. The ledger prompt requests concise calculation tables with space for intermediate values. The worked condition adds three short demonstrations using unrelated questions. Both preserve the user question and decoder. The next intervention will train on newly generated concise solutions for arithmetic, code and discrete problems. Keep model responses private.
+
+```bash
+bash experiments/post_training/capabilities172/serve_transfer.sh --any-region trace28-release base
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/release \
+    --endpoint ih172-trace28-release-any  --condition worked \
+    --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json \
+    --baseline scratch/compact27/base ih172-compact27-base-any --mode collect
+```
+
+Repeat with `--condition ledger`. Use `--mode report` for comparison without inference.
