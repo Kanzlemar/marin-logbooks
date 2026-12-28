@@ -599,3 +599,7 @@ Only one budget per alternative is available. Estimate a local shift in log toke
 ```bash
 uv run --no-sync python -m logbooks.182-mochi-longppl.joint --scores scratch/scores --recipes scratch/lp182/recipes/scores --corpus /tmp > scratch/lp182/joint.json
 ```
+
+### Same checkpoint, different score passes
+
+The first run stopped because re-scoring ordinary D2048 at 128 updates differed from the #169 score by more than .00001 BPB. Manual comparison confirmed the same checkpoint, prompt hashes, target hashes, bytes and target counts. Keep the recipe effects paired within #182 and the ordinary time increments paired within #169. Check the identity directly, record the repeat difference and also invert after substituting the #182 center. The latter mixes two scoring passes and is a sensitivity check. Use the same command.

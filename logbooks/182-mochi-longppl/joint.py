@@ -10,6 +10,7 @@ from pathlib import Path
 
 import numpy as np
 
+from .paired import _identity
 from .recipes import ARMS, DONORS, TARGET, progress, score_file
 
 horizon = import_module("logbooks.169-mochiko-context.horizon_262")
@@ -46,6 +47,14 @@ def pilots(scores: Path, recipes: Path, size: str) -> np.ndarray:
             path = score_file(recipes, source, size, arm, "raw")
             rows = analysis._select(path, caps, [source])
             analysis._check_match(base, rows)
+            if size == TARGET and arm == "ordinary":
+                archive = scores / f"cg169-{tag}-{size}-262x16dir-u128-a.jsonl"
+                original = analysis._select(archive, caps, [source])
+                analysis._check_match(original, rows)
+                if _identity(path) != _identity(archive) or any(
+                    r.n_tokens != original[k].n_tokens for k, r in rows.items()
+                ):
+                    raise ValueError("Reevaluation changed the ordinary checkpoint or target lengths")
             files.append(rows)
         views = horizon._samples(base, [source], caps, files)[source]
         samples.append(metrics(views["4k"], views["64k"], views["full"]))
@@ -181,10 +190,10 @@ def check_recipes(model: Fit, small: dict[str, np.ndarray], large: np.ndarray, s
     shift = transfer(model, small)
     predicted = shift * model.slope(TARGET)[:, None] * ((128 / BUDGET[TARGET]) / PIVOT) ** -model.power
     actual = large[:, 1:] - large[:, :1]
-    assert np.allclose(large[0, 0], series[128][0], atol=1e-5, rtol=0)
-    out = {}
+    out = {"repeat_difference": (large[0, 0] - series[128][0]).tolist()}
     for i, label in ((1, "gain4"), (2, "gain64")):
         levels = np.stack([series[t][:, i] for t in (64, 128, 256)])
+        repeat = np.stack([series[64][:, i], large[:, 0, i], series[256][:, i]])
         gap = actual[..., i]
         scores = {
             "joint": predicted[..., i],
@@ -199,6 +208,7 @@ def check_recipes(model: Fit, small: dict[str, np.ndarray], large: np.ndarray, s
                     "observed": estimate(gap[:, j]),
                     "predicted_speed": float(np.exp(shift[0, j, i])),
                     "observed_speed": equivalent_speed(levels, gap[:, j]),
+                    "repeat_speed": equivalent_speed(repeat, gap[:, j]),
                     "full_delta": estimate(actual[:, j, 3]),
                     "short_delta": estimate(actual[:, j, 0 if i == 1 else 4]),
                 }
