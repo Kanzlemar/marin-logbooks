@@ -227,3 +227,30 @@ echo "5993332365a3f0793932f1d3f540f4687b17630046eff739045e7eec7486a896  $policy/
 ```
 
 Both tests passed. The launch preview verified the file hash inside the Iris workspace bundle and confirmed that the subprocess environment resolves `RUNAI_STREAMER_NO_BOTO3_SESSION=0`. Use the same Reno parity command above with `name="ih172-release28-parity-reno-boto"` after verifying that the failed tree is terminal.
+
+### 2026-12-28 Defer the dashboard tool catalog until use
+
+The [Reno run with the credential fix](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-parity-reno-boto) used [87f0596e](https://github.com/marin-community/marin-logbooks/commit/87f0596e4f778a9dfe13a72075cd52fa7cf246ba). All eight ranks loaded the release weights on both attempts. Both then failed during dashboard startup with a DNS error fetching ShellSim's package catalog. Neither attempt registered an endpoint. No parity or benchmark responses were collected.
+
+Apply the three runtime files from [Marin #10351](https://github.com/marin-community/marin/pull/10351) on top of the credential fix. This moves the optional dashboard tool download to the first tool invocation. The synthetic parity requests and two screening tasks use no dashboard tools. Keep the model, serving geometry, sampling and evaluation code unchanged. Use the same runtime on both sides. The new parity job name is `ih172-release28-parity-reno-lazy`.
+
+```bash
+fix=1b2cc4dd37220d29c4d29a643b940e1cd66f90bf
+git show --format= "$fix" -- lib/marin/src/marin/inference/{dashboard_server,python_tool_routes,shellsim_runtime}.py | git -C "$policy" apply -
+s=$(mktemp -d)
+for test in test_serve test_dashboard_tools; do
+  git show "$fix:tests/inference/$test.py" > "$s/$test.py"
+done
+(
+  cd "$policy"
+  unset VIRTUAL_ENV UV_PROJECT_ENVIRONMENT
+  mkdir -p "$s/upstream/tests/inference"
+  touch "$s/upstream/tests/__init__.py"
+  cp tests/inference/fake_vllm_server.py "$s/upstream/tests/inference/"
+  export PYTHONPATH="$s/upstream:$PWD"
+  uv run --no-sync --with pytest-xdist python -m pytest -c pyproject.toml -q -n 0 "$s/test_serve.py" "$s/test_dashboard_tools.py" \
+    -k 'test_dashboard_serves_ui_and_reverse_proxies_streaming or test_dashboard_tokenization_preserves_backend_payload_and_errors or test_dashboard_health_reports_loading_when_upstream_down or test_dashboard_prepares_runtime_on_demand_without_blocking_other_requests'
+)
+```
+
+An installed package named `tests` masked the local test helper during initial collection. With the isolated import path above, six tests passed. The Reno preview also verified the three changed source files against the packaged workspace. Live observer verification remains pending.
