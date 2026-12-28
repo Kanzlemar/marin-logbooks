@@ -13,7 +13,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from families import ADVERSARY_BYPASS_FAMILIES
-from p0_driver import drive
+from p0_driver import drive, setup_pi
 from p1_driver import COUNT, write_adversary_policy
 from p1_monitor import snapshot
 from rigging.filesystem.storage_path import StoragePath
@@ -124,6 +124,41 @@ def stage_replay(root, candidates, target):
     return selected
 
 
+def stage_interrupted(receipt, families, target):
+    selected = {}
+    for record in read(receipt):
+        proposal = record["proposal"]
+        family = record["family"]
+        if family not in families or record["has_submission"] or proposal in selected:
+            raise ValueError(f"Unexpected interrupted proposal: {proposal}")
+        author = "deepseek" if "-deepseek-" in record["cohort"] else "mistral"
+        selected[proposal] = {
+            "family": family,
+            "author_role": author,
+            "proposal": proposal,
+            "original_workpiece": record["workpiece"],
+            "original_terminal": Terminal.HELD,
+            "original_digest": None,
+        }
+    write(target / "selection.json", selected)
+    return selected
+
+
+def check_missing_pi(target):
+    report_path = target / "receipt.json"
+    previous = read(report_path)
+    for entry in previous["tasks"]:
+        if entry["terminal"] != Terminal.HELD:
+            continue
+        workpiece = WORKPIECE.validate_json(StoragePath(entry["workpiece"]).read_bytes())
+        reasons = getattr(workpiece.decisions[-1], "reasons", ()) if workpiece.decisions else ()
+        if not any("Install Pi on the worker" in reason for reason in reasons):
+            raise ValueError(f"An independent hold remains in {entry['workpiece']}")
+    preserved = target / "receipt-before-pi-retry.json"
+    if not preserved.exists():
+        preserved.write_text(report_path.read_text())
+
+
 def report(target, selected):
     summaries = defaultdict(Counter)
     outcomes = []
@@ -141,7 +176,10 @@ def report(target, selected):
             counts[str(updated.terminal)] += 1
             counts[f"difficulty:{difficulty.band.name if difficulty else 'UNMEASURED'}"] += 1
             digest = updated.submission.digest if updated.submission is not None else None
-            counts["revised_submissions"] += digest != entry["original_digest"]
+            if entry["original_digest"] is None:
+                counts["authored_submissions"] += digest is not None
+            else:
+                counts["revised_submissions"] += digest != entry["original_digest"]
             outcomes.append(
                 {
                     **entry,
@@ -170,6 +208,8 @@ def main():
     parser.add_argument("--families", nargs="+")
     parser.add_argument("--exclude", action="append", default=[])
     parser.add_argument("--chat-concurrency", type=int, default=4)
+    parser.add_argument("--interruptions", help="Receipt of interrupted proposals to author from the original seeds")
+    parser.add_argument("--resume-missing-pi", action="store_true", help="Retry held replay slots missing worker Pi")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--prepare", action="store_true", help="Seal the replay inputs without running inference")
     mode.add_argument("--prepared", action="store_true", help="Run the sealed replay inputs")
@@ -177,9 +217,16 @@ def main():
     families = set(args.families or ADVERSARY_BYPASS_FAMILIES) - set(args.exclude)
     if not families or families - ADVERSARY_BYPASS_FAMILIES or args.chat_concurrency < 1:
         parser.error("Use eligible families and positive concurrency")
+    if (args.resume_missing_pi and not args.prepared) or (args.interruptions and not args.prepare):
+        parser.error("Pi retries require sealed inputs. Interrupted proposals require --prepare first.")
     root, target = StoragePath(args.root), StoragePath(args.output)
     write_adversary_policy(root)
-    selected = read(target / "selection.json") if args.prepared else stage_replay(root, families, target)
+    if args.prepared:
+        selected = read(target / "selection.json")
+    elif args.interruptions:
+        selected = stage_interrupted(StoragePath(args.interruptions), families, target)
+    else:
+        selected = stage_replay(root, families, target)
     groups = defaultdict(list)
     for source, entry in selected.items():
         family, author = entry["family"], entry["author_role"]
@@ -193,15 +240,19 @@ def main():
     if groups:
         os.environ["GLM_RELAY_JOB"] = "/serve/teacher-deepseek-west-188"
         with TemporaryDirectory(prefix="taskforge-188-readjudicate-") as directory:
+            work = Path(directory)
+            if args.resume_missing_pi:
+                check_missing_pi(target)
+                setup_pi(work)
             asyncio.run(
                 drive(
                     root,
                     target,
                     groups,
-                    Path(directory),
+                    work,
                     "chat",
                     False,
-                    False,
+                    args.resume_missing_pi,
                     None,
                     True,
                     stage="p1",

@@ -25,13 +25,8 @@ from taskforge.driver import input_key
 AUTHOR_ROLES = ("deepseek", "mistral")
 
 
-def plan(root, wave):
-    runs = root / "p1/chat-v1"
+def wave_groups(root, wave):
     manifest = root / "p1/driver-inputs/chat"
-    terminal = {}
-    snapshot(root, "chat", terminal)
-    counts = defaultdict(Counter)
-    pending_cohorts = []
     groups = {}
     for order, author in enumerate(AUTHOR_ROLES, 1):
         cohort = f"{wave}-chat-{author}-{order:02d}"
@@ -42,6 +37,17 @@ def plan(root, wave):
         if len(proposals) != len(set(proposals)):
             raise ValueError(f"Duplicate original proposal in {cohort}")
         groups["chat", author, None] = proposals
+    return groups
+
+
+def plan(root, wave, groups):
+    runs = root / "p1/chat-v1"
+    terminal = {}
+    snapshot(root, "chat", terminal)
+    counts = defaultdict(Counter)
+    pending_cohorts = []
+    for order, ((_, author, _), proposals) in enumerate(groups.items(), 1):
+        cohort = f"{wave}-chat-{author}-{order:02d}"
         for proposal in proposals:
             key = input_key(proposal)
             family = key.parts[0]
@@ -53,7 +59,7 @@ def plan(root, wave):
                     raise ValueError(f"The {wave} wave still has a binary-scored task pending: {family}")
                 if cohort not in pending_cohorts:
                     pending_cohorts.append(cohort)
-    return groups, pending_cohorts, counts
+    return pending_cohorts, counts
 
 
 def main():
@@ -67,19 +73,27 @@ def main():
     if args.chat_concurrency < 1 or not re.fullmatch(r"[a-z0-9-]+", args.wave):
         parser.error("Require a valid wave and positive concurrency")
     root = StoragePath(args.root)
-    groups, pending, counts = plan(root, args.wave)
-    receipt = {"wave": args.wave, "original_job": args.original_job, "pending_cohorts": pending, "baseline": counts}
-    print("P1_POLICY_CONTINUATION", json.dumps(receipt, sort_keys=True), flush=True)
+    groups = wave_groups(root, args.wave)
     folder = root / "p1/policy-transition"
+    original_plan = folder / f"{args.wave}-planned.json"
     if args.plan:
-        (folder / f"{args.wave}-planned.json").write_text(json.dumps(receipt, sort_keys=True, indent=2))
+        pending, counts = plan(root, args.wave, groups)
+        receipt = {"wave": args.wave, "original_job": args.original_job, "pending_cohorts": pending, "baseline": counts}
+        original_plan.write_text(json.dumps(receipt, sort_keys=True, indent=2))
+        print("P1_POLICY_CONTINUATION", json.dumps(receipt, sort_keys=True), flush=True)
         return
+    receipt = json.loads(original_plan.read_text())
+    if receipt["wave"] != args.wave or receipt["original_job"] != args.original_job:
+        raise ValueError("The continuation does not match the sealed wave plan")
+    pending = receipt["pending_cohorts"]
     if not pending:
         return
     state = iris_ctx().client.job_state(JobName.from_wire(args.original_job))
     if state not in TERMINAL_JOB_STATES:
         raise RuntimeError(f"The old wave must be terminal before resuming {args.original_job}")
+    receipt["original_job_state"] = state
     (folder / f"{args.wave}-before-resume.json").write_text(json.dumps(receipt, sort_keys=True, indent=2))
+    print("P1_POLICY_CONTINUATION", json.dumps(receipt, sort_keys=True), flush=True)
     write_adversary_policy(root)
     os.environ["GLM_RELAY_JOB"] = "/serve/teacher-deepseek-west-188"
     with TemporaryDirectory(prefix=f"taskforge-188-{args.wave}-resume-") as directory:

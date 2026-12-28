@@ -261,6 +261,12 @@ async def drive(
             return
         async with gate:
             metrics_path = destination / "cohort-metrics.json"
+            if (
+                preserve_driver_index
+                and metrics_path.exists()
+                and load(destination, "cohort-metrics.json")["exit_code"] == 0
+            ):
+                return
             previous = json.loads(metrics_path.read_text()) if resume_held and metrics_path.exists() else None
             if previous:
                 (destination / "cohort-pre-resume-metrics.json").write_text(json.dumps(previous, sort_keys=True))
