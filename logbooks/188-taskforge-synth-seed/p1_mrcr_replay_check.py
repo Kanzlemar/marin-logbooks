@@ -6,9 +6,12 @@
 import argparse
 import json
 from difflib import SequenceMatcher
+from math import isclose
 
 from rigging.filesystem.storage_path import StoragePath
 from taskforge.driver import WORKPIECE, input_key
+
+REWARD_ROUNDING_TOLERANCE = 5e-7
 
 
 def read(path):
@@ -55,7 +58,8 @@ def main():
                         "observed": observed,
                         "fresh": fresh,
                         "procedural_reference": expected,
-                        "matches_reference": observed is not None and abs(observed - expected) < 1e-8,
+                        "matches_reference": observed is not None
+                        and isclose(observed, expected, rel_tol=0, abs_tol=REWARD_ROUNDING_TOLERANCE),
                         "confirmed_by_taskforge": finding.met,
                     }
                 )
