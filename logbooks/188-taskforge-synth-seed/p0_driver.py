@@ -16,6 +16,7 @@ from tempfile import TemporaryDirectory
 from iris.client.client import iris_ctx
 from iris.cluster.client.job_info import get_job_info
 from iris.resources.state import JobState
+from p1_quality import AUTHORING_CHECKS, DOCUMENT_ONLY
 from pydantic import TypeAdapter
 from rigging.filesystem.storage_path import StoragePath
 from rigging.secrets import get_secret
@@ -199,6 +200,7 @@ async def drive(
     wave=None,
     chat_concurrency=None,
     adversary_bypass_families=frozenset(),
+    quality_checks=False,
     preserve_driver_index=False,
 ):
     if stage == "p0" and phase == "agentic" and not prepare and not resume_held:
@@ -236,6 +238,14 @@ async def drive(
                 + "\nFor this reasoning proposal, keep the solver machine-free with no image or shell capability. "
                 "The solver returns a chat reply. A verifier that executes code uses its own grader machine "
                 "with the allowed Python image. Use a placed stdio verifier for programming answers."
+            )
+        if quality_checks:
+            policy["quality.document_only"] = family in DOCUMENT_ONLY
+            if family in {"longbench-v2", "mrcr"}:
+                policy["quality.context_min_tokens"] = 32_768
+            prompts = load_policy(Path("lib/taskforge/src/taskforge/policy/defaults"))
+            policy["author.user"] = (
+                policy.get("author.user", prompts.prompt("author.user").template) + "\n" + AUTHORING_CHECKS
             )
         name = f"{family}-{role}-{index:02d}"
         if wave:

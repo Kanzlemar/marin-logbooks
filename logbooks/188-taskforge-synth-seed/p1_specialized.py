@@ -5,18 +5,26 @@
 
 import json
 from dataclasses import replace
+from random import Random
 
 from chat_proposals import chat_proposal
 from decon_variants import retrieval, scan
 from families import CHAT_FAMILIES
+from p1_quality import AUTHORING_CHECKS
+from p1_seeds import ROOT
 from rigging.filesystem.storage_path import StoragePath
 from taskforge.content_hash import digest
 from taskforge.proposal import Grounding, parse, render
 
-ROOT = StoragePath("s3://marin-us-east-02a/marin/users/benfeuer/taskforge-188")
 REFERENCES = ROOT / "t6/writer-references-v1"
 OUTPUT = ROOT / "p1/chat-specialized-v1"
 TARGET = 50
+MC_OPTION_COUNTS = {
+    "genomeqa": 4,
+    "gpqa-diamond": 4,
+    "longbench-v2": 4,
+    "supergpqa-2500": 8,
+}
 
 
 def admit(name, records, instruction, *, output=OUTPUT, refs=REFERENCES):
@@ -25,7 +33,15 @@ def admit(name, records, instruction, *, output=OUTPUT, refs=REFERENCES):
     if (root / "sample.json").exists():
         raise ValueError(f"Already screened {name}; choose a fresh output")
     samples, seeds = [], []
+    rng = Random(1881432)
+    positions = []
     for rank, record in enumerate(records, 401):
+        if name in MC_OPTION_COUNTS:
+            size = MC_OPTION_COUNTS[name]
+            if not positions:
+                positions = list("ABCDEFGHIJ"[:size])
+                rng.shuffle(positions)
+            record = {**record, "mc_option_count": size, "mc_key_position": positions.pop()}
         original = chat_proposal(family, rank)
         header = replace(
             original.header,
@@ -35,8 +51,11 @@ def admit(name, records, instruction, *, output=OUTPUT, refs=REFERENCES):
             null_reason=None,
         )
         sections = (
-            ("Task", instruction),
-            ("Realism and workflow", family.workflow + " Preserve the supplied setting in exact chat."),
+            ("Task", instruction + " " + AUTHORING_CHECKS),
+            (
+                "Realism and workflow",
+                family.workflow + " Ground the work in the attached seed without copying briefing phrases.",
+            ),
             ("Research plan", "None. Read the checked source and reference in /seed/evidence.json."),
             ("Build plan", family.build + " Follow the source evidence and reproduce all reference checks."),
             ("Grader design and controls", family.grader + " Include positive, negative, and malformed controls."),
@@ -51,7 +70,10 @@ def admit(name, records, instruction, *, output=OUTPUT, refs=REFERENCES):
         path = root / f"{stem}.proposal.json"
         path.write_text(document)
         (root / f"{stem}.resources/seed/evidence.json").write_text(json.dumps(record, sort_keys=True))
-        samples.append({"rank": rank, "proposal": str(path)})
+        sample = {"rank": rank, "proposal": str(path)}
+        if "seed_qualification" in record:
+            sample.update(seed_id=record["seed_id"], seed_qualification=record["seed_qualification"])
+        samples.append(sample)
         seeds.append({"id": header.id, "family": name, "repair": False, "repository": None, "text": record["screen"]})
     (root / "seed-screen-input.json").write_text(json.dumps(seeds))
     print("P1_SPECIALIZED_RENDERED", name, len(seeds), flush=True)

@@ -6,41 +6,37 @@
 import argparse
 import json
 from collections.abc import Iterator, Set
-from dataclasses import replace
 from hashlib import sha256
 from itertools import batched
 
 import pyarrow as pa
 import pyarrow.parquet as pq
 from overlap import FIRST_PARTY_LICENSE, repair_license, repair_overlap
+from p1_quality import choice_findings, prompt_findings
 from rigging.filesystem.atomic import atomic_rename
 from rigging.filesystem.storage_path import StoragePath
-from taskcompendium.grader import verifyit_package
 from taskcompendium.grading import answer_submission
 from taskcompendium.grading_result import Outcome
 from taskcompendium.models import (
     CONVERSATION_ANSWERS,
     ConversationTrace,
     GradingAttempt,
-    ResourceGroups,
     SubmissionFailure,
     TaskSpec,
     TextMessage,
     TextSubmission,
-    VerifyitGrader,
-    judge_spec,
 )
 from taskcompendium.pipeline.verification import answer_event
-from taskcompendium.runtime.resources import inline_resource
+from taskcompendium.runtime.resources import inline_resource, resource_bytes
 from taskforge.model.content_hash import digest
 from taskforge.model.controls import ControlKind
 from taskforge.model.workpiece import WORKPIECE, Terminal, Workpiece
 from taskforge.stages.rules import passed
 
 from experiments.post_training.task_curation.datasets.taskforge import (
-    HOSTED_COUNTERPARTS,
     ORACLE_ANSWER_FILE,
     ORACLE_SOLVE_SCRIPT,
+    bind_hosted_judge,
 )
 from experiments.post_training.task_curation.prebuilt import TASK_SPEC_COLUMN
 
@@ -72,78 +68,81 @@ RELEASE_SCHEMA = pa.schema(
 
 
 def with_oracle_answer(workpiece: Workpiece, entry: dict) -> TaskSpec:
-    """Promote one verified positive reply from the final Taskforge submission."""
+    """Retain an authored canonical reply only if the final grader validated it."""
     submission = workpiece.submission
     assert submission is not None
     task = submission.task
     if task.answer_type not in CONVERSATION_ANSWERS or any(
-        resource.path in (ORACLE_SOLVE_SCRIPT, ORACLE_ANSWER_FILE)
-        for resource in (*task.resources.all, *task.resources.oracle)
+        resource.path == ORACLE_SOLVE_SCRIPT for resource in (*task.resources.all, *task.resources.oracle)
     ):
         return task
-    evidence_index, evidence = next(
-        (index, result)
-        for index, result in reversed(tuple(enumerate(workpiece.evidence)))
-        if result.task_digest == submission.digest
+    canonical = next((item for item in task.resources.oracle if item.path == ORACLE_ANSWER_FILE), None)
+    if canonical is None:
+        return task
+    reply = resource_bytes(canonical).decode(errors="replace").strip()
+    # A verifier may accept an alternate probe. The oracle is the author's designated reply.
+    selected = next(
+        (
+            (evidence_index, position, result)
+            for evidence_index, evidence in reversed(tuple(enumerate(workpiece.evidence)))
+            if evidence.task_digest == submission.digest
+            for position, result in enumerate(evidence.controls)
+            if result.met
+            and result.cause is None
+            and result.grade is not None
+            and result.grade.status is Outcome.GRADED
+            and passed(result.grade)
+            and (control := submission.controls[result.index]).kind is ControlKind.POSITIVE
+            and not control.candidate.files
+            and control.candidate.reply.strip() == reply
+        ),
+        None,
     )
-    candidates = []
-    for evidence_position, result in enumerate(evidence.controls):
-        control = submission.controls[result.index]
-        grade = result.grade
-        reply = control.candidate.reply
-        if (
-            control.kind is not ControlKind.POSITIVE
-            or control.candidate.files
-            or not reply.strip()
-            or not result.met
-            or result.cause is not None
-            or grade is None
-            or grade.status is not Outcome.GRADED
-            or grade.reward is None
-            or not passed(grade)
-        ):
-            continue
+    stored = None
+    if selected is not None and reply:
         attempt = GradingAttempt(
             ConversationTrace(events=(*task.context.events, TextMessage(role="assistant", content=reply)))
         )
         try:
             answer = answer_submission(task, attempt)
         except SubmissionFailure:
-            continue
-        representations = (reply, answer.value) if isinstance(answer, TextSubmission) else (reply,)
-        for value in representations:
-            if not value.strip():
-                continue
-            replay = GradingAttempt(ConversationTrace(events=(*task.context.events, answer_event(task, value))))
-            try:
-                reproduced = answer_submission(task, replay)
-            except SubmissionFailure:
-                continue
-            if reproduced == answer:
-                candidates.append((grade.reward, value, result.index, evidence_position))
-                break
-    if not candidates:
-        return task
-    reward, answer, control_index, evidence_position = min(
-        candidates, key=lambda item: (-item[0], item[1].encode(), item[2])
-    )
-    control_run_id = f"{entry['workpiece']}#/evidence/{evidence_index}/controls/{evidence_position}"
-    provenance = {
-        "submission_digest": submission.digest,
-        "control_run_id": control_run_id,
-        "control_index": control_index,
-        "control_reply_sha256": sha256(submission.controls[control_index].candidate.reply.encode()).hexdigest(),
-        "oracle_answer_sha256": sha256(answer.encode()).hexdigest(),
-        "grader_digest": digest((task.grader, task.resources.verifier)),
-        "teacher": entry["roles"]["author"],
-        "validation_judge": entry["roles"]["validation_judge"],
-        "reward": reward,
-        "passing_answers": len({item[1] for item in candidates}),
-        "selection": "highest reward, then UTF-8 answer order, then authored control index",
-    }
-    oracle = (*task.resources.oracle, inline_resource(ORACLE_ANSWER_FILE, answer.encode()))
-    resources = ResourceGroups.model_validate({**task.resources.model_dump(), "oracle": oracle})
-    labels = {**task.labels, "taskforge.oracle_provenance": json.dumps(provenance, sort_keys=True)}
+            pass
+        else:
+            representations = (reply, answer.value) if isinstance(answer, TextSubmission) else (reply,)
+            for value in representations:
+                replay = GradingAttempt(ConversationTrace(events=(*task.context.events, answer_event(task, value))))
+                try:
+                    reproduced = answer_submission(task, replay)
+                except SubmissionFailure:
+                    continue
+                if reproduced == answer:
+                    stored = value
+                    break
+    oracle = tuple(item for item in task.resources.oracle if item.path != ORACLE_ANSWER_FILE)
+    labels = dict(task.labels)
+    labels.pop("taskforge.oracle_provenance", None)
+    if stored is None:
+        labels["oracle_absent"] = "true"
+        labels["taskforge.oracle_omission_reason"] = "unverified_canonical_reply"
+    else:
+        assert selected is not None
+        evidence_index, position, result = selected
+        assert result.grade is not None
+        oracle += (inline_resource(ORACLE_ANSWER_FILE, stored.encode()),)
+        provenance = {
+            "submission_digest": submission.digest,
+            "control_run_id": f"{entry['workpiece']}#/evidence/{evidence_index}/controls/{position}",
+            "control_index": result.index,
+            "control_reply_sha256": sha256(submission.controls[result.index].candidate.reply.encode()).hexdigest(),
+            "oracle_answer_sha256": sha256(stored.encode()).hexdigest(),
+            "grader_digest": digest((task.grader, task.resources.verifier)),
+            "teacher": entry["roles"]["author"],
+            "validation_judge": entry["roles"]["validation_judge"],
+            "reward": result.grade.reward,
+            "selection": "authored canonical reply with matching final positive control",
+        }
+        labels["taskforge.oracle_provenance"] = json.dumps(provenance, sort_keys=True)
+    resources = task.resources.model_copy(update={"oracle": oracle})
     return task.model_copy(update={"resources": resources, "labels": labels})
 
 
@@ -182,6 +181,13 @@ def record(entry: dict, *, promote_oracle: bool = False) -> dict:
     persisted = WORKPIECE.dump_python(workpiece, mode="json")
     rounds = [item for item in persisted["evidence"] if item["task_digest"] == submission.digest]
     task = with_oracle_answer(workpiece, entry) if promote_oracle else submission.task
+    if entry.get("repair_protocol") == "DIRECTIVE-1432":
+        if findings := prompt_findings(task, entry["family"]):
+            raise ValueError(f"Export contains a solver-facing cue or restriction in {workpiece.id}: {findings}")
+        if proposal := entry.get("proposal"):
+            seed = StoragePath(proposal.removesuffix(".proposal.json") + ".resources/seed/evidence.json")
+            if seed.exists() and (findings := choice_findings(task, json.loads(seed.read_bytes()))):
+                raise ValueError(f"Export contains a multiple-choice defect in {workpiece.id}: {findings}")
     difficulty = workpiece.difficulty
     if difficulty is not None:
         labels = {
@@ -191,15 +197,9 @@ def record(entry: dict, *, promote_oracle: bool = False) -> dict:
             "taskforge.difficulty_trials": str(difficulty.measured_trials),
         }
         task = task.model_copy(update={"labels": labels})
-    if (judge := judge_spec(task.grader)) is not None:
-        if not isinstance(task.grader, VerifyitGrader) or task.grader.placement is not None:
-            raise ValueError(f"Expected a host judge for {workpiece.id}")
-        if author not in HOSTED_COUNTERPARTS or judge.model not in ("", counterpart):
-            raise ValueError(f"Cannot bind the hosted counterpart for {workpiece.id}")
-        hosted = HOSTED_COUNTERPARTS[author]
-        package = verifyit_package(replace(judge, model=hosted))
-        task = task.model_copy(update={"grader": package.grader})
-        roles["rl_judge"]["endpoint_model"] = hosted
+    task, hosted_model = bind_hosted_judge(task, author, counterpart)
+    if hosted_model is not None:
+        roles["rl_judge"]["endpoint_model"] = hosted_model
     return {
         TASK_SPEC_COLUMN: task.model_dump_json(),
         "family": entry["family"],

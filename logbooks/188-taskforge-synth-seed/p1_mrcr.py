@@ -1,103 +1,112 @@
 # Copyright The Marin Authors
 # SPDX-License-Identifier: Apache-2.0
 
-"""Create exact-chat transcripts with programmatically positioned recall targets."""
+"""Build long target-specific recall transcripts from qualified natural documents."""
 
+import argparse
 import hashlib
-import json
 import random
+import re
 
-from decon_variants import reference_rows
-from p1_specialized import REFERENCES, ROOT, admit
+from p1_seeds import REPAIR_OUTPUT, authoring_record, qualified_seed_rows
+from p1_specialized import admit
 from rigging.filesystem.storage_path import StoragePath
+from transformers import AutoTokenizer
 
-TOPICS = ("expedition provisions", "workshop materials", "collection entries", "observatory schedules")
-ITEMS = ("map", "notebook", "tripod", "lamp", "tape", "label", "flask")
-ROOMS = ("western annex", "central hall", "north store", "east balcony", "south courtyard")
-
-
-def source_papers():
-    path = ROOT / "p1/chat-supplement-v1/frontierscience-research/sample.json"
-    for row in json.loads(path.read_text())["sample"]:
-        resource = StoragePath(row["proposal"].removesuffix(".proposal.json") + ".resources/seed/paper.json")
-        yield json.loads(resource.read_text())
+BANDS = (32_768, 65_536, 131_072)
+NEEDLES = (2, 4, 8)
+TOKENIZER = "marin-community/marin-tokenizer"
+RECALL_REQUEST = "Please retain this passage for later reference."
+MAX_CONTEXT_FACTOR = 1.02
 
 
-def digest(text):
-    return hashlib.sha256(text.encode()).hexdigest()
-
-
-def records():
-    manifest = json.loads((REFERENCES / "_manifest.json").read_text())
-    heldout = [
-        row["text"]
-        for entry in manifest["benchmarks"]
-        if entry["name"].startswith("mrcr")
-        for row in reference_rows(REFERENCES, entry)
+def transcript(row, rank, tokenizer, rng):
+    """Build one long transcript with separately held-out target passages from the same source."""
+    target_size = BANDS[rank % len(BANDS)]
+    needle_count = NEEDLES[(rank // len(BANDS)) % len(NEEDLES)]
+    paragraphs = re.split(r"\n\s*\n", row["text"])
+    suitable = [
+        (index, paragraph.strip()) for index, paragraph in enumerate(paragraphs) if 15 <= len(paragraph.split()) <= 120
     ]
-    if not heldout:
-        raise ValueError("MRCR heldout reference is missing")
-    papers = tuple(source_papers())
-    used = set()
-    rng = random.Random(18832)
-    for rank in range(65):
-        topic = TOPICS[rank % len(TOPICS)]
-        needles = (2, 4, 8)[rank % 3]
-        filler_count = (24, 32, 48)[(rank // 3) % 3]
-        locations = set(rng.sample(range(filler_count), needles))
-        target = rng.randrange(needles)
-        nonce = digest(f"marin-p1-mrcr:{rank}:{rng.getrandbits(96)}")[:16]
-        messages, answers, citations = [], [], []
-        if any(nonce in text for text in heldout):
-            raise ValueError("Generated nonce matches heldout data")
-        for turn in range(filler_count):
-            if turn in locations:
-                request = f"Draft a short inventory note for the {topic}."
-                item = ITEMS[(turn + rank) % len(ITEMS)]
-                place = ROOMS[(turn * 3 + rank) % len(ROOMS)]
-                reply = (
-                    f"The {place} holds {100 + rank * filler_count + turn} units of the {item}. File this under {topic}."
-                )
-                answers.append(reply)
-            else:
-                source = papers[(rank * 7 + turn * 11) % len(papers)]
-                request = f"Read this document excerpt on a separate subject, {source['title']}, and keep the citation."
-                reply = f"{source['evidence']} Citation: {source['doi']}."
-                citations.append(source["doi"])
-            messages.extend(({"role": "user", "content": request}, {"role": "assistant", "content": reply}))
-        messages.append(
-            {
-                "role": "user",
-                "content": (
-                    f"Recover the exact earlier response to occurrence {target + 1} of the request to draft a short "
-                    f"inventory note for the {topic}. Prefix the copied response with {nonce}, with no separator."
-                ),
-            }
+    unique = {}
+    for index, passage in suitable:
+        unique.setdefault(passage, index)
+    if len(unique) < needle_count:
+        return None
+    selected = rng.sample(sorted(unique), needle_count)
+    removed = {unique[passage] for passage in selected}
+    body = "\n\n".join(paragraph for index, paragraph in enumerate(paragraphs) if index not in removed)
+    filler_tokens = tokenizer.encode(body, add_special_tokens=False)
+    target = rng.randrange(needle_count)
+    request = f"Quote the passage from retention request {target + 1}, with its original wording."
+    scaffold = "\n".join(
+        [request, *(["Continue with the document."] * 32), *([RECALL_REQUEST] * needle_count), *selected]
+    )
+    scaffold_tokens = len(tokenizer.encode(scaffold, add_special_tokens=False))
+    filler_size = target_size - scaffold_tokens + 256
+    if len(filler_tokens) < filler_size:
+        return None
+    filler_tokens = filler_tokens[:filler_size]
+    slots = sorted(rng.sample(range(1, 33), needle_count))
+    positioned = dict(zip(slots, selected, strict=True))
+    events = []
+    for turn in range(33):
+        if turn in positioned:
+            events.append({"role": "user", "content": RECALL_REQUEST})
+            events.append({"role": "assistant", "content": positioned[turn]})
+        if turn == 32:
+            continue
+        start = turn * len(filler_tokens) // 32
+        end = (turn + 1) * len(filler_tokens) // 32
+        events.append({"role": "user", "content": "Continue with the document."})
+        events.append(
+            {"role": "assistant", "content": tokenizer.decode(filler_tokens[start:end], skip_special_tokens=True)}
         )
-        screen = "\n".join(message["content"] for message in messages)
-        fingerprint = digest(screen)
-        if fingerprint in used:
-            raise ValueError("Duplicate constructed transcript")
-        used.add(fingerprint)
-        yield {
-            "ref": f"original-transcript:{fingerprint}",
-            "transcript": messages,
-            "nonce": nonce,
-            "answer": nonce + answers[target],
-            "needles": needles,
-            "citations": sorted(set(citations)),
-            "filler_license": "CC-BY",
-            "screen": screen,
+    events.append(
+        {
+            "role": "user",
+            "content": request,
         }
+    )
+    screen = "\n".join(message["content"] for message in events)
+    measured = len(tokenizer.encode(screen, add_special_tokens=False))
+    if measured < target_size or measured > target_size * MAX_CONTEXT_FACTOR:
+        return None
+    return {
+        **authoring_record(row),
+        "transcript": events,
+        "context_tokens": measured,
+        "answer": selected[target],
+        "needles": needle_count,
+        "wrong_needle": selected[(target + 1) % needle_count],
+        "blind_template": "I retained the passage for later reference.",
+        "transcript_sha256": hashlib.sha256(screen.encode()).hexdigest(),
+        "screen": screen,
+    }
+
+
+def records(rows, tokenizer):
+    rng = random.Random(1881432)
+    rank = 0
+    for row in rows:
+        record = transcript(row, rank, tokenizer, rng)
+        if record is not None:
+            yield record
+            rank += 1
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--seed-manifest", type=StoragePath, required=True)
+    args = parser.parse_args()
+    tokenizer = AutoTokenizer.from_pretrained(TOKENIZER)
     admit(
         "mrcr",
-        records(),
-        "Use the exact transcript from the seed file as the TaskSpec chat context. Preserve all prior turn roles, "
-        "the target selection and nonce. The grader scores 0 when the required nonce prefix is absent, otherwise "
-        "compute difflib.SequenceMatcher(None, actual_without_nonce, reference_without_nonce).ratio().",
+        records(qualified_seed_rows(args.seed_manifest, "mrcr"), tokenizer),
+        "Use the exact supplied prior turns and the supplied final request. Use Verifyit exact equality for the "
+        "target passage, which must be the authored oracle reply. Boundary whitespace may be trimmed. A different "
+        "needle, a guessed summary, and a prefix or sentence template without the passage must score zero.",
+        output=REPAIR_OUTPUT,
     )
 
 

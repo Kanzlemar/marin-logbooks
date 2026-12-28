@@ -94,7 +94,8 @@ def main():
     for entry in eligible:
         if entry["family"] == "pdbthink":
             resource = StoragePath(entry["proposal"].removesuffix(".proposal.json") + ".resources/seed/distance.json")
-            repair_seed[entry["workpiece"]] = read(resource)
+            if resource.exists():
+                repair_seed[entry["workpiece"]] = read(resource)
     if repair_seed:
         if args.pdb_catalog is None:
             parser.error("PDBThink repair provenance requires --pdb-catalog")

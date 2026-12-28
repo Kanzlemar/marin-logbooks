@@ -21,10 +21,11 @@ async def test_family_scoring_selects_the_adversary_roster(tmp_path: Path) -> No
     work = tmp_path / "policy"
     work.mkdir()
     write_adversary_policy(root)
+    cohorts, _ = groups(root, "chat", families)
     await drive(
         root,
         root / "pilot",
-        groups(root, "chat", families),
+        cohorts,
         work,
         "chat",
         True,

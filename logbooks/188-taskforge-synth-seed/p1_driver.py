@@ -12,7 +12,10 @@ from tempfile import TemporaryDirectory
 
 from families import ADVERSARY_BYPASS_FAMILIES, ALL_FAMILIES, CHAT_FAMILIES
 from p0_driver import drive, setup_pi
+from p1_seeds import family_quality_inputs
 from rigging.filesystem.storage_path import StoragePath
+from taskforge.cohort_quality import FAMILY_POLICIES
+from taskforge.report import quality_report
 
 AGENTIC = ("tb2", "ot-tblite")
 CHAT = tuple(family.name for family in CHAT_FAMILIES)
@@ -28,10 +31,13 @@ def write_adversary_policy(root):
     (root / "p1/adversary-policy-v1.json").write_text(json.dumps(receipt, indent=2, sort_keys=True))
 
 
-def groups(root, phase, families):
+def groups(root, phase, families, *, qualified_proposals=None, count=COUNT):
     cohorts = defaultdict(list)
+    quality_policies = []
     for family in families:
-        if phase == "agentic":
+        if qualified_proposals is not None:
+            samples = (qualified_proposals / family,)
+        elif phase == "agentic":
             samples = (root / "p1/agentic-seeds-v1" / family,)
         else:
             samples = (
@@ -45,9 +51,16 @@ def groups(root, phase, families):
         if path is None:
             raise ValueError(f"No admitted P1 manifest for {family}")
         rows = json.loads(path.read_text())["sample"]
-        if len(rows) < COUNT or len({row["proposal"] for row in rows}) != len(rows):
-            raise ValueError(f"P1 {family} needs {COUNT} distinct admitted proposals, got {len(rows)}")
-        for rank, row in enumerate(rows[:COUNT]):
+        if len(rows) < count or len({row["proposal"] for row in rows}) != len(rows):
+            raise ValueError(f"P1 {family} needs {count} distinct admitted proposals, got {len(rows)}")
+        if qualified_proposals is not None and (
+            any(not row.get("seed_qualification") or not row.get("seed_id") for row in rows)
+            or len({row["seed_id"] for row in rows}) != len(rows)
+        ):
+            raise ValueError(f"P1 {family} repair inputs must identify distinct qualified seeds")
+        if qualified_proposals is not None:
+            quality_policies.append(family_quality_inputs(family, rows[:count]))
+        for rank, row in enumerate(rows[:count]):
             image = None
             if phase == "agentic":
                 resource = StoragePath(row["proposal"].removesuffix(".proposal.json") + ".resources") / "seed/env.json"
@@ -55,11 +68,13 @@ def groups(root, phase, families):
             role = "deepseek" if rank % 2 == 0 else "mistral"
             cohort_family = (
                 family
-                if phase == "agentic" or family in ADVERSARY_BYPASS_FAMILIES | {"gpqa-diamond", "longbench-v2"}
+                if qualified_proposals is not None
+                or phase == "agentic"
+                or family in ADVERSARY_BYPASS_FAMILIES | {"gpqa-diamond", "longbench-v2"}
                 else "chat"
             )
             cohorts[cohort_family, role, image].append(row["proposal"])
-    return cohorts
+    return cohorts, tuple(quality_policies)
 
 
 def main():
@@ -70,6 +85,8 @@ def main():
     parser.add_argument("--families", nargs="+")
     parser.add_argument("--prepare", action="store_true")
     parser.add_argument("--chat-concurrency", type=int, default=12)
+    parser.add_argument("--qualified-proposals", type=StoragePath)
+    parser.add_argument("--count", type=int, default=COUNT)
     parser.add_argument("--wave", help="Unique label for a subset of the phase families")
     args = parser.parse_args()
     if args.chat_concurrency < 1:
@@ -81,7 +98,15 @@ def main():
         parser.error("Use distinct eligible family names")
     if args.families and (not args.wave or not re.fullmatch(r"[a-z0-9-]+", args.wave)):
         parser.error("A family subset needs a distinct lower-case --wave label")
-    cohorts = groups(root, args.phase, families)
+    if not 1 <= args.count <= COUNT or (args.count != COUNT and args.qualified_proposals is None):
+        parser.error("A reduced canary count requires a qualified proposal manifest")
+    if args.qualified_proposals is not None and not args.wave:
+        parser.error("A repair wave needs a distinct --wave name")
+    cohorts, policies = groups(root, args.phase, families, qualified_proposals=args.qualified_proposals, count=args.count)
+    output = StoragePath(args.output)
+    manifest = output / f"quality/{args.wave}/seed-manifest.json" if policies else None
+    if manifest is not None:
+        manifest.write_bytes(FAMILY_POLICIES.dump_json(policies, indent=2))
     write_adversary_policy(root)
     with TemporaryDirectory(prefix="taskforge-188-p1-") as directory:
         work = Path(directory)
@@ -91,7 +116,7 @@ def main():
         asyncio.run(
             drive(
                 root,
-                StoragePath(args.output),
+                output,
                 cohorts,
                 work,
                 args.phase,
@@ -103,8 +128,11 @@ def main():
                 wave=args.wave,
                 chat_concurrency=args.chat_concurrency,
                 adversary_bypass_families=ADVERSARY_BYPASS_FAMILIES,
+                quality_checks=args.qualified_proposals is not None,
             )
         )
+    if manifest is not None and not args.prepare:
+        (manifest.parent / "family-report.json").write_bytes(asyncio.run(quality_report(str(output), str(manifest))))
 
 
 if __name__ == "__main__":

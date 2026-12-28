@@ -1,80 +1,47 @@
 # Copyright The Marin Authors
 # SPDX-License-Identifier: Apache-2.0
 
-"""Ground the four P1 science authoring families in CC BY paper excerpts."""
+"""Build science tasks from a stratified selection of qualified paper records."""
 
 import argparse
-import json
 
-from decon_variants import reference_rows
-from p1_grounded_chat import research_papers
-from p1_specialized import REFERENCES, ROOT, admit
+from p1_seeds import REPAIR_OUTPUT, authoring_record, qualified_seed_rows
+from p1_specialized import admit
 from rigging.filesystem.storage_path import StoragePath
 
 SPECS = {
     "gpqa-diamond": (
-        "Write a graduate-level science question grounded in the paper excerpt. Use four options and exactly one "
-        "correct uppercase-letter response. Include plausible distractors with independently checkable rationales."
+        "Write a graduate-level science question that requires a new inference from the supplied paper's topic. "
+        "Include credible alternatives with independently checkable rationales. Do not reproduce a source sentence "
+        "as an option. Honor the prescribed answer position and make option lengths comparable."
     ),
     "physics-verified": (
-        "Write a multipart physics calculation grounded in the excerpt. Define every variable and unit. Validate "
-        "the references using symbolic or independent numeric calculations. Use a checklist for partial credit."
+        "Write a multipart physics problem using the supplied paper's method or result. Assign one named field to "
+        "each answer and state its required units and formatting. Validate the canonical response independently. "
+        "Grade the corresponding submitted field under its own tolerance or physical rubric. Never search the whole "
+        "reply for a possible target number. A response that supplies a list of guesses must earn zero."
     ),
     "frontierscience-olympiad": (
-        "Write a self-contained olympiad-style calculation from the source result. Include enough information to "
-        "derive one expression or number, an executable calculation, and a Verifyit math or numeric grader."
+        "Write a competition-level calculation that requires a derivation or nontrivial combination of constraints. "
+        "Specify the final answer's precision, representation and units. The private worked solution and positive "
+        "check must use that exact answer format. Test the grader on a wrong value and a malformed reply."
     ),
     "supergpqa-2500": (
-        "Write a challenging science or applied mathematics MCQ grounded in the paper and its category. "
-        "Supply at most ten choices, exactly one correct answer, and use Verifyit MCQ."
+        "Write a hard scientific or applied mathematics question that requires combining evidence or applying a "
+        "principle. Avoid a trivial calculation or an option that repeats the excerpt. Supply independently "
+        "plausible alternatives of comparable length and honor the prescribed key position."
     ),
 }
-SUBJECTS = {
-    "gpqa-diamond": "physics:cond-mat",
-    "physics-verified": "physics:physics",
-    "frontierscience-olympiad": "physics:astro-ph",
-    "supergpqa-2500": "physics:astro-ph:IM",
-}
-
-
-def records_for(name):
-    prior = ROOT / "p1/chat-supplement-v1/frontierscience-research"
-    exclusion = set()
-    for row in json.loads((prior / "sample.json").read_text())["sample"]:
-        resource = StoragePath(row["proposal"].removesuffix(".proposal.json") + ".resources/seed/paper.json")
-        source = json.loads(resource.read_text())
-        exclusion.add(source["arxiv"].rsplit("/", 1)[-1].split("v")[0])
-    manifest = json.loads((REFERENCES / "_manifest.json").read_text())
-    references = [
-        row["text"].casefold()
-        for entry in manifest["benchmarks"]
-        if entry["name"].startswith((name, "frontierscience-"))
-        for row in reference_rows(REFERENCES, entry)
-    ]
-    for arxiv, doi, authors, title, excerpt, _ in research_papers(
-        limit=75,
-        subject=SUBJECTS[name],
-        exclude=exclusion,
-    ):
-        if any(arxiv in row or doi.casefold() in row or title.casefold() in row for row in references):
-            continue
-        yield {
-            "ref": f"https://doi.org/{doi}",
-            "arxiv": f"https://arxiv.org/abs/{arxiv}",
-            "copyright": "CC-BY",
-            "credit": authors,
-            "title": title,
-            "excerpt": excerpt,
-            "category": SUBJECTS[name],
-            "screen": f"{title}\n{excerpt}",
-        }
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("family", choices=tuple(SPECS))
+    parser.add_argument("--seed-manifest", type=StoragePath, required=True)
     args = parser.parse_args()
-    admit(args.family, records_for(args.family), SPECS[args.family])
+    rows = qualified_seed_rows(args.seed_manifest, args.family)
+    records = ({**authoring_record(row), "excerpt": row["text"]} for row in rows)
+    admit(args.family, records, SPECS[args.family], output=REPAIR_OUTPUT)
 
 
 if __name__ == "__main__":
