@@ -14,6 +14,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from decon_variants import reference_rows, retrieval, scan
+from iris.cluster.client.job_info import get_job_info
 from pydantic import TypeAdapter
 from rigging.filesystem.storage_path import StoragePath
 from rigging.secrets import get_secret
@@ -36,6 +37,7 @@ POSITIVE = frozenset({"COPY", "EDITED", "VARIANT"})
 WINDOW = 3000
 CONTROL_COUNT = 20
 CONCURRENCY = 4
+L1_RECEIPT = "seed-decon-encoder-cpu.json"
 
 
 def read(path):
@@ -238,12 +240,72 @@ async def compare(output, receipts):
     print("P1_L2_COMPLETE", json.dumps(counts, sort_keys=True), flush=True)
 
 
+def l1_partition(seeds, index, count):
+    if not 0 <= index < count <= len(seeds):
+        raise ValueError(f"Invalid L1 partition {index} of {count} for {len(seeds)} tasks")
+    ordered = sorted({seed["id"] for seed in seeds})
+    if len(ordered) != len(seeds):
+        raise ValueError("L1 scoring requires distinct accepted task identities")
+    return frozenset(ordered[index::count])
+
+
+def l1_shard_name(index, count):
+    return f"l1-shards/{index:02d}-of-{count:02d}.json"
+
+
+def score_l1(output, references):
+    job = get_job_info()
+    if job is None:
+        raise RuntimeError("Run L1 scoring as an Iris job")
+    options = {}
+    if job.num_tasks > 1:
+        seeds = read(output / "seed-screen-input.json")
+        options["seed_ids"] = l1_partition(seeds, job.task_index, job.num_tasks)
+        options["output_name"] = l1_shard_name(job.task_index, job.num_tasks)
+    receipt = scan(str(output), references, device="cpu", **options)
+    submitted = sum(group["submitted"] for group in receipt["families"].values())
+    print("P1_L1_COMPLETE", job.task_index, submitted, len(receipt["flagged_seed_ids"]), flush=True)
+
+
+def merge_l1(output, references, count):
+    seeds = read(output / "seed-screen-input.json")
+    manifest = read(StoragePath(references) / "_manifest.json")
+    reference_counts = {entry["name"]: entry["expected_records"] for entry in manifest["benchmarks"]}
+    flagged = set()
+    families = {}
+    scope = None
+    for index in range(count):
+        partition = l1_partition(seeds, index, count)
+        receipt = read(output / l1_shard_name(index, count))
+        if receipt["references"] != reference_counts:
+            raise ValueError(f"L1 shard {index} screened a different evaluation corpus")
+        submitted = sum(group["submitted"] for group in receipt["families"].values())
+        flags = set(receipt["flagged_seed_ids"])
+        if submitted != len(partition) or not flags <= partition:
+            raise ValueError(f"Invalid L1 receipt for shard {index}")
+        flagged.update(flags)
+        scope = receipt["scope"]
+        for family, measures in receipt["families"].items():
+            families.setdefault(family, Counter()).update(measures)
+    write(
+        output / L1_RECEIPT,
+        {
+            "references": reference_counts,
+            "families": families,
+            "scope": scope,
+            "flagged_seed_ids": sorted(flagged),
+        },
+    )
+    print("P1_L1_MERGED", len(seeds), len(flagged), count, flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("stage", choices=("prepare", "l1", "judge"))
+    parser.add_argument("stage", choices=("prepare", "l1", "merge-l1", "judge"))
     parser.add_argument("--runs", required=True)
     parser.add_argument("--references")
     parser.add_argument("--ready", action="store_true", help="Screen an early snapshot of completed families")
+    parser.add_argument("--shards", type=int, help="Replica count of the L1 job when merging shard receipts")
     args = parser.parse_args()
     runs = StoragePath(args.runs)
     pre_release = runs / "pre-release"
@@ -255,8 +317,12 @@ def main():
     elif args.stage == "prepare":
         index = pre_release / ("accepted-ready-index.json" if args.ready else "accepted-index.json")
         prepare(index, output, StoragePath(args.references))
+    elif args.stage == "l1":
+        score_l1(output, args.references)
+    elif args.shards is None or args.shards < 2:
+        parser.error("Merging L1 requires the replica count via --shards")
     else:
-        scan(str(output), args.references, device="cpu")
+        merge_l1(output, args.references, args.shards)
 
 
 if __name__ == "__main__":

@@ -42,13 +42,31 @@ def reference_rows(catalog: StoragePath, entry: dict) -> Iterator[dict]:
             raise ValueError(f"Reference row count changed: {entry['name']}")
 
 
-def scan(w0: str, references: str, *, device: str | None = None) -> dict:
+def scan(
+    w0: str,
+    references: str,
+    *,
+    device: str | None = None,
+    output_name: str | None = None,
+    families: tuple[str, ...] = (),
+    seed_ids: frozenset[str] | None = None,
+) -> dict:
     writer = StoragePath(w0)
     catalog = StoragePath(references)
     manifest = json.loads((catalog / "_manifest.json").read_text())
     if manifest["status"] != "complete":
         raise ValueError("Seed scan requires a sealed reference manifest")
     seeds = json.loads((writer / "seed-screen-input.json").read_text())
+    if families:
+        if not output_name:
+            raise ValueError("A partial scan requires a separate output name")
+        seeds = [seed for seed in seeds if not seed["repair"] and seed["family"] in families]
+    if seed_ids is not None:
+        if not output_name:
+            raise ValueError("A partial scan requires a separate output name")
+        seeds = [seed for seed in seeds if seed["id"] in seed_ids]
+        if {seed["id"] for seed in seeds} != seed_ids or len(seeds) != len(seed_ids):
+            raise ValueError("L1 shard membership does not match the accepted task snapshot")
     owners: dict[int, set[int]] = defaultdict(set)
     seed_readings = {}
     missing = Counter()
@@ -108,7 +126,7 @@ def scan(w0: str, references: str, *, device: str | None = None) -> dict:
             else "Datakit normalized 20-character key candidates."
         ),
     }
-    name = f"seed-decon-encoder-{device}.json" if device else "seed-decon.json"
+    name = output_name or (f"seed-decon-encoder-{device}.json" if device else "seed-decon.json")
     if device:
         result["flagged_seed_ids"] = [seeds[index]["id"] for index in sorted(flagged)]
     (writer / name).write_text(json.dumps(result, indent=2, sort_keys=True))
@@ -191,12 +209,14 @@ def main() -> None:
     parser.add_argument("--w0", required=True)
     parser.add_argument("--references", required=True)
     parser.add_argument("--device", choices=("cpu", "cuda"))
+    parser.add_argument("--output-name")
+    parser.add_argument("--families", nargs="+", default=())
     parser.add_argument("--tfidf", action="store_true")
     args = parser.parse_args()
     if args.tfidf:
         print("W0_SEED_RETRIEVAL", json.dumps(retrieval(args.w0, args.references), sort_keys=True), flush=True)
         return
-    result = scan(args.w0, args.references, device=args.device)
+    result = scan(args.w0, args.references, device=args.device, output_name=args.output_name, families=args.families)
     print(
         "W0_SEED_DECON",
         json.dumps(
