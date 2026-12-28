@@ -152,8 +152,8 @@ def score_candidates(pairs: list[dict], items: dict[str, str], device: str) -> C
     return Counter(matched["seed"])
 
 
-def retrieval(w0: str, references: str) -> dict:
-    """Keep the top TF-IDF matches for each W0 seed and record their similarity."""
+def retrieval(w0: str, references: str, *, top_k: int = 3) -> dict:
+    """Keep the top TF-IDF matches and their similarity for each input."""
     from sklearn.feature_extraction.text import TfidfVectorizer  # noqa: PLC0415 - optional retrieval dependency
 
     writer, catalog = StoragePath(w0), StoragePath(references)
@@ -167,16 +167,18 @@ def retrieval(w0: str, references: str) -> dict:
     scores = (vectorizer.transform(seed["text"] for seed in seeds) @ reference_vectors.T).toarray()
     matches = []
     for seed, row_scores in zip(seeds, scores, strict=True):
-        order = np.argsort(-row_scores, kind="stable")[:3]
-        matches.append({
-            "seed": seed["id"],
-            "family": "repair" if seed["repair"] else seed["family"],
-            "matches": [
-                {"reference": rows[index]["id"], "score": float(row_scores[index])}
-                for index in order
-                if row_scores[index] > 0
-            ],
-        })
+        order = np.argsort(-row_scores, kind="stable")[:top_k]
+        matches.append(
+            {
+                "seed": seed["id"],
+                "family": "repair" if seed["repair"] else seed["family"],
+                "matches": [
+                    {"reference": rows[index]["id"], "score": float(row_scores[index])}
+                    for index in order
+                    if row_scores[index] > 0
+                ],
+            }
+        )
     (writer / "seed-retrieval-tfidf.json").write_text(json.dumps(matches, indent=2))
     return {
         "reference_records": len(rows),

@@ -224,6 +224,8 @@ async def drive(
         )
         if stage == "p1":
             policy["band.use"] = "measurement"
+            if family in {"gpqa-diamond", "longbench-v2"}:
+                policy["band.low"] = 0.5
         if phase == "chat":
             prompts = Path("lib/taskforge/src/taskforge/policy/defaults")
             author_prompt = load_policy(prompts).prompt("author.user").template

@@ -60,7 +60,7 @@ def groups(root, phase, families):
                 resource = StoragePath(row["proposal"].removesuffix(".proposal.json") + ".resources") / "seed/env.json"
                 image = json.loads(resource.read_text())["docker_image"]
             role = "deepseek" if rank % 2 == 0 else "mistral"
-            cohort_family = family if phase == "agentic" else "chat"
+            cohort_family = family if phase == "agentic" or family in {"gpqa-diamond", "longbench-v2"} else "chat"
             cohorts[cohort_family, role, image].append(row["proposal"])
     return cohorts
 
