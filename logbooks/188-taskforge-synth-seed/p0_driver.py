@@ -149,7 +149,7 @@ async def transport(root):
     print("P0_TRANSPORT", json.dumps(reports, sort_keys=True), flush=True)
 
 
-async def sample_sandboxes(output, stop, resume_held):
+async def sample_sandboxes(output, stop, resume_held, cohort_name):
     job = get_job_info()
     assert job is not None
     client = iris_ctx().client
@@ -169,8 +169,8 @@ async def sample_sandboxes(output, stop, resume_held):
             await asyncio.wait_for(stop.wait(), timeout=15)
         except TimeoutError:
             continue
-    samples_path = output / "sandbox-samples.json"
-    if resume_held and samples_path.exists():
+    samples_path = output / (f"sandbox-samples-{cohort_name}.json" if cohort_name else "sandbox-samples.json")
+    if resume_held and cohort_name is None and samples_path.exists():
         previous = json.loads(samples_path.read_text())
         (output / "sandbox-pre-resume-samples.json").write_text(json.dumps(previous, sort_keys=True))
         peak = max(peak, previous["peak_running_sandboxes_sampled"])
@@ -180,10 +180,17 @@ async def sample_sandboxes(output, stop, resume_held):
     print("P0_SANDBOX_PEAK", json.dumps(receipt, sort_keys=True), flush=True)
 
 
-async def drive(root, output, groups, work, phase, prepare, resume_held):
+async def drive(root, output, groups, work, phase, prepare, resume_held, cohort_name):
     if phase == "agentic" and not prepare and not resume_held:
         await transport(root)
     gate = asyncio.Semaphore(3)
+    selected = [
+        (index, key, proposals)
+        for index, (key, proposals) in enumerate(groups.items(), 1)
+        if cohort_name is None or cohort_name == f"{key[0]}-{key[1]}-{index:02d}"
+    ]
+    if not selected:
+        raise ValueError(f"No cohort named {cohort_name!r}")
 
     async def cohort(index, key, proposals):
         family, role, image = key
@@ -282,10 +289,10 @@ async def drive(root, output, groups, work, phase, prepare, resume_held):
                 raise RuntimeError(f"P0 driver failed for {name}")
 
     stop = asyncio.Event()
-    monitor = None if prepare else asyncio.create_task(sample_sandboxes(output, stop, resume_held))
+    monitor = None if prepare else asyncio.create_task(sample_sandboxes(output, stop, resume_held, cohort_name))
     try:
         results = await asyncio.gather(
-            *(cohort(i, key, tasks) for i, (key, tasks) in enumerate(groups.items(), 1)), return_exceptions=True
+            *(cohort(index, key, tasks) for index, key, tasks in selected), return_exceptions=True
         )
     finally:
         stop.set()
@@ -305,7 +312,10 @@ def main():
     parser.add_argument("--chat-families", nargs="*")
     parser.add_argument("--prepare", action="store_true")
     parser.add_argument("--resume-held", action="store_true")
+    parser.add_argument("--cohort", help="Resume only the named P0 cohort")
     args = parser.parse_args()
+    if args.cohort and not args.resume_held:
+        parser.error("--cohort requires --resume-held")
     root = StoragePath(args.root)
     groups = (
         agentic_groups(root, args.encoder_receipt) if args.phase == "agentic" else chat_groups(root, args.chat_families)
@@ -317,7 +327,9 @@ def main():
         if args.phase == "agentic" and not args.prepare:
             setup_pi(work)
         os.environ["GLM_RELAY_JOB"] = "/serve/teacher-deepseek-west-188"
-        asyncio.run(drive(root, StoragePath(args.output), groups, work, args.phase, args.prepare, args.resume_held))
+        asyncio.run(
+            drive(root, StoragePath(args.output), groups, work, args.phase, args.prepare, args.resume_held, args.cohort)
+        )
 
 
 if __name__ == "__main__":
