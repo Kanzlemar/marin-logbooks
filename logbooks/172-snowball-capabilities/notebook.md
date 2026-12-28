@@ -3157,3 +3157,18 @@ On the original 544 questions, Worked solved 357 versus the release's 350. It ga
 Try a separate in-context condition with five authored exchanges and the same user question. The local release template renders each assistant calculation between thinking delimiters. This costs 441 input tokens per question, bringing the longest input to 646. Check that the endpoint preserves these spans using its prompt usage before collection. This tests the full demonstration policy because both the framing and the examples differ from Worked. Run the [same command](#2026-12-28-can-compact-calculations-reduce-reasoning-threefold) with `--condition turns`.
 
 The [training coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-train-ledger-b8d0618c85a4) accepted the [synthetic recipe](https://github.com/marin-community/marin-logbooks/blob/d7527fada0b825a1d022b52c7e7e1f61a2eec9eb/experiments/post_training/capabilities172/trace_sft.py) at 01:01 UTC. Four workers started and initiated cache preparation.
+
+## 2026-12-28 The calculation prompt alone also increased cost
+
+Ledger solved 357 of 544 questions, with 14 gains and seven losses versus the release (accuracy change +1.3 percentage points, paired 95% interval −0.4 to +2.9). It used 1,137,917 reasoning tokens, 3.7% more than the release. The mean change per question was +76 tokens (paired 95% interval +44 to +106). On the 343 jointly correct pairs, reasoning grew from 324,197 to 368,207 tokens. Total output rose from 1,103,619 to 1,146,250 tokens and prompts rose from 52,778 to 108,266. All responses contained reasoning. 175 hit the cap.
+
+| Family | Ledger correct | Ledger reasoning | Difference from release |
+| --- | ---: | ---: | ---: |
+| GSM8K | 244 | 175,057 | +56,197 |
+| Python | 96 | 201,390 | −6,297 |
+| Packing | 8 | 381,882 | −4,667 |
+| Ordering | 9 | 379,588 | −4,125 |
+
+The two prompts increased arithmetic cost by more than they saved across the other three families. Packing and ordering still consumed 761,470 tokens with Ledger. Those two families alone cost over twice the threefold target for all 544 questions.
+
+Use the [collector and grader](https://github.com/marin-community/marin-logbooks/blob/74ba36922799b58864e41d2077cccf3651e7a8d6/experiments/post_training/capabilities172/trace_eval.py) with the [original commands](#2026-12-28-can-compact-calculations-reduce-reasoning-threefold) and `--mode report` to audit these results. The new training run is still preparing the synthetic data. The [second release panel](#2026-12-28-hold-back-a-second-panel) is collecting separately and remains unscored.
