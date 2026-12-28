@@ -552,3 +552,78 @@ We confirmed an empty run inventory and checked both sandboxes were gone by ID. 
 At the checkpoint, 10,277 of 34,102 processed PRs qualified including earlier draws, holds and the partial batch. Replay preserved all 183 receipts, 176 grades and 33 qualifiers in batch 33952. The local manifest `blocks/33952/before-recovery-58ef675895.json` has SHA-256 `93cdf7293400933df5148acfda7fbf294bf9612c9cbb80c5d8e32b6f6b9ee311`. The interrupted receipt has SHA-256 `c3626f87baa70eca868ff2c2c37fceac37e26e4d672120e34db78a37ed1886ab`.
 
 The [same queue](https://github.com/marin-community/marin-logbooks/blob/ff575e7e570207403ddaf5cf0cc407edcd1398c9/logbooks/12757-swe-rebench-v2-prs/preflight/README.md#run-and-resume) resumed in session `1798152925177330281` at 22:55:25 UTC, 8 minutes 30 seconds after the last receipt. By 22:56:07 UTC, 24 workers had started 26 new controls with no repeats. Two had returned offline grades. Both newly graded sandboxes were gone and all 24 live sandboxes matched pending work.
+
+### December 28, 2026 · Offline verification finished
+
+**16,243 of 53,533 queued PRs (30.3%) passed the [offline checks](https://github.com/marin-community/marin-logbooks/blob/ff575e7e570207403ddaf5cf0cc407edcd1398c9/logbooks/12757-swe-rebench-v2-prs/preflight/decision.py#L31-L75).** The supplied reference command exited cleanly for 13,129. The other 3,114 showed only failures or errors also present on unchanged code and kept every previously passing test green. A clean-exit requirement would exclude 19.2% of the qualifying tasks. Qualification shows that the checks distinguish the two controls. Prompt quality, solver behavior and training benefit still need evaluation.
+
+The [December 18 queue](https://github.com/marin-community/marin-logbooks/blob/ff575e7e570207403ddaf5cf0cc407edcd1398c9/logbooks/12757-swe-rebench-v2-prs/preflight/README.md#december-18-queue) finished at 04:04 UTC with 106 complete batches and zero pending decisions. The runner attempted 50,334 PRs. Packaging deferred 2,645 for content review and 530 for size. Of the 25 PRs on the quarantined Lua and R image, the first failed the network cutoff and 24 never started. All 25 remain unresolved. Each batch recorded an empty run inventory at close. A final live check found no remaining sandboxes for this run.
+
+| Population | Drawn | Qualified | Failed checks | Unresolved | Deferred | Control attempts | Sandbox-hours for controls | Minutes per qualifier |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Full queue, positions 3–53,535 | 53,533 | 16,243 | 21,002 | 13,113 | 3,175 | 79,177 | 3,493.75 | 12.91 |
+| Fresh draws, positions 160–53,535 | 53,376 | 16,238 | 20,905 | 13,067 | 3,166 | 78,961 | 3,483.44 | 12.87 |
+
+The fresh draws exclude the 157 earlier selections. Their **30.4% yield** includes packaging holds and applies only to the 20 selected configurations. Both rows include time spent on unsuccessful controls. The [budget ledger](https://github.com/marin-community/marin-logbooks/blob/ff575e7e570207403ddaf5cf0cc407edcd1398c9/logbooks/12757-swe-rebench-v2-prs/preflight/queue_run.py#L153-L179) also includes staging, diagnostic probes and cleanup allowances. It closed at 3,653.89 of 5,000 sandbox-hours.
+
+#### Yield and cost by runtime
+
+The two Python configurations supplied 9,167 qualifiers from 16,568 PRs. The other configurations supplied another 7,076. The mix of repositories, tests and dependency requirements varies across configurations, so these are descriptive results. A dash means no task qualified. Hours below 0.05 round to 0.0.
+
+| Base image / log parser | Drawn | Qualified | Yield | Control hours | Minutes per qualifier |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `clojure_base` / `parse_log_lein` | 391 | 10 | 2.6% | 58.4 | 350.6 |
+| `go_1.19.13` / `parse_log_gotest` | 12245 | 2751 | 22.5% | 858.6 | 18.7 |
+| `go_1.20.14` / `parse_log_gotest` | 486 | 61 | 12.6% | 38.7 | 38.1 |
+| `go_1.22.12` / `parse_log_gotest` | 3349 | 680 | 20.3% | 262.4 | 23.2 |
+| `go_1.23.8` / `parse_log_gotest` | 5710 | 1170 | 20.5% | 662.9 | 34.0 |
+| `java_11` / `parse_java_mvn` | 1139 | 21 | 1.8% | 38.4 | 109.6 |
+| `java_11` / `parse_java_mvn_v2` | 49 | 0 | 0.0% | 2.1 | — |
+| `java_17` / `parse_java_mvn` | 367 | 13 | 3.5% | 15.2 | 70.2 |
+| `java_21` / `parse_java_mvn` | 1374 | 30 | 2.2% | 49.6 | 99.1 |
+| `java_21` / `parse_java_mvn_v2` | 65 | 0 | 0.0% | 1.9 | — |
+| `kotlin-jdk-21` / `parse_log_gradle_custom` | 1 | 0 | 0.0% | 0.1 | — |
+| `lua_base` / `parse_lue_nvim` | 20 | 0 | 0.0% | 0.0 | — |
+| `node_16` / `parse_log_js_3` | 409 | 222 | 54.3% | 15.9 | 4.3 |
+| `node_16` / `parse_log_js_4` | 8054 | 1501 | 18.6% | 786.1 | 31.4 |
+| `node_20` / `parse_log_js_2` | 112 | 17 | 15.2% | 6.2 | 22.0 |
+| `node_20` / `parse_log_js_3` | 98 | 41 | 41.8% | 3.4 | 5.0 |
+| `node_20` / `parse_log_js_4` | 3091 | 559 | 18.1% | 258.9 | 27.8 |
+| `python_base_310` / `parse_log_pytest` | 13345 | 7062 | 52.9% | 360.8 | 3.1 |
+| `python_base_37` / `parse_log_pytest` | 3223 | 2105 | 65.3% | 74.0 | 2.1 |
+| `r_base` / `parse_log_r` | 5 | 0 | 0.0% | 0.0 | — |
+
+#### Why PRs did not qualify
+
+Of 21,002 failures, 9,792 missed required tests or reward on the reference fix and 9,011 failed the unchanged-code check. The remaining 2,199 had a rejected reference command exit (1,957) or introduced a failure or lost a passing test (242). We kept inconclusive runs separate. Of 13,113 unresolved PRs, 9,908 had no usable test evidence and 2,518 timed out. Go accounts for 5,691 of the missing-evidence cases. The two Node configurations using `parse_log_js_4` account for 1,872 timeouts. Inspect the saved logs before attributing these to a parser, dependency or timeout policy.
+
+The first three numeric columns partition failed checks. The last two are subsets of unresolved PRs. All counts cover the full queue.
+
+| Base image / log parser | Reference tests or reward | Unchanged code | Other failures | Deferred | Unresolved | No test evidence | Timeout |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `clojure_base` / `parse_log_lein` | 6 | 9 | 6 | 10 | 350 | 13 | 336 |
+| `go_1.19.13` / `parse_log_gotest` | 1919 | 2825 | 430 | 732 | 3588 | 3319 | 163 |
+| `go_1.20.14` / `parse_log_gotest` | 92 | 66 | 32 | 19 | 216 | 210 | 4 |
+| `go_1.22.12` / `parse_log_gotest` | 442 | 766 | 121 | 624 | 716 | 694 | 17 |
+| `go_1.23.8` / `parse_log_gotest` | 1312 | 976 | 303 | 405 | 1544 | 1468 | 58 |
+| `java_11` / `parse_java_mvn` | 184 | 34 | 18 | 46 | 836 | 796 | 3 |
+| `java_11` / `parse_java_mvn_v2` | 13 | 0 | 0 | 2 | 34 | 34 | 0 |
+| `java_17` / `parse_java_mvn` | 130 | 24 | 1 | 14 | 185 | 184 | 0 |
+| `java_21` / `parse_java_mvn` | 203 | 55 | 8 | 82 | 996 | 972 | 5 |
+| `java_21` / `parse_java_mvn_v2` | 39 | 0 | 0 | 2 | 24 | 24 | 0 |
+| `kotlin-jdk-21` / `parse_log_gradle_custom` | 0 | 0 | 1 | 0 | 0 | 0 | 0 |
+| `lua_base` / `parse_lue_nvim` | 0 | 0 | 0 | 0 | 20 | 0 | 0 |
+| `node_16` / `parse_log_js_3` | 109 | 18 | 37 | 18 | 5 | 1 | 1 |
+| `node_16` / `parse_log_js_4` | 1527 | 1512 | 959 | 325 | 2230 | 436 | 1602 |
+| `node_20` / `parse_log_js_2` | 58 | 8 | 4 | 10 | 15 | 12 | 3 |
+| `node_20` / `parse_log_js_3` | 17 | 2 | 30 | 5 | 3 | 3 | 0 |
+| `node_20` / `parse_log_js_4` | 977 | 475 | 116 | 187 | 777 | 322 | 270 |
+| `python_base_310` / `parse_log_pytest` | 2439 | 1685 | 109 | 563 | 1487 | 1371 | 47 |
+| `python_base_37` / `parse_log_pytest` | 325 | 556 | 24 | 131 | 82 | 49 | 9 |
+| `r_base` / `parse_log_r` | 0 | 0 | 0 | 0 | 5 | 0 | 0 |
+
+#### Reproduce the count
+
+Use the [runner and launch procedure](https://github.com/marin-community/marin-logbooks/blob/ff575e7e570207403ddaf5cf0cc407edcd1398c9/logbooks/12757-swe-rebench-v2-prs/preflight/README.md#run-and-resume) and the December 18 run directory. The local results remain in `queue-20261218/blocks/<position>/`. Read batch 3, then 160 through 53,408 in steps of 512. Check each `outcomes.csv` against `outcomes_sha` in `sealed.json`. Join in order to the frozen queue by position and PR ID. Check that positions are consecutive and case-insensitive IDs unique. Count `result` and `reason` by the queue's `base_image_name` and `log_parser`. Sum `attempts` and `seconds` over all rows. Divide total seconds by 60 and then by the number of qualifiers for the cost per qualifier.
+
+All 106 checksums matched and all counts reconciled with the batch summaries. The SHA-256 of the concatenated CSV files in that order, including each header, is `75193b0ef1541dbc03de5d99f18f73dfd711ffa67905fa364db9602716cd5d8e`. The frozen queue SHA-256 is `4472379d29631ba36e4370267b6127ea791c8ed3aa2f6f283d1300a492f4094e`.
