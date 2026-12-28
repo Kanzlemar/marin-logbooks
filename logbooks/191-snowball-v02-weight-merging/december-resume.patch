@@ -1,0 +1,107 @@
+diff --git a/experiments/weight_merging/snowball_v02/evaluate.py b/experiments/weight_merging/snowball_v02/evaluate.py
+index edb24dc0f06..a6424e7b94b 100644
+--- a/experiments/weight_merging/snowball_v02/evaluate.py
++++ b/experiments/weight_merging/snowball_v02/evaluate.py
+@@ -10 +10 @@ import time
+-from dataclasses import replace
++from dataclasses import asdict, dataclass, replace
+@@ -16,0 +17 @@ from iris.rpc import job_pb2
++from levanter.model_cache import DEFAULT_COMPLETE_MARKER
+@@ -18 +19 @@ from marin.evaluation.model_config import load_model_config
+-from rigging.filesystem.buckets import filesystem_for
++from marin.merging.checkpoint import INCOMPLETE_NAME
+@@ -19,0 +21 @@ from rigging.filesystem.s3_compat import configure_coreweave_s3
++from rigging.filesystem.storage_path import StoragePath, prefix_join
+@@ -29 +31,2 @@ from experiments.weight_merging.snowball_v02.merge import CLUSTER, RECIPES, ROOT
+-EVALUATIONS = ("genomeqa", "gpqa-diamond", "swebench-multilingual", "ds-1000")
++EVALUATION_TRIALS = {"genomeqa": 5200, "gpqa-diamond": 594, "swebench-multilingual": 100, "ds-1000": 200}
++EVALUATIONS = tuple(EVALUATION_TRIALS)
+@@ -39 +42,8 @@ logger = logging.getLogger(__name__)
+-def run(variant: str, checkout: CheckoutState) -> None:
++@dataclass(frozen=True)
++class LaunchManifest:
++    job: str
++    records_prefix: str
++    runs: dict[str, str]
++
++
++def checkpoint_for_variant(variant: str) -> str:
+@@ -41,8 +51,11 @@ def run(variant: str, checkout: CheckoutState) -> None:
+-        wait_for_artifact(f"{V02.path}/.cache_metadata.json")
+-        model_path = V02.path
+-    else:
+-        wait_for_artifact(f"{ROOT}/provenance/{variant}.json")
+-        model_path = f"{ROOT}/{variant}"
+-        marker_fs, marker_path = filesystem_for(f"{model_path}/.merge-incomplete")
+-        while marker_fs.exists(marker_path):
+-            time.sleep(2)
++        wait_for_artifact(prefix_join(V02.path, DEFAULT_COMPLETE_MARKER))
++        return V02.path
++    wait_for_artifact(prefix_join(ROOT, f"provenance/{variant}.json"))
++    model_path = prefix_join(ROOT, variant)
++    marker = StoragePath(prefix_join(model_path, INCOMPLETE_NAME))
++    while marker.exists():
++        time.sleep(2)
++    return model_path
++
++
++def run(variant: str, checkout: CheckoutState, resume_families: tuple[str, ...] = ()) -> None:
+@@ -49,0 +63,2 @@ def run(variant: str, checkout: CheckoutState) -> None:
++    if config.revision != V02.revision:
++        raise ValueError("Serving config and control staging revisions differ")
+@@ -54 +69 @@ def run(variant: str, checkout: CheckoutState) -> None:
+-            location=model_path,
++            location=checkpoint_for_variant(variant),
+@@ -59,0 +75 @@ def run(variant: str, checkout: CheckoutState) -> None:
++    families = set(resume_families or EVALUATIONS)
+@@ -65,2 +81,2 @@ def run(variant: str, checkout: CheckoutState) -> None:
+-        evaluations=EVALUATIONS,
+-        priority_band=job_pb2.PRIORITY_BAND_BATCH,
++        evaluations=resume_families or EVALUATIONS,
++        priority_band=job_pb2.PRIORITY_BAND_INTERACTIVE if resume_families else job_pb2.PRIORITY_BAND_BATCH,
+@@ -73,2 +89,2 @@ def run(variant: str, checkout: CheckoutState) -> None:
+-    if assigned != set(EVALUATIONS):
+-        raise ValueError(f"Expected all four fresh evaluations: {plan.decisions}")
++    if assigned != families:
++        raise ValueError(f"Expected to submit {sorted(families)}: {plan.decisions}")
+@@ -80,2 +96,10 @@ def run(variant: str, checkout: CheckoutState) -> None:
+-    manifest = []
+-    fs, path = filesystem_for(f"{RECORDS}/launch/{variant}.json")
++    path = StoragePath(prefix_join(RECORDS, f"launch/{variant}.json"))
++    manifest = [LaunchManifest(**entry) for entry in json.loads(path.read_text())] if resume_families else []
++    if resume_families:
++        prior_runs = {name: (group.records_prefix, run_id) for group in manifest for name, run_id in group.runs.items()}
++        for batch in plan.batches:
++            for evaluation in batch.evaluations:
++                identity = evaluation.identity
++                expected = (batch.records_prefix, identity.run_id)
++                if prior_runs.get(identity.eval_ref.name) != expected:
++                    raise ValueError(f"Resume would change the recorded run identity for {identity.eval_ref.name}")
+@@ -85,6 +109,4 @@ def run(variant: str, checkout: CheckoutState) -> None:
+-        manifest.append(
+-            {
+-                "job": str(group.job.job_id),
+-                "records_prefix": group.records_prefix,
+-                "runs": {evaluation.eval_name: evaluation.run_id for evaluation in group.evaluations},
+-            }
++        entry = LaunchManifest(
++            str(group.job.job_id),
++            group.records_prefix,
++            {evaluation.eval_name: evaluation.run_id for evaluation in group.evaluations},
+@@ -92,2 +114,9 @@ def run(variant: str, checkout: CheckoutState) -> None:
+-        fs.pipe_file(path, json.dumps(manifest, indent=2).encode())
+-        logger.info("Submitted %s: %s", group.job.job_id, manifest[-1]["runs"])
++        if resume_families:
++            manifest = [
++                replace(old, runs=remaining)
++                for old in manifest
++                if (remaining := {name: run_id for name, run_id in old.runs.items() if name not in entry.runs})
++            ]
++        manifest.append(entry)
++        path.write_text(json.dumps([asdict(item) for item in manifest], indent=2))
++        logger.info("Submitted %s: %s", group.job.job_id, entry.runs)
+@@ -114,0 +144 @@ def main() -> None:
++    parser.add_argument("--resume-families", nargs="+", choices=EVALUATIONS, default=())
+@@ -118 +148 @@ def main() -> None:
+-    run(args.variant, CheckoutState(commit=args.commit, dirty_tree=args.dirty_tree))
++    run(args.variant, CheckoutState(commit=args.commit, dirty_tree=args.dirty_tree), tuple(args.resume_families))
