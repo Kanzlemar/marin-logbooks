@@ -254,3 +254,11 @@ done
 ```
 
 An installed package named `tests` masked the local test helper during initial collection. With the isolated import path above, six tests passed. The Reno preview also verified the three changed source files against the packaged workspace. Live observer verification remains pending.
+
+### 2026-12-28 Live parity passed on both probes
+
+The [Reno coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-parity-reno-lazy) ran the [archived parity check](https://github.com/marin-community/marin-logbooks/blob/1a3feaa5105e6dd833deac4b0da1ed3944b033f7/experiments/post_training/capabilities172/release_parity.py) with both transport fixes above. It exited successfully, with zero failures and zero preemptions. Both workers selected the same `01911be34fac` wheel, registered an endpoint and returned HTTP 200 for both requests. Iris marks the workers killed because the coordinator closes each server after its two requests.
+
+The full response choice, including generated token IDs and finish reason, matched on **2 of 2** deterministic requests. One contained a completed reasoning span and one stopped at the one-token limit. In each window, the meter agreed with client token counts, the client-side count of reasoning tokens and the server's generation counter. The reference finished at 22:57:27 UTC and the coordinator logged `IH172_PARITY verified` at 23:01:49 UTC. These probes test instrumentation on one synthetic prompt. They do not establish accuracy, compression or coverage of tool calls.
+
+The [release screen](https://iris.oa.dev/#/job/%2Fdlwh%2Feval-20261228-231050-open-athena-Snowball-Smartie-RL-2026.10.15.32-step14-715f) uses the same [revision](https://github.com/marin-community/marin-logbooks/commit/1a3feaa5105e6dd833deac4b0da1ed3944b033f7) and the metered batch configuration above. Run `launch_group(batch, client)` in Reno at batch priority with version `ih172-release28-meter` and limit 50 per task. Restore the campaign's sampling settings. MATH500 enables thinking and zero-shot GSM8K disables it. Require complete records and independent token reconciliation for both tasks before evaluating the candidate. No benchmark result enters the release comparison at this stage.
