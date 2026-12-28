@@ -8,7 +8,7 @@ import asyncio
 import json
 import random
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import asynccontextmanager
 from hashlib import sha256
 from pathlib import Path
@@ -229,14 +229,17 @@ async def compare(output, receipts):
                     flush=True,
                 )
     verdicts = {}
+    by_family = defaultdict(Counter)
     for seed in read(output / "seed-screen-input.json"):
         outcomes = findings.get(seed["id"], [])
         labels = {item["decision"] for item in outcomes}
         verdict = next((label for label in ("REUSE", "VARIANT", "UNRESOLVED") if label in labels), "INDEPENDENT")
         verdicts[seed["id"]] = {"verdict": verdict, "findings": outcomes}
         counts[verdict] += 1
+        by_family[seed["family"]][verdict] += 1
     write(output / "l2-verdicts.json", verdicts)
     write(output / "l2-receipt.json", counts)
+    write(output / "l2-families.json", by_family)
     print("P1_L2_COMPLETE", json.dumps(counts, sort_keys=True), flush=True)
 
 
@@ -305,11 +308,16 @@ def main():
     parser.add_argument("--runs", required=True)
     parser.add_argument("--references")
     parser.add_argument("--ready", action="store_true", help="Screen an early snapshot of completed families")
+    parser.add_argument("--ready-batch", type=int, default=1, help="Output batch number for an early snapshot")
     parser.add_argument("--shards", type=int, help="Replica count of the L1 job when merging shard receipts")
     args = parser.parse_args()
+    if args.ready_batch < 1 or (args.ready_batch != 1 and not args.ready):
+        parser.error("A numbered early batch requires --ready and a positive batch number")
     runs = StoragePath(args.runs)
     pre_release = runs / "pre-release"
     output = pre_release / ("decon-ready" if args.ready else "decon")
+    if args.ready_batch > 1:
+        output = pre_release / f"decon-ready-{args.ready_batch:02d}"
     if args.stage == "judge":
         asyncio.run(compare(output, pre_release / "decon/pair-receipts"))
     elif not args.references:
