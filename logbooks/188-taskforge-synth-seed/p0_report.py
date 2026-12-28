@@ -12,6 +12,7 @@ from rigging.timing import Timestamp
 from rolloutengine.models import GradedRollout
 from taskforge.driver import input_key
 from taskforge.effects.events import Resolved, Retrying
+from taskforge.effects.issues import LogFailure
 from taskforge.effects.log import JsonlSink
 from taskforge.model.llm import Completion
 from taskforge.model.workpiece import WORKPIECE
@@ -59,26 +60,37 @@ async def main():
     parser.add_argument("--root", required=True)
     parser.add_argument("--phase", required=True, choices=("agentic", "chat"))
     parser.add_argument("--runs", required=True)
+    parser.add_argument("--restart-runs", help="Separate run root for cohorts restarted from fresh history")
     parser.add_argument("--job-prefix", help="Iris job prefix for the combined sandbox lifetime measure")
     args = parser.parse_args()
     root = StoragePath(args.root)
     runs = StoragePath(args.runs)
+    restart_runs = StoragePath(args.restart_runs) if args.restart_runs else None
     cohorts = (root / "p0/driver-inputs" / args.phase / "*/sample.json").glob()
     here = defaultdict(Counter)
     transcripts = []
     incomplete = {}
     receipt = []
+    completed = 0
     for sample in cohorts:
-        run = runs / sample.parent.name
-        metrics = run / "cohort-metrics.json"
-        if metrics.exists():
-            receipt.append(json.loads(metrics.read_text()))
+        cohort_name = sample.parent.name
+        attempts = [runs / cohort_name]
+        if restart_runs:
+            restarted = restart_runs / cohort_name
+            if restarted.exists():
+                attempts.append(restarted)
+        active = attempts[-1]
+        completed += (active / "cohort-metrics.json").exists()
+        for run in attempts:
+            metrics = run / "cohort-metrics.json"
+            if metrics.exists():
+                receipt.append({"cohort": cohort_name, **json.loads(metrics.read_text())})
         for row in json.loads(sample.read_text())["sample"]:
             key = input_key(row["proposal"])
             family = key.parts[0]
             counts = here[family]
             counts["scheduled"] += 1
-            result = run / str(key)
+            result = active / str(key)
             status = result / "workpiece.json"
             if not status.exists():
                 continue
@@ -100,18 +112,24 @@ async def main():
                 counts[f"decision:{decision.kind}"] += 1
                 if category := getattr(decision, "category", None):
                     counts[f"rejection:{category}"] += 1
-            events = result / "events.jsonl"
-            if not events.exists():
-                continue
-            transcripts.append(str(events))
-            for record in await JsonlSink(str(events)).read():
-                event = record.event
-                if isinstance(event, Retrying):
-                    counts["effect_retries"] += 1
-                if isinstance(event, Resolved) and not event.replayed:
-                    counts["completion_tokens"] += tokens(event)
-                    if isinstance(event.request, SolverRollout):
-                        counts[f"harness:{event.request.spec.harness}"] += 1
+            for run in attempts:
+                events = run / str(key) / "events.jsonl"
+                if not events.exists():
+                    continue
+                transcripts.append(str(events))
+                try:
+                    records = await JsonlSink(str(events)).read()
+                except LogFailure:
+                    counts["unreadable_transcripts"] += 1
+                    continue
+                for record in records:
+                    event = record.event
+                    if isinstance(event, Retrying):
+                        counts["effect_retries"] += 1
+                    if isinstance(event, Resolved) and not event.replayed:
+                        counts["completion_tokens"] += tokens(event)
+                        if isinstance(event.request, SolverRollout):
+                            counts[f"harness:{event.request.spec.harness}"] += 1
     pools = defaultdict(Counter)
     for cohort in receipt:
         pools[cohort["family"]].update(
@@ -129,7 +147,7 @@ async def main():
         "families": here,
         "cohorts": receipt,
         "cohorts_expected": len(cohorts),
-        "cohorts_completed": len(receipt),
+        "cohorts_completed": completed,
         "pool_by_family": pool_statistics,
         "transcripts": transcripts,
         "incomplete": incomplete,
@@ -139,7 +157,7 @@ async def main():
     sample = runs / "sandbox-samples.json"
     if sample.exists():
         summary["sandboxes"] = json.loads(sample.read_text())
-    if receipt and len(receipt) == len(cohorts):
+    if receipt and completed == len(cohorts):
         wall = max(item["finished"] for item in receipt) - min(item["started"] for item in receipt)
         completions = sum(counts["completion_tokens"] for counts in here.values())
         summary["wall_seconds"] = wall
