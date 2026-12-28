@@ -198,6 +198,7 @@ async def drive(
     stage="p0",
     wave=None,
     chat_concurrency=None,
+    adversary_bypass_families=frozenset(),
 ):
     if stage == "p0" and phase == "agentic" and not prepare and not resume_held:
         await transport(root)
@@ -219,7 +220,7 @@ async def drive(
                 "proposals.verifications": ["code", "decision_model", "answer_in_box"],
                 "sandbox.agent_harness": "worker-pi",
                 "sandbox.task_images": [image or GRADER_BASE_IMAGE],
-                "adversary.roster": ["false_accept", "false_reject"],
+                "adversary.roster": [] if family in adversary_bypass_families else ["false_accept", "false_reject"],
             }
         )
         if stage == "p1":

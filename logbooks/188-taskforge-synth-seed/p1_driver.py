@@ -10,30 +10,22 @@ from collections import defaultdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+from families import ADVERSARY_BYPASS_FAMILIES, ALL_FAMILIES, CHAT_FAMILIES
 from p0_driver import drive, setup_pi
 from rigging.filesystem.storage_path import StoragePath
 
 AGENTIC = ("tb2", "ot-tblite")
-CHAT = (
-    "gpqa-diamond",
-    "arc-agi-2",
-    "simpleqa-verified",
-    "facts-grounding-v2",
-    "imo-answerbench",
-    "imo-proofbench",
-    "genomeqa",
-    "physics-verified",
-    "pdbthink",
-    "frontierscience-olympiad",
-    "frontierscience-research",
-    "ifbench",
-    "livecodebench",
-    "mrcr",
-    "longbench-v2",
-    "multichallenge",
-    "supergpqa-2500",
-)
+CHAT = tuple(family.name for family in CHAT_FAMILIES)
 COUNT = 50
+
+
+def write_adversary_policy(root):
+    receipt = {
+        "bypass_families": sorted(ADVERSARY_BYPASS_FAMILIES),
+        "scoring": {family.name: family.scoring for family in ALL_FAMILIES},
+        "setting": {"adversary.roster": []},
+    }
+    (root / "p1/adversary-policy-v1.json").write_text(json.dumps(receipt, indent=2, sort_keys=True))
 
 
 def groups(root, phase, families):
@@ -61,7 +53,11 @@ def groups(root, phase, families):
                 resource = StoragePath(row["proposal"].removesuffix(".proposal.json") + ".resources") / "seed/env.json"
                 image = json.loads(resource.read_text())["docker_image"]
             role = "deepseek" if rank % 2 == 0 else "mistral"
-            cohort_family = family if phase == "agentic" or family in {"gpqa-diamond", "longbench-v2"} else "chat"
+            cohort_family = (
+                family
+                if phase == "agentic" or family in ADVERSARY_BYPASS_FAMILIES | {"gpqa-diamond", "longbench-v2"}
+                else "chat"
+            )
             cohorts[cohort_family, role, image].append(row["proposal"])
     return cohorts
 
@@ -86,6 +82,7 @@ def main():
     if args.families and (not args.wave or not re.fullmatch(r"[a-z0-9-]+", args.wave)):
         parser.error("A family subset needs a distinct lower-case --wave label")
     cohorts = groups(root, args.phase, families)
+    write_adversary_policy(root)
     with TemporaryDirectory(prefix="taskforge-188-p1-") as directory:
         work = Path(directory)
         if args.phase == "agentic" and not args.prepare:
@@ -105,6 +102,7 @@ def main():
                 stage="p1",
                 wave=args.wave,
                 chat_concurrency=args.chat_concurrency,
+                adversary_bypass_families=ADVERSARY_BYPASS_FAMILIES,
             )
         )
 

@@ -1,9 +1,17 @@
 # Copyright The Marin Authors
 # SPDX-License-Identifier: Apache-2.0
 
-"""Agentic writer families for the Taskforge seed pilot."""
+"""Writer families and scoring contracts for the Taskforge seed pilot."""
 
 from dataclasses import dataclass
+from enum import StrEnum
+
+
+class ScoringKind(StrEnum):
+    BINARY = "binary"
+    PARTIAL_CREDIT = "partial_credit"
+    LLM_JUDGE = "llm_judge"
+    LLM_JUDGE_FALLBACK = "llm_judge_fallback"
 
 
 @dataclass(frozen=True, slots=True)
@@ -16,6 +24,7 @@ class FamilySpec:
     null: str
     knobs: tuple[tuple[str, tuple[str, ...]], ...]
     needs_repository: bool = False
+    scoring: ScoringKind = ScoringKind.BINARY
 
 
 REBENCH = "SWE-rebench:ibragim-bad/SWE-rebench-V2.1@sealed-20261124"
@@ -109,102 +118,119 @@ CHAT_PROFILES = (
         "Choose an answer to a science question based on an open excerpt.",
         "mcq",
         "Check that exactly one of four options follows.",
+        ScoringKind.BINARY,
     ),
     (
         "arc-agi-2",
         "Infer the transformation from original grids.",
         "structured_exact",
         "Execute the generator and test for competing rules.",
+        ScoringKind.BINARY,
     ),
     (
         "simpleqa-verified",
         "Answer a fact question supported by an open source span.",
         "judge labels",
         "Check an alias, a wrong fact, and an abstention.",
+        ScoringKind.LLM_JUDGE,
     ),
     (
         "facts-grounding-v2",
         "Answer from the attached document and support each claim.",
         "judge labels",
         "Check grounded, unsupported and off-request replies.",
+        ScoringKind.LLM_JUDGE,
     ),
     (
         "imo-answerbench",
         "Find a closed-form answer to an olympiad problem.",
-        "math",
+        "math with a judge fallback",
         "Check equivalent forms and an independently derived answer.",
+        ScoringKind.LLM_JUDGE_FALLBACK,
     ),
     (
         "imo-proofbench",
         "Prove the stated olympiad claim.",
         "judge labels",
         "Compare a complete proof with a proof missing a necessary step.",
+        ScoringKind.LLM_JUDGE,
     ),
     (
         "genomeqa",
         "Read or count bases in a supplied non-pathogenic reference sequence excerpt.",
         "mcq",
         "Run the label computation on the fixed public reference window.",
+        ScoringKind.BINARY,
     ),
     (
         "physics-verified",
         "Solve a multi-part physics problem.",
         "judge checklist",
         "Check each reference and grade partial work per part.",
+        ScoringKind.LLM_JUDGE,
     ),
     (
         "pdbthink",
         "Report numeric measurements for a supplied structure file.",
         "numeric",
         "Check the reference measurement and rounding tolerance.",
+        ScoringKind.BINARY,
     ),
     (
         "frontierscience-olympiad",
         "Calculate an expression or value from open science material.",
-        "numeric",
+        "math or numeric grading with a judge fallback",
         "Check dimensions and execute the reference.",
+        ScoringKind.LLM_JUDGE_FALLBACK,
     ),
     (
         "frontierscience-research",
         "Answer a bounded research question from a recent open paper.",
         "judge checklist",
         "Check the evidence for each rubric criterion.",
+        ScoringKind.LLM_JUDGE,
     ),
     (
         "ifbench",
         "Write a response obeying machine-checkable constraints.",
         "ScriptGrader",
         "Run each constraint checker on positive and negative controls.",
+        ScoringKind.BINARY,
     ),
     (
         "livecodebench",
         "Solve an original programming problem from a standalone statement.",
         "stdio",
         "Compare the reference against brute force on small cases.",
+        ScoringKind.BINARY,
     ),
     (
         "mrcr",
         "Resolve a reference in an original long conversation.",
         "ScriptGrader",
         "Record the target when generating the transcript.",
+        ScoringKind.PARTIAL_CREDIT,
     ),
     (
         "longbench-v2",
         "Answer an evidence-dependent question about an open document.",
         "mcq",
         "Check that only one choice follows from a quoted span.",
+        ScoringKind.BINARY,
     ),
     (
         "multichallenge",
         "Continue a conversation while retaining earlier instructions.",
         "judge labels",
         "Check compliant and forgetful replies.",
+        ScoringKind.LLM_JUDGE,
     ),
     (
         "supergpqa-2500",
         "Choose an answer in a sampled academic discipline.",
         "mcq",
         "Check that distractors are distinct and only one choice is correct.",
+        ScoringKind.BINARY,
     ),
 )
 CHAT_FAMILIES = tuple(
@@ -216,7 +242,9 @@ CHAT_FAMILIES = tuple(
         f"Use {grader}. {controls}",
         "Abandon if the reference, grading, or seed provenance is ambiguous.",
         CHAT_KNOBS,
+        scoring=scoring,
     )
-    for name, workflow, grader, controls in CHAT_PROFILES
+    for name, workflow, grader, controls, scoring in CHAT_PROFILES
 )
 ALL_FAMILIES = (*FAMILIES, *CHAT_FAMILIES)
+ADVERSARY_BYPASS_FAMILIES = frozenset(family.name for family in ALL_FAMILIES if family.scoring is not ScoringKind.BINARY)
