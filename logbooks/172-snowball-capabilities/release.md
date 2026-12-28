@@ -142,3 +142,36 @@ for name in ("compact27/base/general", "trace28/release/confirmation", "trace28/
 print(len(prompts), len(prompts & {case.question for case in cases}), len(seen), sum(c.case_id in seen for c in cases[:50]))
 PY
 ```
+
+## 2026-12-28 Live observer check
+
+Before scoring either checkpoint, run [the parity coordinator](../../experiments/post_training/capabilities172/release_parity.py) on the Smartie step-14 release weights. Stage both source files in the campaign workspace alongside the middleware staged above.
+
+```bash
+policy=/tmp/ih172-policy-75a5690b
+target="$policy/experiments/evaluation/campaigns/ih172"
+mkdir -p "$target"
+install -m 644 experiments/post_training/capabilities172/release_{meter,parity}.py "$target/"
+```
+
+Prepare the instrumented release batch above with the two 50-item definitions. This check uses only its server configuration. Run the following with the current Iris client, the current Marin controller configuration and the pinned campaign workspace at `75a5690b0ff2e1510d73e576649e3e059f06da9a`. The older checkout uses a retired authentication path. Clear evaluation environment overrides before submission. The coordinator requires no explicit secrets.
+
+```python
+from experiments.evaluation.campaigns.ih172.release_parity import run
+from iris.cli.connect import open_iris_client
+from iris.cluster.constraints import CLUSTER_CONSTRAINT_KEY, Constraint, ConstraintOp
+from iris.cluster.types import Entrypoint, EnvironmentSpec, ResourceSpec
+
+with open_iris_client(config_file=config, workspace=policy) as client:
+    job = client.submit(
+        entrypoint=Entrypoint.from_callable(run, batch),
+        name="ih172-release28-parity",
+        resources=ResourceSpec(cpu=4.0, memory="16g", disk="80g"),
+        environment=EnvironmentSpec(env_vars={}),
+        constraints=[Constraint.create(key=CLUSTER_CONSTRAINT_KEY, op=ConstraintOp.EQ, value="cw-us-east-02a")],
+        max_retries_failure=0,
+        priority_band=batch.priority_band,
+    )
+```
+
+Run two consecutive batch servers on eight H100s each. Keep TP1, DP8, expert parallelism and a 73,728-token context. Compare the entire response choice including generated IDs for a synthetic arithmetic question at temperature zero, seed 42 and limits 1,024 and 1. Require a complete reasoning span in the first response and a length cutoff in the second. Independently reconcile the observer against client IDs and native usage in each window. Discard individual responses after comparison. These probes contribute no benchmark scores.
