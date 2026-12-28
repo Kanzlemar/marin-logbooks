@@ -71,6 +71,7 @@ ADAPTIVE_STYLES = {
     "bounds": {"plain": "verify", "cue": "bound", "accurate": "columns"},
     "economy": {"plain": "plain", "cue": "cue", "accurate": "columns"},
     "doublecheck": {"plain": "verify", "cue": "cue", "accurate": "expanded"},
+    "combined": {"plain": "units", "cue": "cue", "accurate": "expanded"},
     "unitcheck": {"plain": "units", "cue": "cue", "accurate": "careful_columns"},
     "tables": {"plain": "units", "cue": "repeat", "accurate": "columns"},
 }
@@ -169,11 +170,17 @@ def reuse_requests(
     cached = {}
     for condition in sources:
         previous = prompted(original, condition)
-        saved = compact.complete(directory, previous, binding, endpoint)
+        if condition in {"doublecheck", "unitcheck"} and (directory / "general-economy.jsonl").exists():
+            shared, fresh = reuse_requests(directory, original, previous, binding, endpoint, ("economy",))
+            saved = shared | compact.complete(directory, fresh, binding, endpoint)
+        else:
+            saved = compact.complete(directory, previous, binding, endpoint)
         if previous.budget != selected.budget:
             raise ValueError("Different budgets in replay")
         for old, new in zip(previous.tasks, selected.tasks, strict=True):
             if old == new:
+                if new.id in cached and cached[new.id] != saved[new.id]:
+                    raise ValueError("Conflicting first responses for an identical request")
                 cached[new.id] = saved[new.id]
     pending = tuple(t for t in selected.tasks if t.id not in cached)
     return cached, replace(selected, name=selected.name + "-fresh", tasks=pending)
@@ -318,6 +325,7 @@ def main(
         "adaptive": ("plain", "cue"),
         "checked": ("plain", "cue"),
         "bounds": ("tables",),
+        "combined": ("economy", "doublecheck", "unitcheck"),
         "doublecheck": ("economy",),
         "unitcheck": ("economy",),
         "economy": ("checked", "tables"),

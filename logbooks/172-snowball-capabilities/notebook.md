@@ -3594,3 +3594,18 @@ Iris preempted the previous two servers after collection and automatically resta
 The `doublecheck` measurement reached 374 of 544 (243 GSM8K, 96 Python, 33 packing, two ordering). It used 330,298 reasoning and 354,690 generated tokens. On the 340 jointly solved questions, reasoning fell from 316,600 to 252,766. The 96 Python questions all had correct answers. The prose verification prompt expanded visible answers and produced one fewer correct answer than release. The arithmetic threshold still fails. The report was reproducible offline using 192 identical previous requests and 352 fresh ones.
 
 For `unitcheck`, test the units prompt with a 0.06 frequency penalty on prose. For code keep the −6 verb bias and switch back to the instruction to write one line per iteration. Keep the same 192 search responses.
+
+## 2026-12-28 Freeze the combined rule for replication
+
+The units and columns variant reached 370 of 544. It matched release arithmetic at 244 but solved only 91 of 96 programs. It used 219,548 reasoning and 223,985 generated tokens. Replaying the 192 unchanged requests and 352 new ones reproduced the report.
+
+Freeze one checkpoint and one request per question. Use the packing checkpoint throughout. Fenced code gets the full step-by-step instruction and a −6 preference on the calculation verb. Otherwise a request explicitly asking for only an integer gets the +4 preference and 0.06 frequency penalty. All other questions get the units prompt and 0.06 penalty. The same keyword rule selects settings before generation, without access to the family, identifier or target. Keep the 4,096-token budget and thinking mode. The code and tests implement this as `combined`.
+
+This development selection reused 544 verified requests from `economy`, `doublecheck` and `unitcheck`. All request hashes matched and 39 tests passed. It solved 375 versus 350, with 244 arithmetic, 96 program, 33 packing and two ordering answers correct. There were 35 gains and ten losses. All replies included reasoning. Four packing replies hit the cap and another 19 ended without an answer. The ordering loss of five correct answers warrants separate reporting.
+
+Reasoning fell from 1,096,809 to 310,381 tokens (3.53×), generation from 1,103,619 to 314,818 (3.51×). Input rose from 52,778 to 73,258, so input plus output fell 2.98×. The 340 jointly solved questions used 313,261 versus 233,094 reasoning tokens (1.34×). Both measured cost thresholds and the three accuracy requirements passed. This is an exploratory selection. Score the rule once on all 1,088 new questions against the separately sealed release. No development requests carry over.
+
+```bash
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/ratio --endpoint ih172-trace28-ratio-any --receipt scratch/trace28/ratio.manifest --condition combined --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --baseline scratch/compact27/base ih172-compact27-base-any --mode report
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/ratio --endpoint ih172-trace28-ratio-any --receipt scratch/trace28/ratio.manifest --condition combined --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --split replication --baseline scratch/trace28/replica ih172-trace28-replica-any --mode collect
+```

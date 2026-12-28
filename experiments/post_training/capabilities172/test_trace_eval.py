@@ -124,3 +124,18 @@ def test_repeat_changes_only_the_frequency_penalty_for_integer_requests():
     ]
     assert checked.pop("frequency_penalty") == 0.06
     assert tables == checked
+
+
+def test_combined_requests_match_the_frozen_source_settings():
+    cases = [
+        gsm_transfer.GsmCase(str(i), i, q, "0")
+        for i, q in enumerate(
+            ["A route of 9 miles takes 3 hours. Find the speed.", "Give only the integer.", "```python\nprint(0)\n```"]
+        )
+    ]
+    plain = compact_general.panel(cases, [], "plain")
+    policy = trace_eval.prompted(plain, "combined")
+    for i, source in enumerate(("unitcheck", "economy", "doublecheck")):
+        assert policy.tasks[i] == trace_eval.prompted(plain, source).tasks[i]
+    assert policy.tasks[0] != plain.tasks[0]
+    assert policy.tasks[2] != trace_eval.prompted(plain, "unitcheck").tasks[2]
