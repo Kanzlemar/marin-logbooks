@@ -12,6 +12,7 @@ from pathlib import Path
 import click
 from levanter.data.text.formats import ChatLmDatasetFormat
 from levanter.tokenizers import load_tokenizer
+from marin.execution.artifact import Artifact
 from marin.execution.lazy import OUT, ArtifactStep, apply
 from marin.execution.step_runner import StepRunner
 from rigging.filesystem.storage_path import StoragePath
@@ -81,21 +82,35 @@ def preset(arm: str, pins: dict[str, str]) -> SFTPreset[SFTSpec]:
     source = ArtifactStep.adopt(f"inputs/ih172/{pair}", VERSION, source="documents", read_only=True, config=pins)
     name = f"ih172/{pair}/compact-{arm}"
     data = apply(f"documents/{name}", _stage, version=VERSION, source=source, pins=pins, arm=arm, output=OUT)
+    return training_preset(arm, name, data, version=VERSION, seq_len=SEQ_LEN, updates=UPDATES, learning_rate=1e-6)
+
+
+def training_preset(
+    arm: str,
+    name: str,
+    data: ArtifactStep[Artifact],
+    *,
+    version: str,
+    seq_len: int,
+    updates: int,
+    learning_rate: float,
+) -> SFTPreset[SFTSpec]:
+    """Use the release initializer and the same assistant-only training setup for both studies."""
     model = OPENTHOUGHTS_SPEC.model
     if not isinstance(model, HFModel):
         raise TypeError("Requires the Snowball HF initializer")
     spec = replace(
         OPENTHOUGHTS_SPEC,
         name=f"checkpoints/{name}",
-        version=VERSION,
+        version=version,
         model=replace(model, model_ref=f"{transfer_client.BASE_MODEL}@{transfer_client.BASE_REVISION}"),
         datasets=[ArtifactDatasetSpec("compact", data, TRAIN_FILE, 1.0)],
-        seq_len=SEQ_LEN,
+        seq_len=seq_len,
         pack=False,
         batch_size=BATCH,
-        num_train_steps=UPDATES,
+        num_train_steps=updates,
         env_vars=(("WANDB_MODE", "offline"),),
-        optimizer=replace(OPENTHOUGHTS_SPEC.optimizer, learning_rate=1e-6),
+        optimizer=replace(OPENTHOUGHTS_SPEC.optimizer, learning_rate=learning_rate),
     )
     return SFTPreset(arm, spec, replace(snowball_resources(4), preemptible=True))
 
@@ -116,25 +131,30 @@ def preflight(directory: Path, tokenizer: str):
     stats = {}
     for arm, rows in verified_rows(files).items():
         spec = preset(arm, pins).recipe
-        component = build_chat_data_config(spec, [str(directory)], tokenizer).components["compact"]
-        fmt = component.format
-        assert isinstance(fmt, ChatLmDatasetFormat)
-        encoded = fmt.build_preprocessor(tok)(rows)
-        for index, (row, item) in enumerate(zip(rows, encoded, strict=True)):
-            ids = item["input_ids"]
-            if len(ids) > spec.seq_len:
-                raise ValueError(f"{arm} row {index} exceeds {spec.seq_len} tokens")
-            reply = row["messages"][-1]
-            expected = f"<|start_think|>{reply['reasoning_content']}<|end_think|>{reply['content']}<|eot_id|>"
-            if tok.decode(ids[item["assistant_masks"] == 1].tolist()) != expected:
-                raise ValueError(f"{arm} row {index} has an unexpected supervised span")
-        stats[arm] = {
-            "sha256": pins[arm],
-            "rows": len(rows),
-            "max_tokens": max(len(item["input_ids"]) for item in encoded),
-            "supervised_tokens": sum(int(item["assistant_masks"].sum()) for item in encoded),
-        }
+        stats[arm] = render_stats(spec, rows, str(directory), tokenizer, tok, pins[arm], arm)
     click.echo(json.dumps(stats))
+
+
+def render_stats(spec: SFTSpec, rows: list[dict], directory: str, tokenizer: str, tok, digest: str, arm: str) -> dict:
+    """Require exact supervision from the thinking delimiter to the end of turn on every example."""
+    component = build_chat_data_config(spec, [directory], tokenizer).components["compact"]
+    fmt = component.format
+    assert isinstance(fmt, ChatLmDatasetFormat)
+    encoded = fmt.build_preprocessor(tok)(rows)
+    for index, (row, item) in enumerate(zip(rows, encoded, strict=True)):
+        ids = item["input_ids"]
+        if len(ids) > spec.seq_len:
+            raise ValueError(f"{arm} row {index} exceeds {spec.seq_len} tokens")
+        reply = row["messages"][-1]
+        expected = f"<|start_think|>{reply['reasoning_content']}<|end_think|>{reply['content']}<|eot_id|>"
+        if tok.decode(ids[item["assistant_masks"] == 1].tolist()) != expected:
+            raise ValueError(f"{arm} row {index} has an unexpected supervised span")
+    return {
+        "sha256": digest,
+        "rows": len(rows),
+        "max_tokens": max(len(item["input_ids"]) for item in encoded),
+        "supervised_tokens": sum(int(item["assistant_masks"].sum()) for item in encoded),
+    }
 
 
 @cli.command()

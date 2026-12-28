@@ -3121,3 +3121,16 @@ uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval 
 ```
 
 Repeat with `--condition ledger`. Use `--mode report` for comparison without inference.
+
+## 2026-12-28 Testing synthetic worked solutions
+
+The synthetic run tests whether directly supervising concise calculations changes the model's default behavior on other questions. Use 512 new arithmetic problems, 512 Python programs and 512 counting or optimization problems. Shuffle the 1,536 examples together. Check the answers independently, including by executing the generated programs. The templates are narrow, so a shorter trace may also mean the model has learned to give up early on unfamiliar tasks. Score unfinished replies as failures and check jointly correct costs.
+
+The training preprocessor verified all 1,536 assistant masks, including both reasoning delimiters and the end of turn. Together they supervise 177,194 tokens. The longest complete sequence is 397 tokens. The local preview reproduced the data digest under a different Python hash seed. The coordinator and staging step check it again. Use the original release initializer, a peak learning rate of 0.000002 with cosine decay, batch 32, length 1,024 without packing and 48 updates on four eight-H100 nodes. This changes both the training distribution and update schedule from the December 27 pilot. The primary comparison is against the release. Evaluate the plain condition first after checking both jobs, finite losses at steps 0 through 47 and every shard of the step-47 HF export.
+
+```bash
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_sft preflight
+bash experiments/post_training/capabilities172/run_compact.sh ledger preview b8d0618c85a43702dbcf3884587cc4eab13afbd380093bf4104400f6c2a37fda
+```
+
+Use `submit` in place of `preview` for the batch run.
