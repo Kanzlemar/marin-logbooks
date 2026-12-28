@@ -5,13 +5,14 @@
 
 import asyncio
 import json
+from collections.abc import Sequence
 from dataclasses import replace
 from pathlib import Path
 
 import click
 from tokenizers import Tokenizer
 
-from experiments.post_training.capabilities172 import compact, compact_general, gsm_transfer
+from experiments.post_training.capabilities172 import compact, compact_general, gsm_transfer, trace_search
 from experiments.post_training.capabilities172 import transfer_client as client
 from experiments.post_training.capabilities172 import transfer_eval as evaluation
 
@@ -83,10 +84,10 @@ DEMONSTRATIONS = (
 )
 
 
-def history() -> tuple[dict[str, str], ...]:
+def history(examples: Sequence[trace_search.Example]) -> tuple[dict[str, str], ...]:
     return tuple(
         message
-        for question, working, answer in DEMONSTRATIONS
+        for question, working, answer in examples
         for message in (
             {"role": "user", "content": question},
             {"role": "assistant", "reasoning_content": working, "content": answer},
@@ -101,7 +102,12 @@ def prompted(plain: evaluation.Panel, condition: str) -> evaluation.Panel:
     if condition in END_BIASES:
         biased = tuple(client.BiasedTask(t.id, t.messages, END_THINK_ID, END_BIASES[condition]) for t in plain.tasks)
         return replace(plain, name=f"{plain.name.removesuffix('plain')}{condition}", tasks=biased)
-    prefix = history() if condition == "turns" else ({"role": "system", "content": PROMPTS[condition]},)
+    if condition == "turns":
+        prefix = history(DEMONSTRATIONS)
+    elif condition == "practice":
+        prefix = history(trace_search.examples(1))
+    else:
+        prefix = ({"role": "system", "content": PROMPTS[condition]},)
     tasks = tuple(replace(t, messages=(*prefix, *t.messages)) for t in plain.tasks)
     return replace(plain, name=f"{plain.name.removesuffix('plain')}{condition}", tasks=tasks)
 
@@ -134,7 +140,7 @@ def confirmation_panel(source: list[gsm_transfer.GsmCase]):
 @click.option("--endpoint", required=True)
 @click.option("--receipt", type=click.Path(exists=True, path_type=Path))
 @click.option("--baseline", type=(Path, str), metavar="RELEASE_DIRECTORY ENDPOINT")
-@click.option("--condition", type=click.Choice(["plain", *PROMPTS, "turns", *END_BIASES]), required=True)
+@click.option("--condition", type=click.Choice(["plain", *PROMPTS, "turns", "practice", *END_BIASES]), required=True)
 @click.option("--gsm", type=click.Path(exists=True, path_type=Path), required=True)
 @click.option("--tokenizer", type=click.Path(exists=True, path_type=Path), required=True)
 @click.option("--split", type=click.Choice(["original", "confirmation"]), default="original")

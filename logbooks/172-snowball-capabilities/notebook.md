@@ -3321,3 +3321,9 @@ Replacing the discrete examples saved 26,104 tokens across packing and ordering 
 Five prior turns solved 376 (224 GSM8K, 95 Python, 34 packing, 23 ordering). That cost 796,408 reasoning tokens, 799,514 generated tokens and 292,682 input tokens. Of 544 replies, 118 hit the limit. Reasoning on the 323 jointly solved fell from 309,917 to 153,882. This still misses both length targets and loses 20 GSM8K answers. The confirmation set remains sealed.
 
 Next give the same short system message to every question. It names the two trained methods explicitly and requests a careful program trace. The test asks whether a cue can elicit the compact representations learned in training. Keep the question, cap, thinking mode and checkpoint fixed. Run the command above with `--condition turns` or `--condition methods`.
+
+## 2026-12-28 Naming the algorithms added cost against plain search
+
+The methods prompt added 115 input tokens per question, bringing input to 115,338 tokens. It solved 377 of 544 (244 GSM8K, 96 Python, 26 packing and 11 ordering) with 141 cutoffs. Reasoning used 965,132 tokens and total generation used 967,186. On 344 jointly solved questions the release used 328,006 reasoning tokens and the prompted model used 246,175. Of 96 packing replies, 84 mentioned a shifted copy, but none used the consecutive pair format checked above. Combined search reasoning rose from 707,830 to 718,106 tokens.
+
+Next show two completed turns from the training distribution. Take the first project and the first ordering example from the training generator. Use the same two demonstrations for every question, with no system prompt, via `--condition practice`. Count both demonstrations in the input cost. This tests imitation of a format the model saw during training.
