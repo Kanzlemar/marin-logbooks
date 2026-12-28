@@ -48,6 +48,14 @@ class DirectTask(Task):
 
 
 @dataclass(frozen=True)
+class BiasedTask(Task):
+    """Apply one soft token preference, with the token and strength recorded in the panel identity."""
+
+    token_id: int
+    bias: float
+
+
+@dataclass(frozen=True)
 class SampledTask:
     """A separately seeded sample of an independent conversation."""
 
@@ -160,6 +168,8 @@ def _request(task: Task | SampledTask, binding: Binding, budget: Budget) -> dict
         "max_tokens": budget.max_completion_tokens,
         "chat_template_kwargs": {"enable_thinking": not isinstance(task, DirectTask)},
     }
+    if isinstance(task, BiasedTask):
+        request["logit_bias"] = {str(task.token_id): task.bias}
     if isinstance(task, SampledTask):
         request["temperature"] = task.temperature
         request["seed"] = task.seed

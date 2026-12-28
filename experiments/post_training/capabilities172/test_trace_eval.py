@@ -39,3 +39,16 @@ def test_demonstration_turns_keep_prior_reasoning_separate():
     assert "5678" not in str(request)
     assert [m["role"] for m in messages[:-1]] == ["user", "assistant"] * 5
     assert all(m["reasoning_content"] for m in messages[1::2])
+
+
+def test_soft_preference_keeps_release_prompt_and_limits_but_cannot_resume_plain():
+    case = gsm_transfer.GsmCase("row", 7, "A question", "0")
+    original = compact_general.panel([case], [], "plain")
+    biased = trace_eval.prompted(original, "close4")
+    model = client.Binding.released_base()
+    request = client._request(biased.tasks[0], model, biased.budget)
+    assert request.pop("logit_bias") == {"128003": 4.0}
+    assert request == client._request(original.tasks[0], model, original.budget)
+    assert client._panel_identity(biased.tasks, model, biased.budget, "endpoint") != client._panel_identity(
+        original.tasks, model, original.budget, "endpoint"
+    )

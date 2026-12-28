@@ -35,7 +35,9 @@ f(0)=f(1)=1
 f(n)=f(n-1)+f(n-2)
 n 0 1 2 3 4 5 6
 f 1 1 2 3 5 8 13"""
-PROMPTS = {"plain": "", "ledger": LEDGER, "worked": LEDGER + "\n" + EXAMPLES}
+END_THINK_ID = 128003
+END_BIASES = {"close4": 4.0}
+PROMPTS = {"ledger": LEDGER, "worked": LEDGER + "\n" + EXAMPLES}
 
 
 # Authored demonstrations unrelated to the evaluation instances. Each is a
@@ -85,6 +87,9 @@ def prompted(plain: evaluation.Panel, condition: str) -> evaluation.Panel:
     """Preserve the evaluation questions, order, budgets and sampling parameters."""
     if condition == "plain":
         return plain
+    if condition in END_BIASES:
+        biased = tuple(client.BiasedTask(t.id, t.messages, END_THINK_ID, END_BIASES[condition]) for t in plain.tasks)
+        return replace(plain, name=f"{plain.name.removesuffix('plain')}{condition}", tasks=biased)
     prefix = history() if condition == "turns" else ({"role": "system", "content": PROMPTS[condition]},)
     tasks = tuple(replace(t, messages=(*prefix, *t.messages)) for t in plain.tasks)
     return replace(plain, name=f"{plain.name.removesuffix('plain')}{condition}", tasks=tasks)
@@ -118,7 +123,7 @@ def confirmation_panel(source: list[gsm_transfer.GsmCase]):
 @click.option("--endpoint", required=True)
 @click.option("--receipt", type=click.Path(exists=True, path_type=Path))
 @click.option("--baseline", type=(Path, str), metavar="RELEASE_DIRECTORY ENDPOINT")
-@click.option("--condition", type=click.Choice([*PROMPTS, "turns"]), required=True)
+@click.option("--condition", type=click.Choice(["plain", *PROMPTS, "turns", *END_BIASES]), required=True)
 @click.option("--gsm", type=click.Path(exists=True, path_type=Path), required=True)
 @click.option("--tokenizer", type=click.Path(exists=True, path_type=Path), required=True)
 @click.option("--split", type=click.Choice(["original", "confirmation"]), default="original")
@@ -148,6 +153,9 @@ def main(
         raise click.UsageError("Supply --baseline for a comparison")
     if baseline:
         ref = compact.complete(baseline[0], original, evaluation.model(None), baseline[1])
+    codec = Tokenizer.from_file(str(tokenizer))
+    if condition in END_BIASES and codec.token_to_id("<|end_think|>") != END_THINK_ID:
+        raise ValueError("Tokenizer does not match the release thinking delimiter")
     panel = prompted(original, condition)
     binding = evaluation.model(receipt)
     click.echo(f"{panel.name} {len(panel.tasks)} {client._panel_identity(panel.tasks, binding, panel.budget, endpoint)}")
@@ -163,7 +171,6 @@ def main(
         click.echo(f"Sealed {len(rows)} first answers")
         return
     assert baseline is not None
-    codec = Tokenizer.from_file(str(tokenizer))
     left, right = [compact_general.scores(cases, problems, data) for data in (ref, rows)]
     x, y = trace_lengths(ref, codec), trace_lengths(rows, codec)
     report = compact_general.compare(left, right, {k: (v, y[k]) for k, v in x.items()})

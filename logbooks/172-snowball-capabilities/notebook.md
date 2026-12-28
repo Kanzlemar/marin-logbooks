@@ -3172,3 +3172,11 @@ Ledger solved 357 of 544 questions, with 14 gains and seven losses versus the re
 The two prompts increased arithmetic cost by more than they saved across the other three families. Packing and ordering still consumed 761,470 tokens with Ledger. Those two families alone cost over twice the threefold target for all 544 questions.
 
 Use the [collector and grader](https://github.com/marin-community/marin-logbooks/blob/74ba36922799b58864e41d2077cccf3651e7a8d6/experiments/post_training/capabilities172/trace_eval.py) with the [original commands](#2026-12-28-can-compact-calculations-reduce-reasoning-threefold) and `--mode report` to audit these results. The new training run is still preparing the synthetic data. The [second release panel](#2026-12-28-hold-back-a-second-panel) is collecting separately and remains unscored.
+
+## 2026-12-28 Test a soft preference for closing the reasoning span
+
+If the demonstration policy misses the target or the endpoint omits its examples, try a decoding change on the release endpoint. With greedy decoding, a +4 logit bias selects the reasoning delimiter when its unmodified score falls within four logits of the highest score. The preference applies throughout generation. It may cause premature closure, empty reasoning, repeated delimiters or long final answers. Keep these possibilities in the audit. A response reaching the limit counts as incorrect. Keep thinking enabled, the original plain prompt and the full 4,096-token ceiling. Compare all generated tokens and per-family accuracy before considering the confirmation split. This tests the decoder separately from the trained model.
+
+```bash
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/release --endpoint ih172-trace28-release-any  --condition close4 --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --baseline scratch/compact27/base ih172-compact27-base-any --mode collect
+```
