@@ -65,7 +65,7 @@ def main() -> None:
         raise ValueError(f"Requested families were excluded: {plan.excluded}")
     if args.status:
         return
-    invalid = tuple(family for family, decision in plan.decisions.items() if isinstance(decision, BlockedInvalid))
+    invalid = tuple(decision.run.run_id for decision in plan.decisions.values() if isinstance(decision, BlockedInvalid))
     if invalid:
         plan = plan_launch(policy, model, rerun=invalid, **options)
     planned = {family for family, decision in plan.decisions.items() if isinstance(decision, SubmitRun)}
