@@ -40,7 +40,7 @@ END_THINK_ID = 128003
 # The same ordinary token opened 4,589 of 4,592 practice samples. A
 # logit bias affects every occurrence, including any in the visible answer.
 COMMON_OPENING_ID = 1687
-FREQUENCY_PENALTY = 0.03
+FREQUENCY_PENALTIES = {"frequency": 0.03, "frequency6": 0.06}
 TOKEN_BIASES = {"close4": (END_THINK_ID, 4.0), "opening": (COMMON_OPENING_ID, -12.0)}
 ACCURATE = """Prioritize accuracy. Take enough time in your scratchpad to solve the problem completely.
 For calculations, write out every intermediate result. For programs, evaluate every condition before updating
@@ -103,8 +103,8 @@ def prompted(plain: evaluation.Panel, condition: str) -> evaluation.Panel:
     """Preserve the evaluation questions, order, budgets and sampling parameters."""
     if condition == "plain":
         return plain
-    if condition == "frequency":
-        tasks = tuple(client.FrequencyTask(t.id, t.messages, FREQUENCY_PENALTY) for t in plain.tasks)
+    if condition in FREQUENCY_PENALTIES:
+        tasks = tuple(client.FrequencyTask(t.id, t.messages, FREQUENCY_PENALTIES[condition]) for t in plain.tasks)
         return replace(plain, name=f"{plain.name.removesuffix('plain')}{condition}", tasks=tasks)
     if condition in TOKEN_BIASES:
         token_id, bias = TOKEN_BIASES[condition]
@@ -149,7 +149,9 @@ def confirmation_panel(source: list[gsm_transfer.GsmCase]):
 @click.option("--receipt", type=click.Path(exists=True, path_type=Path))
 @click.option("--baseline", type=(Path, str), metavar="RELEASE_DIRECTORY ENDPOINT")
 @click.option(
-    "--condition", type=click.Choice(["plain", *PROMPTS, "turns", "practice", "frequency", *TOKEN_BIASES]), required=True
+    "--condition",
+    type=click.Choice(["plain", *PROMPTS, "turns", "practice", *FREQUENCY_PENALTIES, *TOKEN_BIASES]),
+    required=True,
 )
 @click.option("--gsm", type=click.Path(exists=True, path_type=Path), required=True)
 @click.option("--tokenizer", type=click.Path(exists=True, path_type=Path), required=True)

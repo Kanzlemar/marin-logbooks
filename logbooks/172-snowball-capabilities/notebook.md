@@ -3408,3 +3408,20 @@ The [coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-train-anchor
 bash experiments/post_training/capabilities172/serve_transfer.sh --any-region trace28-anchor scratch/trace28/anchor.manifest
 uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/anchor --endpoint ih172-trace28-anchor-any --receipt scratch/trace28/anchor.manifest --condition plain --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --baseline scratch/compact27/base ih172-compact27-base-any --mode collect
 ```
+
+## 2026-12-28 Shared openings cut length sharply but cost arithmetic accuracy
+
+All 544 replies from the [shared opening model](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-anchor-any) started with the training header in each condition. Both packing and ordering showed the trained format in plain mode. All 96 packing replies used the compact cost and gain pairs. Packing cost fell from 342,658 tokens on the higher learning rate model to 36,072, but it solved 12 instead of 28. Every one of the 60 truncated ordering replies repeated a 12-token sequence at least five times.
+
+| Condition | GSM8K | Python | Packing | Ordering | All correct | Reasoning | Generated | At cap |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Release | 244 | 95 | 4 | 7 | 350 | 1,096,809 | 1,103,619 | 180 |
+| Shared opening | 238 | 94 | 12 | 2 | 346 | 461,761 | 465,198 | 63 |
+| Frequency penalty 0.03 | 241 | 96 | 18 | 1 | 356 | 323,676 | 326,581 | 12 |
+| Accuracy prompt | 238 | 95 | 4 | 0 | 337 | 618,253 | 624,875 | 97 |
+
+With `--condition frequency`, the model used 3.39× fewer reasoning tokens and solved six more questions than the release (paired difference +1.10 percentage points, 95% interval −1.10 to +3.49). It missed the GSM8K threshold by three. Only one ordering answer was correct and 26 ordering replies stopped with an empty answer before reaching the cap. Count all empty answers as failures. Every response included reasoning. For the 333 questions both models solved, reasoning fell from 303,822 to 163,720 tokens, a 1.86× change. Much of the aggregate reduction comes from spending less on failed attempts.
+
+For plain decoding, jointly solved reasoning fell from 295,057 to 162,359 over 328 questions. With `--condition accurate` it fell from 301,293 to 176,965 over 331 questions. Prompt cost was 52,778 tokens except for the accuracy prompt, which used 101,194. Keep confirmation sealed.
+
+Test one stronger frequency penalty of 0.06 (`--condition frequency6`) to check sensitivity. Report empty answers as well as cutoffs. Keep thinking on with the full cap and the original user messages.
