@@ -150,4 +150,20 @@ Instance counts span `2..16`; inserted placements are balanced across `spread` (
 - Submitted BATCH rebuild `/benfeuer/lc-ordinality-build-v2` -> `s3://marin-us-east-02a/marin/rl-data/lc-ordinality/2026.12.28-v2/`.
 - Posted full v1 audit table & defect triage on `marin-logbooks#195#issuecomment-8159460477`.
 
-Next: once `build-v2` succeeds with 0/8,600 grader + integrity failures, run the 4-teacher solvability verification on `2026.12.28-v2/teacher_sample_400.parquet`, post the cleared v2 table on `#195`, hand off dataset ingestion to `atlasmgr` (`agy-4453eb8272b1`), and once Atlas confirms ingestion (source Available, release pinned), report the Atlas source/release ID and links to the coordinator (`b610073d-d871-4fd6-a41f-c087d2723ec1`) and stop (RL goes to Karan Sagar per 12:45 ruling).
+### Step 2b (v2 CLEARED): Rebuild & 4-teacher solvability verification
+
+- BATCH rebuild `/benfeuer/lc-ordinality-build-v2b` (`48f94a37b21`, 40m43s, succeeded) wrote `s3://marin-us-east-02a/marin/rl-data/lc-ordinality/2026.12.28-v2/`:
+  - `train.parquet`: 8,000 rows (`4,800` inserted / `3,200` mined; `2,581` unique `#162` docs; `max=109,436` tokens; early-half ordinal share 66.4%, last 7.9%) — **0/8,000** grader + inserted-integrity failures (`oracle` 100%, `copy_last` 5.06%, `copy_random` 17.67%, `distractor` 0/6,932, `ordered_list` rev/trunc 0/1,407).
+  - `eval.parquet`: 600 rows (`360` inserted / `240` mined; `259` unique `#162` docs, **0 overlap** with train; `max=109,813` tokens; early-half 69.7%, last 4.2%) — **0/600** failures (`oracle` 100%, `copy_last` 2.83%, `copy_random` 16.00%).
+- 4-teacher verification on `2026.12.28-v2/teacher_sample_400.parquet` (`/benfeuer/lc-ordinality-teacher-audit-east-v2data`, `/benfeuer/lc-ordinality-teacher-audit-west-v2data`, `/benfeuer/lc-ordinality-teacher-audit-merge-v2`; 0 HTTP errors across 1,600 evaluations):
+  - **Mistral 5 Flash**: **96.75%** (387/400, +8.3pp vs v1; `inserted` 99.5%, `mined` 93.7%, `64k` 98.8%, `128k` 98.4%)
+  - **DeepSeek V4.1 Flash**: **95.50%** (382/400, +9.0pp; `inserted` 99.1%, `mined` 91.5%, `64k` 97.5%, `128k` 96.7%)
+  - **Muse Spark Open**: **93.00%** (372/400, +10.0pp, 0 `over_ctx`; `inserted` 99.5%, `mined` 85.7%)
+  - **Inkling 2 Small**: **92.11%** (362/393, 7 `over_ctx`, +9.0pp; `inserted` 98.1%, `mined` 85.5%)
+  - Strong-teacher union solve rate: **393/400 (98.25%)**; **0/211** all-strong-teacher failures in `inserted`. All 7 remaining all-strong-teacher failures (1.75%, all `mined`) inspected and documented on `#195`.
+- Posted cleared `v2` table & Atlas handoff on `marin-logbooks#195`.
+
+### Step 3: Atlas handoff (in progress)
+
+- Handing `s3://marin-us-east-02a/marin/rl-data/lc-ordinality/2026.12.28-v2/` to `atlasmgr` (`rhizome agy-4453eb8272b1`) for standard Atlas RL source ingestion (OpenMDW 1.1).
+- Waiting for `atlasmgr` confirmation (source Available, release pinned), after which we will report the Atlas source/release ID and links to the coordinator (`b610073d-d871-4fd6-a41f-c087d2723ec1`), update `#195` body & index PR `#196`, and stop (RL goes to Karan Sagar per 12:45 ruling).
