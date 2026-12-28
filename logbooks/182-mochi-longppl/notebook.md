@@ -467,3 +467,11 @@ uv run --project "$root" --no-sync iris --cluster=marin job run --no-wait --enab
 ```
 
 Expect `lp182-q397-rno-2-{controls,b,c}.jsonl` in the original score directory. The verified 35B and Mochi files remain fixed.
+
+### 397B retry stopped during FP8 weight processing
+
+Iris ran `lp182-q397-rno-2` in Reno on 2026-12-28 UTC from [the corrected configuration and source](https://github.com/marin-community/marin-logbooks/blob/24bd5a57e6fff1d92d81e1399e645d500ec8c0e8/logbooks/182-mochi-longppl/notebook.md#corrected-cuda-worker-for-the-397b-evaluation). The eight-device check passed at 00:23:09 with vLLM 0.34.0 and Torch 2.14.0+cu130. The worker prepared 650 control, 288 book and 189 code trials. It loaded the pinned snapshot and the loader reported 24.43 seconds to read the weights.
+
+At 00:28:20, all eight ranks failed during FP8 postprocessing before the scoring parity probe. The FlashInfer linear layer called `deepgemm_post_process_fp8_weight_block` and `requant_weight_ue8m0_inplace`. TorchInductor tried to initialize Triton's NVIDIA driver and raised `Could not create or locate cache dir`. In Triton 3.8.0, `runtime/cache.py:57` raises this error when `knobs.cache.dir` is empty, before it attempts to create the directory. The launch specified `TRITON_CACHE_DIR=/tmp/lp182-triton`. The logs do not establish why the effective setting was empty inside the workers. A focused check would inspect the setting inside the spawned processes and compile a small GPU kernel before weight loading.
+
+Iris reported one failed task and no preemptions. A listing with `fsutil` confirmed zero files for this attempt under the original score prefix. There is no 397B estimate for the controlled, difficulty-matched or common-target comparisons. The earlier 35B and Mochi results stand. Monitoring stopped without another submission.
