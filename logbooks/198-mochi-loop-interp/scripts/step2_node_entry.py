@@ -31,14 +31,25 @@ def _own_ip() -> str:
 
 
 def _iface_for_ip(ip: str) -> str | None:
+    """Pure-Python interface lookup via SIOCGIFADDR (no external `ip` binary needed)."""
+    import fcntl
+    import struct
+
+    sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     try:
-        out = subprocess.check_output(["ip", "-o", "-4", "addr", "show"], text=True)
-    except Exception:
-        return None
-    for line in out.splitlines():
-        parts = line.split()
-        if len(parts) >= 4 and parts[3].split("/")[0] == ip:
-            return parts[1]
+        for _, name in socket.if_nameindex():
+            try:
+                packed = fcntl.ioctl(
+                    sock.fileno(),
+                    0x8915,  # SIOCGIFADDR
+                    struct.pack("256s", name[:15].encode()),
+                )
+                if socket.inet_ntoa(packed[20:24]) == ip:
+                    return name
+            except OSError:
+                continue
+    finally:
+        sock.close()
     return None
 
 
