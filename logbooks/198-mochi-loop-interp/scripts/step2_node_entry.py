@@ -75,22 +75,33 @@ def _stage_hf_metadata(source_uri: str, local_dir: Path) -> None:
     assert (local_dir / "model.safetensors.index.json").exists(), f"Missing model.safetensors.index.json in {source_uri}"
 
 
+def _attempt_id() -> str:
+    if env_att := os.environ.get("IRIS_ATTEMPT_ID"):
+        return env_att
+    task_id = os.environ.get("IRIS_TASK_ID", "0")
+    if ":" in task_id:
+        return task_id.rsplit(":", 1)[-1]
+    return "0"
+
+
 def _rendezvous_master_addr(rendezvous_uri: str, node_rank: int, own_ip: str, timeout_sec: int = 900) -> str:
+    attempt = _attempt_id()
+    scoped_uri = f"{rendezvous_uri}.attempt-{attempt}"
     if node_rank == 0:
-        with io.open_file(rendezvous_uri, "wb") as f:
+        with io.open_file(scoped_uri, "wb") as f:
             f.write(own_ip.encode("utf-8"))
-        print(f"[node0] Published MASTER_ADDR={own_ip} to {rendezvous_uri}", flush=True)
+        print(f"[node0] Published MASTER_ADDR={own_ip} to {scoped_uri} (attempt={attempt})", flush=True)
         return own_ip
     deadline = time.monotonic() + timeout_sec
     while time.monotonic() < deadline:
-        if io.exists(rendezvous_uri):
-            with io.open_file(rendezvous_uri, "rb") as f:
+        if io.exists(scoped_uri):
+            with io.open_file(scoped_uri, "rb") as f:
                 ip = f.read().decode("utf-8").strip()
             if ip:
-                print(f"[node{node_rank}] Resolved MASTER_ADDR={ip} from {rendezvous_uri}", flush=True)
+                print(f"[node{node_rank}] Resolved MASTER_ADDR={ip} from {scoped_uri} (attempt={attempt})", flush=True)
                 return ip
         time.sleep(2.0)
-    raise TimeoutError(f"Timed out waiting for rendezvous file {rendezvous_uri}")
+    raise TimeoutError(f"Timed out waiting for rendezvous file {scoped_uri}")
 
 
 def main() -> int:

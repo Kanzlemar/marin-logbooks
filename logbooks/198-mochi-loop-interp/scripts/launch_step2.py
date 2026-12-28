@@ -75,7 +75,7 @@ def main() -> int:
         ),
     ]
 
-    resources = ResourceSpec(cpu=100, memory="880GB", disk="1TB")
+    resources = ResourceSpec(cpu=64, memory="700GB", disk="1TB")
     resources.device = gpu_device("GB200", args.gpus_per_node)
     coscheduling = CoschedulingConfig(
         group_by=gpu_gang_coscheduling_level("GB200", args.gpus_per_node, args.replicas)
