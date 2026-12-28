@@ -130,6 +130,8 @@ def main():
         publish_review_sheet(folder, audit_ids)
     if not args.ready_only:
         write(runs / "pre-release" / "accepted-index.json", release)
+    else:
+        write(runs / "pre-release" / "accepted-ready-index.json", release)
     write(runs / "pre-release" / "audit-key.json", audit_key)
     receipt = {"phase": args.phase, "outcomes": outcomes, "audit_sample_counts": audit_counts}
     write(runs / "human-audit" / "receipt.json", receipt)
