@@ -3218,3 +3218,14 @@ The [calibration](https://github.com/marin-community/marin-logbooks/blob/889ac24
 | +16 | 0 | 0 | 16 | 17,470 | 0 | 48,066 | 65,536 |
 
 The 0 and +8 conditions solved every arithmetic and Python problem and neither solved a search problem. Both stronger settings hit the 4,096-token ceiling on every request. The apparent drop in parsed reasoning at +16 accompanied a 69% increase in total generation. Reject all three settings. Keep the total-output check in the threefold criterion.
+
+## 2026-12-28 The synthetic checkpoint passed verification
+
+The [coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-train-ledger-b8d0618c85a4) and [all four trainer tasks](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-train-ledger-b8d0618c85a4%2Frun_levanter_train_lm-3f442e72) succeeded with zero failures or preemptions. The trainer took 44 minutes and 11 seconds. Finelog process zero recorded 48 distinct finite training losses at steps 0 through 47 in one execution. The loss fell from 1.27617 to 0.01693. Step 47 had two identical measurements 44 milliseconds apart. Count that step once. The low training loss on repeated templates gives little evidence of transfer.
+
+The step-47 HF export contained 79 nonempty shards totaling 268,315,593,568 bytes. The architecture, tensor names, weight map coverage and index size accounting passed. An XLA watch connection warning occurred during shutdown after the save. The coordinator recorded success at 01:47 UTC. The serving manifest SHA-256 is `59e5124dbb8c53146115305d1ef2008037ccd98e6c7c6413711ec0a022fc1a24`. It binds the job, location, object sizes and configuration and index digests. It does not hash the shard contents. Use the [pinned training recipe](https://github.com/marin-community/marin-logbooks/blob/d7527fada0b825a1d022b52c7e7e1f61a2eec9eb/experiments/post_training/capabilities172/trace_sft.py) and check the manifest before comparing first responses.
+
+```bash
+bash experiments/post_training/capabilities172/serve_transfer.sh --any-region trace28-ledger scratch/trace28/ledger.manifest
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/ledger --endpoint ih172-trace28-ledger-any --receipt scratch/trace28/ledger.manifest --condition plain --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --baseline scratch/compact27/base ih172-compact27-base-any --mode collect
+```

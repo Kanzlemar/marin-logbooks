@@ -40,12 +40,12 @@ else
     model="$(uv run --no-sync python - "$2" "$1" <<'PY'
 import sys
 from pathlib import Path
-from experiments.post_training.capabilities172.transfer_eval import CARDS_EXPORTS, model
+from experiments.post_training.capabilities172.transfer_eval import VERIFIED_EXPORTS, model
 
 binding = model(Path(sys.argv[1]))
-if binding.receipt_sha256 in CARDS_EXPORTS:
-    if sys.argv[2] != CARDS_EXPORTS[binding.receipt_sha256]:
-        raise ValueError("Serving tag must match the verified cards arm")
+if binding.receipt_sha256 in VERIFIED_EXPORTS:
+    if sys.argv[2] != VERIFIED_EXPORTS[binding.receipt_sha256].tag:
+        raise ValueError("Serving tag must match the verified export")
 elif not binding.api_model.startswith("s3://marin-us-east-02a/marin/checkpoints/ih172/"):
     raise ValueError("Expected a Snowball #172 policy export in the serving region")
 print(binding.api_model)

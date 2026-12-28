@@ -22,14 +22,24 @@ from experiments.post_training.capabilities172 import transfer_client as client
 from experiments.post_training.hierarchy163 import edit_study
 
 SOURCE_DIGEST = "ee7b8da9e381df27b9e3f7758a159ab2bdaa4dbaa910546cbbc47e0cb44e4f59"
-# Pin each checked SFT manifest after the training and export audits.
-CARDS_EXPORTS = {
-    "e9c8684c85f531c0641b22d86c9e76ee3add80c706bd193170af299f020f1ef7": "compact27-random",
-    "e9cc108966c7bcd544a106e30d63617b67a1082b16f66cb186834fbd9e2ff63f": "compact27-short",
-    "8d16f8aa35fb61bc6cff115dbc751579b7487462ad2fcf2fff24d897f29de81a": "incremental-span27",
-    "207513252dbd348a660c6f4c4cf7cfbeafdaecaae01b12d819484c97fcf9440d": "explicit-span27",
-    "3b174153fb38eded164667bfac228d74b7bde06d6cdbcd27e493d85aaa210c9b": "reminder-span26",
-    "34758338be6fb668a0cd02f4b8247bd8ebaa87dac5cfc67be087add445d73de8": "history-span26",
+
+
+@dataclass(frozen=True)
+class VerifiedExport:
+    """Receipt-bound serving tag and number of completed training updates."""
+
+    tag: str
+    updates: int
+
+
+VERIFIED_EXPORTS = {
+    "59e5124dbb8c53146115305d1ef2008037ccd98e6c7c6413711ec0a022fc1a24": VerifiedExport("trace28-ledger", 48),
+    "e9c8684c85f531c0641b22d86c9e76ee3add80c706bd193170af299f020f1ef7": VerifiedExport("compact27-random", 16),
+    "e9cc108966c7bcd544a106e30d63617b67a1082b16f66cb186834fbd9e2ff63f": VerifiedExport("compact27-short", 16),
+    "8d16f8aa35fb61bc6cff115dbc751579b7487462ad2fcf2fff24d897f29de81a": VerifiedExport("incremental-span27", 16),
+    "207513252dbd348a660c6f4c4cf7cfbeafdaecaae01b12d819484c97fcf9440d": VerifiedExport("explicit-span27", 16),
+    "3b174153fb38eded164667bfac228d74b7bde06d6cdbcd27e493d85aaa210c9b": VerifiedExport("reminder-span26", 16),
+    "34758338be6fb668a0cd02f4b8247bd8ebaa87dac5cfc67be087add445d73de8": VerifiedExport("history-span26", 16),
 }
 SEED = 1722026
 LONG_BUDGET = client.Budget(4096, 1024, 5120)
@@ -111,9 +121,12 @@ def model(receipt: Path | None) -> client.Binding:
     data = receipt.read_bytes()
     digest = hashlib.sha256(data).hexdigest()
     record = json.loads(data)
-    if digest in CARDS_EXPORTS:
+    if digest in VERIFIED_EXPORTS:
         # Levanter names the final export by zero-based step, while global_step counts updates.
-        return client.Binding(record["uri"], None, 16, digest, client.BASE_MODEL, client.BASE_REVISION)
+        export = VERIFIED_EXPORTS[digest]
+        if not record["uri"].endswith(f"/hf/step-{export.updates - 1}"):
+            raise ValueError("HF export step disagrees with the verified update count")
+        return client.Binding(record["uri"], None, export.updates, digest, client.BASE_MODEL, client.BASE_REVISION)
     binding = client.Binding.exported(record)
     if binding.global_step != 25:
         raise ValueError("Transfer requires a full 25-update policy")
