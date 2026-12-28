@@ -61,13 +61,15 @@ async def main():
     parser.add_argument("--root", required=True)
     parser.add_argument("--phase", required=True, choices=("agentic", "chat"))
     parser.add_argument("--runs", required=True)
+    parser.add_argument("--stage", choices=("p0", "p1"), default="p0")
+    parser.add_argument("--checkpoint", action="store_true", help="Count outcomes without reading transcripts")
     parser.add_argument("--restart-runs", help="Separate run root for cohorts restarted from fresh history")
     parser.add_argument("--job-prefix", help="Iris job prefix for the combined sandbox lifetime measure")
     args = parser.parse_args()
     root = StoragePath(args.root)
     runs = StoragePath(args.runs)
     restart_runs = StoragePath(args.restart_runs) if args.restart_runs else None
-    cohorts = (root / "p0/driver-inputs" / args.phase / "*/sample.json").glob()
+    cohorts = (root / args.stage / "driver-inputs" / args.phase / "*/sample.json").glob()
     here = defaultdict(Counter)
     transcripts = []
     incomplete = {}
@@ -100,6 +102,15 @@ async def main():
                 continue
             workpiece = WORKPIECE.validate_json(status.read_text())
             counts[f"terminal:{workpiece.terminal or 'in_progress'}"] += 1
+            if args.stage == "p1" and workpiece.terminal:
+                measurement = workpiece.difficulty
+                outcome = measurement.band.name if measurement else "UNMEASURED"
+                counts[f"difficulty:{outcome}"] += 1
+                counts[f"difficulty:{workpiece.terminal}:{outcome}"] += 1
+                if measurement:
+                    counts[f"pass_rate:{measurement.counterpart_pass_rate:.6g}"] += 1
+            if args.checkpoint:
+                continue
             if workpiece.submission is not None:
                 task = workpiece.submission.task
                 grader = task.grader.mode if isinstance(task.grader, VerifyitGrader) else task.grader.kind
@@ -173,21 +184,33 @@ async def main():
     sample = runs / "sandbox-samples.json"
     if sample.exists():
         summary["sandboxes"] = json.loads(sample.read_text())
-    if receipt and completed == len(cohorts):
+    if receipt and completed == len(cohorts) and not args.checkpoint:
         wall = max(item["finished"] for item in receipt) - min(item["started"] for item in receipt)
         completions = sum(counts["completion_tokens"] for counts in here.values())
         summary["wall_seconds"] = wall
         summary["completion_mtok_per_hour"] = completions * 3600 / (wall * 1_000_000)
         summary["largest_pool_peak"] = max(item["pool"].get("peak", 0) for item in receipt)
         summary["sum_of_pool_peaks"] = sum(item["pool"].get("peak", 0) for item in receipt)
-    (runs / "p0-report.json").write_text(json.dumps(summary, sort_keys=True, indent=2))
+    totals = Counter()
+    for counts in here.values():
+        totals.update(
+            {
+                name: count
+                for name, count in counts.items()
+                if name == "scheduled" or name.startswith(("terminal:", "difficulty:", "pass_rate:"))
+            }
+        )
+    summary["totals"] = totals
+    suffix = "checkpoint" if args.checkpoint else "report"
+    (runs / f"{args.stage}-{suffix}.json").write_text(json.dumps(summary, sort_keys=True, indent=2))
     print(
-        "P0_REPORT",
+        f"{args.stage.upper()}_{suffix.upper()}",
         json.dumps(
             {
                 key: value
                 for key, value in summary.items()
                 if key not in {"transcripts", "incomplete", "rejection_reasons"}
+                and (not args.checkpoint or key in {"phase", "totals", "cohorts_expected", "cohorts_completed"})
             }
         ),
         flush=True,

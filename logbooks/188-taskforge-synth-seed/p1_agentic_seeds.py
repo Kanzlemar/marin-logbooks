@@ -1,0 +1,142 @@
+# Copyright The Marin Authors
+# SPDX-License-Identifier: Apache-2.0
+
+"""Stage independent proposal cells using the source environments screened in W0."""
+
+import itertools
+import json
+import random
+from collections import Counter, defaultdict
+from pathlib import Path, PurePosixPath
+
+from decon_variants import reference_rows, retrieval, scan
+from families import FAMILIES
+from marin.datakit.decon_keys import text_stream
+from propose import proposal
+from rigging.filesystem.storage_path import StoragePath
+from taskforge.proposal import parse, render
+
+ROOT = StoragePath("s3://marin-us-east-02a/marin/users/benfeuer/taskforge-188")
+REFERENCES = ROOT / "t6/writer-references-v1"
+OUTPUT = ROOT / "p1/agentic-seeds-v1"
+W0 = ROOT / "w0/writer-p9-v6"
+READY = ("tb2", "ot-tblite")
+TARGET = 50
+
+
+def read(path):
+    return json.loads(path.read_text())
+
+
+def seed_info(uri):
+    return read(StoragePath(uri.removesuffix(".proposal.json") + ".resources") / "seed/env.json")
+
+
+def seed_key(seed):
+    return seed["source_id"], seed["task_id"]
+
+
+def previous_run(families):
+    used = defaultdict(set)
+    weights = defaultdict(lambda: 1.0)
+    for sample in (ROOT / "p0/driver-inputs/agentic/*/sample.json").glob():
+        for item in read(sample)["sample"]:
+            uri = item["proposal"]
+            path = PurePosixPath(uri)
+            family = path.parent.name
+            if family not in READY:
+                continue
+            seed = seed_info(uri)
+            knobs = families[family].knobs
+            values = [seed["knobs"][key] for key, _ in knobs]
+            leaf = seed["taxonomy_leaf"]
+            used[family, seed_key(seed)].add((leaf, *values))
+            pref = PurePosixPath(family, path.name.removesuffix(".proposal.json").removeprefix("slot-"))
+            run = ROOT / "p0/agentic-v1" / sample.parent.name / str(pref) / "workpiece.json"
+            if not run.exists():
+                continue
+            old = read(run)
+            verdict = next((item.get("band") for item in reversed(old["decisions"]) if item["kind"] == "accept"), None)
+            if verdict not in ("too_easy", "too_hard"):
+                continue
+            for index, (_, levels) in enumerate(knobs):
+                neighbor = levels.index(values[index]) + (1 if verdict == "too_easy" else -1)
+                if 0 <= neighbor < len(levels):
+                    cell = list(values)
+                    cell[index] = levels[neighbor]
+                    weights[family, (leaf, *cell)] += 0.5
+    return used, weights
+
+
+def available_seeds():
+    approved = {row["image"] for row in read(ROOT / "p0/image-preflight-v1.json") if row["startup"] == "ready"}
+    evidence = {row["id"]: row for row in read(W0 / "seed-screen-input.json")}
+    seeds = defaultdict(dict)
+    for row in read(ROOT / "p0/w0-structural-admission-v2.json"):
+        if row["family"] not in READY or row["reason"] or row["image"] not in approved:
+            continue
+        seed = seed_info(row["proposal"])
+        seeds[row["family"]][seed_key(seed)] = seed, evidence[row["seed"]]
+    return seeds
+
+
+def main():
+    families = {family.name: family for family in FAMILIES}
+    leaves = json.loads((Path(__file__).parent / "taxonomies/agentic.json").read_text())
+    used, bias = previous_run(families)
+    sources = available_seeds()
+    rng = random.Random(18801)
+    screens = []
+    proposals = {}
+    for name in READY:
+        family = families[name]
+        keys, levels = zip(*family.knobs, strict=True)
+        cells = tuple(itertools.product(leaves[name], *levels))
+        source_rows = list(sources[name].values())
+        if not source_rows:
+            raise ValueError(f"No checked source environment for {name}")
+        ranked = sorted(itertools.product(source_rows, cells), key=lambda item: rng.expovariate(bias[name, item[1]]))
+        drawn = [item for item in ranked if item[1] not in used[name, seed_key(item[0][0])]][:80]
+        for rank, ((base, evidence), (leaf, *values)) in enumerate(drawn, 101):
+            seed = {**base, "taxonomy_leaf": leaf, "knobs": dict(zip(keys, values, strict=True))}
+            document = render(proposal(family, rank, seed, repair=False))
+            identity = parse(document).header.id
+            folder = OUTPUT / "synth" / name
+            stem = f"slot-{rank:03d}"
+            path = folder / f"{stem}.proposal.json"
+            (folder / f"{stem}.resources/seed/env.json").write_text(json.dumps(seed, sort_keys=True))
+            path.write_text(document)
+            screens.append({**evidence, "id": identity})
+            proposals[identity] = {"rank": rank, "proposal": str(path)}
+        print("P1A_RENDERED", name, len(drawn), "source_environments", len(source_rows), flush=True)
+    (OUTPUT / "seed-screen-input.json").write_text(json.dumps(screens))
+    encoded = scan(str(OUTPUT), str(REFERENCES), device="cpu")
+    flagged = set(encoded["flagged_seed_ids"])
+    retrieval(str(OUTPUT), str(REFERENCES))
+    heldout_ids, heldout_text = set(), set()
+    for entry in read(REFERENCES / "_manifest.json")["benchmarks"]:
+        for ref in reference_rows(REFERENCES, entry):
+            heldout_ids.add(ref["id"].casefold())
+            heldout_text.add(text_stream(ref["text"]))
+    samples = defaultdict(list)
+    rejected = Counter()
+    for row in screens:
+        name = row["family"]
+        if (
+            row["id"] in flagged
+            or text_stream(row["text"]) in heldout_text
+            or (f"{row['source_id']}:{row['task_id']}".casefold() in heldout_ids)
+        ):
+            rejected[name] += 1
+            continue
+        if len(samples[name]) < TARGET:
+            samples[name].append(proposals[row["id"]])
+    for name, rows in samples.items():
+        (OUTPUT / name / "sample.json").write_text(json.dumps({"sample": rows}))
+    receipt = {"target": TARGET, "admitted": {name: len(samples[name]) for name in READY}, "excluded": rejected}
+    (OUTPUT / "admission.json").write_text(json.dumps(receipt, sort_keys=True))
+    print("P1A_ADMISSION", json.dumps(receipt, sort_keys=True), flush=True)
+
+
+if __name__ == "__main__":
+    main()

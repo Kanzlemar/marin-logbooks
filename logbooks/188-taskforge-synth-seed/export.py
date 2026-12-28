@@ -58,6 +58,7 @@ def record(entry: dict) -> dict:
     persisted = WORKPIECE.dump_python(workpiece, mode="json")
     rounds = [item for item in persisted["evidence"] if item["task_digest"] == submission.digest]
     task = submission.task
+    difficulty = workpiece.difficulty
     if (judge := judge_spec(task.grader)) is not None:
         if not isinstance(task.grader, VerifyitGrader) or task.grader.placement is not None:
             raise ValueError(f"Expected a host judge for {workpiece.id}")
@@ -78,6 +79,9 @@ def record(entry: dict) -> dict:
         "license": license_id,
         "ngram13_overlap": overlap_full,
         "ngram13_overlap_prompt": overlap_prompt,
+        "counterpart_pass_rate": difficulty.counterpart_pass_rate if difficulty is not None else None,
+        "difficulty_band": difficulty.band.name if difficulty is not None else None,
+        "difficulty_trials": difficulty.measured_trials if difficulty is not None else None,
         "solver_passes": [
             trial.grade is not None and passed(trial.grade) for result in evidence for trial in result.solver
         ],

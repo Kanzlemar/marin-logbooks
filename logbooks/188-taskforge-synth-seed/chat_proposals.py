@@ -100,7 +100,7 @@ REQUIRES_SOURCE = frozenset({"simpleqa-verified", "genomeqa", "pdbthink", "front
 
 
 def chat_proposal(family: FamilySpec, rank: int) -> TaskProposal:
-    topic = THEMES[family.name][rank - 1]
+    topic = THEMES[family.name][(rank - 1) % len(THEMES[family.name])]
     verification = (
         Verification.DECISION_MODEL
         if "judge" in family.grader

@@ -75,7 +75,7 @@ def agentic_groups(root, encoder_receipt):
             continue
         seen.add(identity)
         role = "deepseek" if counts[family] % 2 == 0 else "mistral"
-        cohorts[family, role, row["image"]].append(row["proposal"])
+        cohorts[(family, role, row["image"])].append(row["proposal"])
         counts[family] += 1
     print("P0_AGENTIC_ADMISSION", json.dumps({"selected": counts, "excluded": outcomes}, sort_keys=True), flush=True)
     return cohorts
@@ -94,7 +94,7 @@ def chat_groups(root, families):
         sample = json.loads(index.read_text())["sample"]
         for ordinal, item in enumerate(sample):
             role = "deepseek" if ordinal % 2 == 0 else "mistral"
-            cohorts["chat", role, None].append(item["proposal"])
+            cohorts[("chat", role, None)].append(item["proposal"])
     return cohorts
 
 
@@ -184,10 +184,12 @@ async def sample_sandboxes(output, stop, resume_held, cohort_name):
     print("P0_SANDBOX_PEAK", json.dumps(receipt, sort_keys=True), flush=True)
 
 
-async def drive(root, output, groups, work, phase, prepare, resume_held, cohort_name, recovery):
-    if phase == "agentic" and not prepare and not resume_held:
+async def drive(
+    root, output, groups, work, phase, prepare, resume_held, cohort_name, recovery, *, stage="p0", wave=None
+):
+    if stage == "p0" and phase == "agentic" and not prepare and not resume_held:
         await transport(root)
-    gate = asyncio.Semaphore(3)
+    gate = asyncio.Semaphore(6 if stage == "p1" else 3)
     selected = [
         (index, key, proposals)
         for index, (key, proposals) in enumerate(groups.items(), 1)
@@ -208,6 +210,8 @@ async def drive(root, output, groups, work, phase, prepare, resume_held, cohort_
                 "adversary.roster": ["false_accept", "false_reject"],
             }
         )
+        if stage == "p1":
+            policy["band.use"] = "measurement"
         if phase == "chat":
             prompts = Path("lib/taskforge/src/taskforge/policy/defaults")
             author_prompt = load_policy(prompts).prompt("author.user").template
@@ -218,6 +222,8 @@ async def drive(root, output, groups, work, phase, prepare, resume_held, cohort_
                 "with the allowed Python image. Use a placed stdio verifier for programming answers."
             )
         name = f"{family}-{role}-{index:02d}"
+        if wave:
+            name = f"{wave}-{name}"
         folder = work / name
         folder.mkdir()
         overlay = folder / "overlay.json"
@@ -227,9 +233,9 @@ async def drive(root, output, groups, work, phase, prepare, resume_held, cohort_
             json.dumps({"sample": [{"rank": index, "proposal": uri} for index, uri in enumerate(proposals, 1)]})
         )
         destination = output / name
-        index = output / "driver-inputs" if recovery else root / "p0" / "driver-inputs" / phase
+        index = output / "driver-inputs" if recovery else root / stage / "driver-inputs" / phase
         (index / name / "sample.json").write_text(sample.read_text())
-        print("P0_COHORT", name, len(proposals), flush=True)
+        print(f"{stage.upper()}_COHORT", name, len(proposals), flush=True)
         if prepare:
             return
         async with gate:
@@ -240,7 +246,7 @@ async def drive(root, output, groups, work, phase, prepare, resume_held, cohort_
             if image:
                 pool, concurrency = "12", "2"
             else:
-                pool, concurrency = "48", "8"
+                pool, concurrency = ("72", "12") if stage == "p1" else ("48", "8")
             started = time.time()
             driver = await asyncio.create_subprocess_exec(
                 sys.executable,
@@ -298,12 +304,12 @@ async def drive(root, output, groups, work, phase, prepare, resume_held, cohort_
                 }
                 receipt["pool"]["peak"] = max(stats.get("peak", 0), previous["pool"].get("peak", 0))
             metrics_path.write_text(json.dumps(receipt, sort_keys=True))
-            print("P0_COHORT_METRICS", name, json.dumps(receipt, sort_keys=True), flush=True)
+            print(f"{stage.upper()}_COHORT_METRICS", name, json.dumps(receipt, sort_keys=True), flush=True)
             if status:
-                raise RuntimeError(f"P0 driver failed for {name}")
+                raise RuntimeError(f"{stage.upper()} driver failed for {name}")
 
     stop = asyncio.Event()
-    monitor = None if prepare else asyncio.create_task(sample_sandboxes(output, stop, resume_held, cohort_name))
+    monitor = None if prepare else asyncio.create_task(sample_sandboxes(output, stop, resume_held, cohort_name or wave))
     try:
         results = await asyncio.gather(
             *(cohort(index, key, tasks) for index, key, tasks in selected), return_exceptions=True
@@ -314,7 +320,7 @@ async def drive(root, output, groups, work, phase, prepare, resume_held, cohort_
             await monitor
     failures = [item for item in results if isinstance(item, Exception)]
     if failures:
-        raise ExceptionGroup("P0 cohorts failed", failures)
+        raise ExceptionGroup(f"{stage.upper()} cohorts failed", failures)
 
 
 def main():
