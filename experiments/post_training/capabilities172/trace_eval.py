@@ -38,13 +38,55 @@ f 1 1 2 3 5 8 13"""
 PROMPTS = {"plain": "", "ledger": LEDGER, "worked": LEDGER + "\n" + EXAMPLES}
 
 
+# Authored demonstrations unrelated to the evaluation instances. Each is a
+# completed turn so the release template renders real thinking delimiters.
+DEMONSTRATIONS = (
+    (
+        "A class bought 26 tickets at $7 each and used a $15 coupon. How much did it pay?",
+        "26*7=182. 182-15=167.",
+        "$167",
+    ),
+    (
+        "How many subsets of [1,2,3,4,5,6] sum to 8? Reply with only an integer.",
+        "Largest element: 6 needs 2 (1 way), 5 needs 3 (3 or 1+2), 4 needs 4 (1+3). " "Smaller: 1+2+3<8. Total 1+2+1=4.",
+        "4",
+    ),
+    (
+        "What does this Python program print?\nx,y=5,8\nfor i in range(5):\n    x,y=y,(2*x+y+i)%9\nprint(x,y)",
+        "i old -> new\n0 5,8 -> 8,18%9=0\n1 8,0 -> 0,17%9=8\n2 0,8 -> 8,10%9=1\n" "3 8,1 -> 1,20%9=2\n4 1,2 -> 2,8%9=8",
+        "2 8",
+    ),
+    (
+        "How many ways can a runner climb 9 stairs in steps of 1 or 2? Reply with only an integer.",
+        "D(n)=D(n-1)+D(n-2). n=0..9 gives 1,1,2,3,5,8,13,21,34,55.",
+        "55",
+    ),
+    (
+        "A 12-liter jar is three quarters full. I pour out 2 liters, then refill halfway to capacity "
+        "from that level. How many liters are in it?",
+        "12*3/4-2=7. Gap=12-7=5. 7+5/2=9.5.",
+        "9.5 liters",
+    ),
+)
+
+
+def history() -> tuple[dict[str, str], ...]:
+    return tuple(
+        message
+        for question, working, answer in DEMONSTRATIONS
+        for message in (
+            {"role": "user", "content": question},
+            {"role": "assistant", "reasoning_content": working, "content": answer},
+        )
+    )
+
+
 def prompted(plain: evaluation.Panel, condition: str) -> evaluation.Panel:
     """Preserve the evaluation questions, order, budgets and sampling parameters."""
-    prefix = PROMPTS[condition]
-    if not prefix:
+    if condition == "plain":
         return plain
-    system = {"role": "system", "content": prefix}
-    tasks = tuple(replace(t, messages=(system, *t.messages)) for t in plain.tasks)
+    prefix = history() if condition == "turns" else ({"role": "system", "content": PROMPTS[condition]},)
+    tasks = tuple(replace(t, messages=(*prefix, *t.messages)) for t in plain.tasks)
     return replace(plain, name=f"{plain.name.removesuffix('plain')}{condition}", tasks=tasks)
 
 
@@ -76,7 +118,7 @@ def confirmation_panel(source: list[gsm_transfer.GsmCase]):
 @click.option("--endpoint", required=True)
 @click.option("--receipt", type=click.Path(exists=True, path_type=Path))
 @click.option("--baseline", type=(Path, str), metavar="RELEASE_DIRECTORY ENDPOINT")
-@click.option("--condition", type=click.Choice(list(PROMPTS)), required=True)
+@click.option("--condition", type=click.Choice([*PROMPTS, "turns"]), required=True)
 @click.option("--gsm", type=click.Path(exists=True, path_type=Path), required=True)
 @click.option("--tokenizer", type=click.Path(exists=True, path_type=Path), required=True)
 @click.option("--split", type=click.Choice(["original", "confirmation"]), default="original")

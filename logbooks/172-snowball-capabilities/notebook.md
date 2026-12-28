@@ -3142,3 +3142,18 @@ Freeze a second set before scoring either new prompt. Take ranks 257 through 512
 ```bash
 uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/release --endpoint ih172-trace28-release-any  --condition plain --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --split confirmation --mode seal
 ```
+
+## 2026-12-28 Worked examples in the system prompt increased cost
+
+On the original 544 questions, Worked solved 357 versus the release's 350. It gained 17 responses and lost 10. The change in accuracy was 1.3 percentage points (paired 95% interval −0.6 to +3.3). Reasoning grew from 1,096,809 to 1,132,846 tokens. This adds 66 tokens per question on average (paired 95% interval +34 to +100). On 340 jointly correct pairs the reasoning cost rose from 317,481 to 358,529. Total output grew from 1,103,619 to 1,139,506 tokens. Prompt tokens grew from 52,778 to 196,938. All 544 replies had nonempty reasoning. 171 reached the generation limit.
+
+| Family | Release correct | Worked correct | Release reasoning | Worked reasoning |
+| --- | ---: | ---: | ---: | ---: |
+| GSM8K | 244 | 243 | 118,860 | 180,375 |
+| Python | 95 | 94 | 207,687 | 192,632 |
+| Packing | 4 | 10 | 386,549 | 383,037 |
+| Ordering | 7 | 10 | 383,713 | 376,802 |
+
+Try a separate in-context condition with five authored exchanges and the same user question. The local release template renders each assistant calculation between thinking delimiters. This costs 441 input tokens per question, bringing the longest input to 646. Check that the endpoint preserves these spans using its prompt usage before collection. This tests the full demonstration policy because both the framing and the examples differ from Worked. Run the [same command](#2026-12-28-can-compact-calculations-reduce-reasoning-threefold) with `--condition turns`.
+
+The [training coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-train-ledger-b8d0618c85a4) accepted the [synthetic recipe](https://github.com/marin-community/marin-logbooks/blob/d7527fada0b825a1d022b52c7e7e1f61a2eec9eb/experiments/post_training/capabilities172/trace_sft.py) at 01:01 UTC. Four workers started and initiated cache preparation.

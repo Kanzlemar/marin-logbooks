@@ -28,3 +28,14 @@ def test_confirmation_uses_next_ranked_block_and_keeps_separate_records():
     assert len(problems) == 288
     assert trace_eval.prompted(second, "worked").name == "confirmation-worked"
     assert len(second.tasks) == 544
+
+
+def test_demonstration_turns_keep_prior_reasoning_separate():
+    case = gsm_transfer.GsmCase("row", 7, "What is 1234 + 4444?", "5678")
+    panel = trace_eval.prompted(compact_general.panel([case], [], "plain"), "turns")
+    request = client._request(panel.tasks[0], client.Binding.released_base(), panel.budget)
+    messages = request["messages"]
+    assert messages[-1] == {"role": "user", "content": case.question}
+    assert "5678" not in str(request)
+    assert [m["role"] for m in messages[:-1]] == ["user", "assistant"] * 5
+    assert all(m["reasoning_content"] for m in messages[1::2])
