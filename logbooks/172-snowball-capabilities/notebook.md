@@ -3431,3 +3431,20 @@ Test one stronger frequency penalty of 0.06 (`--condition frequency6`) to check 
 The 0.06 penalty solved 365 of 544 questions (241 GSM8K, 96 Python, 26 packing, two ordering). It used 247,362 reasoning tokens (4.43× shorter) and 250,254 total generated tokens on unchanged inputs. On 334 jointly solved questions the change was 306,908 to 162,252 reasoning tokens (1.89×). Three ordering replies hit the cap. Six more ordering replies and two packing replies stopped without an answer. All 544 contained reasoning, including one ordering trace with a nested opening marker. The generation total includes all tokens regardless of parsing.
 
 Both frequency settings solved 241 of 256 GSM8K questions. With the stronger penalty there is room for another 118,241 reasoning tokens. Test one shared instruction about checking the requested quantity, units and the result in word problems (`--condition units`). Use the same system prompt and 0.06 frequency penalty on the entire panel.
+
+## 2026-12-28 Prompting for units lost 17 Python answers
+
+Adding the units instruction to the 0.06 penalty lowered accuracy from 365 to 336 (239 GSM8K, 79 Python, 17 packing and one ordering). It used 75,082 input tokens, 205,834 reasoning tokens and 208,805 generated tokens. On 314 jointly solved questions, reasoning fell from 264,108 to 76,289 compared with the release. There were 55 unanswered questions, including 13 at the limit. Reject this prompt. The unprompted 0.06 setting still falls three answers short of the GSM8K requirement.
+
+## 2026-12-28 Can the model choose the compact format by itself?
+
+Keep the shared header on the 768 synthetic worked solutions for programs and search. Restore the 256 sampled practice replies exactly as collected. This gives the model a choice of formats during training. At inference use one model and the same settings for all questions. No classifier or task label selects an opening.
+
+After shuffling, preflight verified each sampled row against the higher learning rate training bytes and each synthetic row against the shared opening training bytes at the same position. The 1,024 masks cover 364,049 supervised tokens, with a maximum sequence length of 1,181. Keep the training settings fixed. Check both jobs, all 32 losses and the step-31 export. Evaluate plain first, then the 0.06 frequency penalty if plain misses. Apply the original thresholds.
+
+```bash
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_sft preflight --arm selective --practice scratch/compact27/base
+bash experiments/post_training/capabilities172/run_compact.sh selective preview c6944a144d98eba41460d38b3d2849fc34db0bf03ad42b4c5bdbdbda0c4de048
+```
+
+Use `submit` in place of `preview` for the batch run.

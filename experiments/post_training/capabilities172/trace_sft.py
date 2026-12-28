@@ -27,7 +27,13 @@ PINS = {
     "random": "6295366110ff4bd51d4ef950859ee12ff17433a4ef0d67f6985c0f497b673dab",
 }
 MIX_SIZE = 1024
-MIX_VERSIONS = {"mixed": "2026.12.28.2", "search": "2026.12.28.3", "rate": "2026.12.28.4", "anchor": "2026.12.28.5"}
+MIX_VERSIONS = {
+    "mixed": "2026.12.28.2",
+    "search": "2026.12.28.3",
+    "rate": "2026.12.28.4",
+    "anchor": "2026.12.28.5",
+    "selective": "2026.12.28.6",
+}
 WORKING_HEADER = "We compute:\n"
 
 
@@ -61,13 +67,16 @@ def mixed_documents(source: str, arm: str) -> bytes:
         (question["content"], reply["reasoning_content"], reply["content"])
         for question, reply in rng.sample(natural, MIX_SIZE // 4)
     ]
-    examples.extend(trace_code.worked_programs(MIX_SIZE // 4))
+    synthetic = trace_code.worked_programs(MIX_SIZE // 4)
     if arm == "mixed":
-        examples.extend(trace_discrete.examples(MIX_SIZE // 2))
-    elif arm in {"search", "rate", "anchor"}:
-        examples.extend(trace_search.examples(MIX_SIZE // 4))
+        synthetic.extend(trace_discrete.examples(MIX_SIZE // 2))
+    elif arm in {"search", "rate", "anchor", "selective"}:
+        synthetic.extend(trace_search.examples(MIX_SIZE // 4))
     else:
         raise ValueError(f"Unknown mixed recipe: {arm}")
+    if arm == "selective":
+        synthetic = [(q, WORKING_HEADER + working, answer) for q, working, answer in synthetic]
+    examples.extend(synthetic)
     if len({q for q, _, _ in examples}) != MIX_SIZE:
         raise ValueError("Repeated practice prompt in mixed training")
     rng.shuffle(examples)
@@ -110,7 +119,7 @@ def mixed_preset(digest: str, arm: str) -> SFTPreset[SFTSpec]:
         version=version,
         seq_len=2048,
         updates=MIX_SIZE // compact_sft.BATCH,
-        learning_rate=2.5e-6 if arm in {"rate", "anchor"} else 1.25e-6,
+        learning_rate=2.5e-6 if arm in {"rate", "anchor", "selective"} else 1.25e-6,
     )
 
 
