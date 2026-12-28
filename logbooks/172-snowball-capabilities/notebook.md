@@ -3657,3 +3657,7 @@ For the 335 questions both policies solved, reasoning fell from 320,744 to 266,0
 The release had 181 cutoffs. The routed policy had five cutoffs and 16 additional empty packing answers. Every response contained reasoning. Missing answers counted as failures, with full token cost charged. There were no unclosed or embedded thinking delimiters on this panel.
 
 The [release server](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-replica-any) was still available after an automatic restart, so the collection reused it for the 544 new baseline requests. The [specialist](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-ratio-any) served 288 new requests. The commands above use the actual endpoints. The 256 shared requests enter both totals at their full observed cost. All request hashes matched. An offline replay reproduced the full report, and a separate recount from private records matched both token totals. The raw responses remain private.
+
+## 2026-12-28 A release target for a single compact checkpoint
+
+Continue in the [release study notebook](release.md). Test one model on the 23 benchmarks in the release post. The targets are a mean rank of 8.126357078552246 or lower against the same 13 peers and at least a threefold reduction in reasoning and generated tokens on matched requests.
