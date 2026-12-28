@@ -22,7 +22,7 @@ TARGET = 50
 
 
 def controls(index, runs):
-    for sample in sorted(index.glob("*-deepseek-*/sample.json"), key=str):
+    for sample in sorted((index / "*-deepseek-*/sample.json").glob(), key=str):
         for row in json.loads(sample.read_text())["sample"]:
             identity = input_key(row["proposal"])
             path = runs / sample.parent.name / str(identity) / "workpiece.json"

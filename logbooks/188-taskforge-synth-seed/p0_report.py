@@ -37,9 +37,10 @@ async def main():
     args = parser.parse_args()
     root = StoragePath(args.root)
     runs = StoragePath(args.runs)
-    cohorts = (root / "p0/driver-inputs" / args.phase).glob("*/sample.json")
+    cohorts = (root / "p0/driver-inputs" / args.phase / "*/sample.json").glob()
     here = defaultdict(Counter)
     transcripts = []
+    incomplete = {}
     receipt = []
     for sample in cohorts:
         run = runs / sample.parent.name
@@ -68,6 +69,8 @@ async def main():
                 for adversary in evidence.adversary:
                     counts[f"adversary:{adversary.status}"] += 1
             for decision in workpiece.decisions:
+                if decision.kind == "incomplete":
+                    incomplete.setdefault(str(key), []).extend(decision.reasons)
                 counts[f"decision:{decision.kind}"] += 1
                 if category := getattr(decision, "category", None):
                     counts[f"rejection:{category}"] += 1
@@ -99,13 +102,16 @@ async def main():
         "phase": args.phase,
         "families": here,
         "cohorts": receipt,
+        "cohorts_expected": len(cohorts),
+        "cohorts_completed": len(receipt),
         "pool_by_family": pool_statistics,
         "transcripts": transcripts,
+        "incomplete": incomplete,
     }
     sample = runs / "sandbox-samples.json"
     if sample.exists():
         summary["sandboxes"] = json.loads(sample.read_text())
-    if receipt:
+    if receipt and len(receipt) == len(cohorts):
         wall = max(item["finished"] for item in receipt) - min(item["started"] for item in receipt)
         completions = sum(counts["completion_tokens"] for counts in here.values())
         summary["wall_seconds"] = wall
@@ -113,7 +119,11 @@ async def main():
         summary["largest_pool_peak"] = max(item["pool"].get("peak", 0) for item in receipt)
         summary["sum_of_pool_peaks"] = sum(item["pool"].get("peak", 0) for item in receipt)
     (runs / "p0-report.json").write_text(json.dumps(summary, sort_keys=True, indent=2))
-    print("P0_REPORT", json.dumps({key: value for key, value in summary.items() if key != "transcripts"}), flush=True)
+    print(
+        "P0_REPORT",
+        json.dumps({key: value for key, value in summary.items() if key not in {"transcripts", "incomplete"}}),
+        flush=True,
+    )
 
 
 if __name__ == "__main__":
