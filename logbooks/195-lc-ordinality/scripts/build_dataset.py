@@ -25,6 +25,7 @@ import json
 import math
 import random
 import re
+import warnings
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -37,17 +38,22 @@ from verifyit.modes.grade_exact import grade_exact_candidate
 from verifyit.modes.extract import extract_boxed
 from verifyit.spec import EmptyOutputPolicy, ExactSpec
 
+warnings.filterwarnings("ignore", category=SyntaxWarning)
+
 MANIFEST_URL = "s3://marin-us-east-02a/marin/lcemix/mix/2026.12.23-r4/data-262k.json"
-DEFAULT_OUT_PREFIX = "s3://marin-us-east-02a/marin/rl-data/lc-ordinality/2026.12.28-v1"
-DEFAULT_SEED = 20261228
+DEFAULT_OUT_PREFIX = "s3://marin-us-east-02a/marin/rl-data/lc-ordinality/2026.12.28-v2"
+DEFAULT_SEED = 20261229
+HARD_MAX_PROMPT_TOKENS = 110_000
 
 # Target length buckets (token ranges: min_tok, target_tok, max_tok) and target mixture shares.
+# 128k bucket is capped at <=108k Marin tokens (hard ceiling 110k) so 100% of rows fit cleanly
+# inside 131,072-token serving windows across different tokenizers with >=8K generation headroom.
 LENGTH_BUCKETS: dict[str, tuple[int, int, int]] = {
     "8k": (5_500, 8_000, 10_500),
     "16k": (11_500, 16_000, 20_500),
     "32k": (23_000, 32_000, 41_000),
-    "64k": (46_000, 62_000, 76_000),
-    "128k": (80_000, 100_000, 120_000),
+    "64k": (46_000, 60_000, 72_000),
+    "128k": (74_000, 92_000, 108_000),
 }
 LENGTH_BUCKET_WEIGHTS: dict[str, float] = {
     "8k": 0.25,
@@ -502,30 +508,35 @@ UNAMBIGUOUS_US_STATES: tuple[str, ...] = (
     "Rhode Island", "South Carolina", "South Dakota", "Tennessee", "Texas", "Utah", "Vermont",
     "Virginia", "West Virginia", "Wisconsin", "Wyoming",
 )
-AMBIGUOUS_STATE_NAMES = frozenset({"Washington", "New York", "Georgia"})
-
-# Unambiguous world rivers (used only when no non-matching paragraph contains the word "river").
-UNAMBIGUOUS_RIVERS: tuple[str, ...] = (
-    "Nile", "Amazon", "Danube", "Thames", "Rhine", "Ganges", "Volga", "Seine",
-    "Tigris", "Euphrates", "Yangtze", "Mekong", "Congo", "Tiber", "Potomac", "Hudson",
-    "Loire", "Elbe", "Vistula", "Shannon", "Severn", "Indus", "Brahmaputra", "Zambezi",
-    "Orinoco", "Yukon", "Rio Grande", "Rhone", "Po", "Tagus",
+# Reject slices containing ambiguous states, hyphenated forms, demonyms, or state-named cities/rivers.
+AMBIGUOUS_STATE_REGEX = re.compile(
+    r"(?i)(?:new[-\s]+york|washington|georgia|district\s+of\s+columbia|new\s+england|"
+    r"(?:new|north|south|west|rhode)-(?:jersey|mexico|hampshire|carolina|dakota|virginia|island)|"
+    r"californian|texan|virginian|alaskan|floridian|pennsylvanian|jerseys|missourian|kentuckian|"
+    r"ohioan|indianan|oregonian|minnesotan|coloradan|nevadan|utahn|hawaiian|iowan|kansan|"
+    r"louisianan|marylander|michigander|montanan|nebraskan|oklahoman|tennessean|vermonter|"
+    r"wisconsinite|wyomingite|alabamian|arizonan|arkansan|delawarean|idahoan|illinoisan|carolinian|dakotan)"
+)
+STATE_PLACE_QUALIFIER_RE = re.compile(
+    r"\b(?:" + "|".join(re.escape(s) for s in UNAMBIGUOUS_US_STATES) + r")\s+(?:River|City|County|Creek|Valley|Bay)\b",
+    re.IGNORECASE,
 )
 
-# Unambiguous chemical elements (excluding common-noun homographs like lead, iron, gold, silver, tin, mercury, copper, nickel).
-UNAMBIGUOUS_ELEMENTS: tuple[str, ...] = (
-    "hydrogen", "helium", "lithium", "beryllium", "boron", "carbon", "nitrogen", "oxygen",
-    "fluorine", "neon", "sodium", "magnesium", "aluminum", "aluminium", "silicon", "phosphorus",
-    "sulfur", "sulphur", "chlorine", "argon", "potassium", "calcium", "titanium", "vanadium",
-    "chromium", "manganese", "cobalt", "arsenic", "selenium", "bromine", "krypton", "strontium",
-    "zirconium", "molybdenum", "palladium", "cadmium", "antimony", "iodine", "xenon", "cesium",
-    "barium", "tungsten", "osmium", "iridium", "platinum", "bismuth", "radium", "thorium",
-    "uranium", "plutonium",
+MONTH_NAMES_GROUP = r"January|February|March|April|May|June|July|August|September|October|November|December"
+# Match any 4-digit year with no hidden year-range filter.
+MONTH_YEAR_RE = re.compile(rf"\b({MONTH_NAMES_GROUP})\s+(\d{{4}})\b")
+# Reject borderline date formats so <Month> <YYYY> is 100% unambiguous.
+AMBIG_MONTH_DATE_RE = re.compile(
+    rf"(?i)(?:\b\d{{1,2}}(?:st|nd|rd|th)?\s+(?:{MONTH_NAMES_GROUP})\s+\d{{4}}\b|"
+    rf"\b(?:{MONTH_NAMES_GROUP}),\s+\d{{4}}\b|"
+    rf"\b(?:{MONTH_NAMES_GROUP})\s+of\s+\d{{4}}\b|"
+    rf"\b(?:{MONTH_NAMES_GROUP})\s+\d{{4}}\s*[-–]\s*\d{{2,4}}\b)"
 )
+DAY_DATE_DISTRACTOR_RE = re.compile(rf"\b(?:{MONTH_NAMES_GROUP})\s+\d{{1,2}}\b", re.IGNORECASE)
 
-MONTH_YEAR_RE = re.compile(
-    r"\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+((?:17|18|19|20)\d{2})\b"
-)
+# Crisp ISO-8601 dates (YYYY-MM-DD) with valid calendar month/day.
+ISO_DATE_RE = re.compile(r"(?<![0-9-])(\d{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12]\d|3[01]))(?![0-9-])")
+AMBIG_ISO_LIKE_RE = re.compile(r"(?<![0-9-])\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}")
 
 # ---------------------------------------------------------------------------
 # Helpers: ordinal formatting, weighted early-oversampled ordinal selection
@@ -598,14 +609,14 @@ def compute_insertion_indices(
     num_distractors: int,
     placement: str,
 ) -> tuple[list[int], list[int]]:
-    """Choose slot indices in [0, num_slots-1] for targets and distractors.
+    """Choose slot indices strictly within [1, num_slots-2] for targets and distractors.
 
-    Returns sorted target_slots and sorted distractor_slots (disjoint if possible).
+    Never expands num_slots beyond the caller's actual slot count (fixes silent slot-drop bug).
+    Returns ([], []) if num_slots cannot fit num_targets cleanly.
     """
-    total = num_targets + num_distractors
-    if num_slots < total + 2:
-        num_slots = total + 2
-    usable = list(range(1, num_slots - 1))
+    usable = list(range(1, max(1, num_slots - 1)))
+    if len(usable) < num_targets:
+        return [], []
 
     if placement == "spread":
         # Evenly spread targets across [5%, 95%] with small jitter.
@@ -703,11 +714,12 @@ def build_ordinal_question(
     assert len(set(a.casefold() if ignore_case else a for a in answers)) == n, "Instance answers must be pairwise distinct"
 
     excl = f" {exclusion_note}" if exclusion_note else ""
+    plain_note = " Write plain text inside \\boxed{...} with no LaTeX commands or escapes (do not use \\text{...}, \\_, or \\ )."
 
     if task_type == "count":
         question = (
             f"How many {target_plural} appear in the context above?{excl} "
-            f"Respond with the exact integer inside \\boxed{{...}}."
+            f"Respond with the exact integer inside \\boxed{{...}}.{plain_note}"
         )
         return {
             "question": question,
@@ -724,7 +736,7 @@ def build_ordinal_question(
         question = (
             f"What is the {answer_noun} of the {ordinal_word(k)} (1-indexed) {target_singular} "
             f"in order of appearance?{excl} "
-            f"Respond with only the exact {answer_noun} inside \\boxed{{...}}."
+            f"Respond with only the exact {answer_noun} inside \\boxed{{...}}.{plain_note}"
         )
         return {
             "question": question,
@@ -747,7 +759,7 @@ def build_ordinal_question(
             desc = f"{ordinal_word(m)}-from-last {target_singular} (where 1st from last is the final one)"
         question = (
             f"What is the {answer_noun} of the {desc}?{excl} "
-            f"Respond with only the exact {answer_noun} inside \\boxed{{...}}."
+            f"Respond with only the exact {answer_noun} inside \\boxed{{...}}.{plain_note}"
         )
         return {
             "question": question,
@@ -789,7 +801,7 @@ def build_ordinal_question(
         question = (
             f"Considering only {target_plural} in order of appearance, what is the {answer_noun} of the "
             f"{target_singular} {direction} {anchor_desc}?{excl} "
-            f"Respond with only the exact {answer_noun} inside \\boxed{{...}}."
+            f"Respond with only the exact {answer_noun} inside \\boxed{{...}}.{plain_note}"
         )
         return {
             "question": question,
@@ -815,7 +827,7 @@ def build_ordinal_question(
         gold_str = ", ".join(sub)
         question = (
             f"List the {answer_noun}s of {scope} in their exact order of appearance, "
-            f"separated by commas inside \\boxed{{...}}.{excl}"
+            f"separated by commas inside \\boxed{{...}}.{excl}{plain_note}"
         )
         return {
             "question": question,
@@ -1282,7 +1294,27 @@ def _ast_raises_exception(node: ast.AST, exc_name: str) -> bool:
 
 
 def _ast_has_try_except(node: ast.AST) -> bool:
-    return any(isinstance(sub, ast.Try) for sub in ast.walk(node))
+    return any(isinstance(sub, ast.Try) and bool(sub.handlers) for sub in ast.walk(node))
+
+
+def _ast_has_try_without_except_or_trystar(node: ast.AST) -> bool:
+    for sub in ast.walk(node):
+        if isinstance(sub, ast.Try) and not sub.handlers:
+            return True
+        if hasattr(ast, "TryStar") and isinstance(sub, ast.TryStar):
+            return True
+    return False
+
+
+def _ast_has_conditional_module_def(tree: ast.Module) -> bool:
+    """Return True if any def/async def exists inside a non-class top-level block (if/try/with/etc.)."""
+    for stmt in tree.body:
+        if isinstance(stmt, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+            continue
+        for sub in ast.walk(stmt):
+            if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                return True
+    return False
 
 
 def _ast_has_decorator(node: ast.FunctionDef, dec_name: str) -> bool:
@@ -1323,11 +1355,26 @@ def generate_mined_crossrepo_task(
     target_tokens: int,
     task_type: str,
     fmt: str,
+    preparsed_files: list[tuple[str, str]] | None = None,
+    ast_cache: dict[str, ast.Module | None] | None = None,
+    doc_key: str = "",
 ) -> dict[str, Any] | None:
     """Mine unambiguous Python AST functions or file-level predicates from #162 cross-repo docs."""
-    files = parse_crossrepo_files(raw_doc)
+    files = preparsed_files if preparsed_files is not None else parse_crossrepo_files(raw_doc)
     if len(files) < 4:
         return None
+
+    def _get_ast(fp: str, body: str) -> ast.Module | None:
+        ckey = f"{doc_key}:{fp}"
+        if ast_cache is not None and ckey in ast_cache:
+            return ast_cache[ckey]
+        try:
+            tree = ast.parse(body)
+        except SyntaxError:
+            tree = None
+        if ast_cache is not None:
+            ast_cache[ckey] = tree
+        return tree
 
     # Slice contiguous files to approximate target_tokens.
     target_chars = int(target_tokens * 3.8)
@@ -1359,16 +1406,24 @@ def generate_mined_crossrepo_task(
             parsed_trees: list[tuple[str, ast.Module]] = []
             parse_ok = True
             for fp, body in py_files:
-                try:
-                    parsed_trees.append((fp, ast.parse(body)))
-                except SyntaxError:
+                tree = _get_ast(fp, body)
+                if tree is None:
                     parse_ok = False
                     break
+                parsed_trees.append((fp, tree))
             if not parse_ok:
                 continue
 
-            # Reject if any file has async top-level functions (avoids def vs async def ambiguity).
+            # Reject if any file has async top-level functions or conditional module-level defs (if/try def).
             if any(isinstance(node, ast.AsyncFunctionDef) for _, tree in parsed_trees for node in tree.body):
+                continue
+            if any(_ast_has_conditional_module_def(tree) for _, tree in parsed_trees):
+                continue
+            # Keep total top-level function count tractable so reasoning models don't truncate scanning 200+ defs.
+            total_top_defs = sum(
+                1 for _, tree in parsed_trees for node in tree.body if isinstance(node, ast.FunctionDef)
+            )
+            if total_top_defs > 100:
                 continue
 
             # Candidate predicates over top-level `def` functions (explicitly excluding class methods).
@@ -1406,7 +1461,7 @@ def generate_mined_crossrepo_task(
                     "top-level `def` functions that contain a `try`/`except` block",
                     "top-level `def` function that contains a `try`/`except` block",
                     _ast_has_try_except,
-                    lambda fn: False,
+                    _ast_has_try_without_except_or_trystar,
                 ),
             ]
             rng.shuffle(predicates)
@@ -1472,46 +1527,112 @@ def generate_mined_crossrepo_task(
             py_parsed: list[tuple[str, str, ast.Module | None]] = []
             for fp, body in selected:
                 if fp.endswith(".py"):
-                    try:
-                        py_parsed.append((fp, body, ast.parse(body)))
-                    except SyntaxError:
-                        py_parsed.append((fp, body, None))
+                    py_parsed.append((fp, body, _get_ast(fp, body)))
                 else:
                     py_parsed.append((fp, body, None))
             # Only run AST-backed file predicates if every .py file parsed cleanly.
             if any(fp.endswith(".py") and tree is None for fp, _, tree in py_parsed):
                 continue
 
-            def _imports_mod(tree: ast.Module | None, mod: str) -> bool:
+            def _has_direct_import_mod(tree: ast.Module | None, mod: str) -> bool:
                 if tree is None:
                     return False
                 for node in tree.body:
-                    if isinstance(node, ast.Import) and any(a.name == mod or a.name.startswith(f"{mod}.") for a in node.names):
+                    if isinstance(node, ast.Import) and any(a.name == mod for a in node.names):
                         return True
-                    if isinstance(node, ast.ImportFrom) and node.module and (node.module == mod or node.module.startswith(f"{mod}.")):
+                return False
+
+            def _has_ambiguous_import_mod(tree: ast.Module | None, mod: str) -> bool:
+                """True if mod is imported via `from mod import`, `import mod.sub`, or inside if/try/def/class."""
+                if tree is None:
+                    return False
+                top_direct_ids = {id(n) for n in tree.body if isinstance(n, ast.Import)}
+                for node in ast.walk(tree):
+                    if isinstance(node, ast.Import):
+                        for a in node.names:
+                            if a.name == mod:
+                                if id(node) not in top_direct_ids:
+                                    return True
+                            elif a.name.startswith(f"{mod}."):
+                                return True
+                    elif isinstance(node, ast.ImportFrom) and node.module and (
+                        node.module == mod or node.module.startswith(f"{mod}.")
+                    ):
                         return True
                 return False
 
             def _defines_class(tree: ast.Module | None) -> bool:
                 return tree is not None and any(isinstance(node, ast.ClassDef) for node in tree.body)
 
+            def _has_conditional_class(tree: ast.Module | None) -> bool:
+                if tree is None:
+                    return False
+                for stmt in tree.body:
+                    if isinstance(stmt, ast.ClassDef):
+                        continue
+                    if any(isinstance(sub, ast.ClassDef) for sub in ast.walk(stmt)):
+                        return True
+                return False
+
             file_preds = [
-                ("crossrepo_file_defines_class", "files that define at least one top-level Python `class`", "file that defines at least one top-level Python `class`", _defines_class),
-                ("crossrepo_file_imports_os", "files with a top-level import of `os`", "file with a top-level import of `os`", lambda t: _imports_mod(t, "os")),
-                ("crossrepo_file_imports_re", "files with a top-level import of `re`", "file with a top-level import of `re`", lambda t: _imports_mod(t, "re")),
-                ("crossrepo_file_imports_sys", "files with a top-level import of `sys`", "file with a top-level import of `sys`", lambda t: _imports_mod(t, "sys")),
-                ("crossrepo_file_imports_json", "files with a top-level import of `json`", "file with a top-level import of `json`", lambda t: _imports_mod(t, "json")),
-                ("crossrepo_file_imports_typing", "files with a top-level import of `typing`", "file with a top-level import of `typing`", lambda t: _imports_mod(t, "typing")),
+                (
+                    "crossrepo_file_defines_class",
+                    "files that define at least one top-level Python `class`",
+                    "file that defines at least one top-level Python `class`",
+                    _defines_class,
+                    _has_conditional_class,
+                ),
+                (
+                    "crossrepo_file_imports_os",
+                    "files with a top-level `import os` statement",
+                    "file with a top-level `import os` statement",
+                    lambda t: _has_direct_import_mod(t, "os"),
+                    lambda t: _has_ambiguous_import_mod(t, "os"),
+                ),
+                (
+                    "crossrepo_file_imports_re",
+                    "files with a top-level `import re` statement",
+                    "file with a top-level `import re` statement",
+                    lambda t: _has_direct_import_mod(t, "re"),
+                    lambda t: _has_ambiguous_import_mod(t, "re"),
+                ),
+                (
+                    "crossrepo_file_imports_sys",
+                    "files with a top-level `import sys` statement",
+                    "file with a top-level `import sys` statement",
+                    lambda t: _has_direct_import_mod(t, "sys"),
+                    lambda t: _has_ambiguous_import_mod(t, "sys"),
+                ),
+                (
+                    "crossrepo_file_imports_json",
+                    "files with a top-level `import json` statement",
+                    "file with a top-level `import json` statement",
+                    lambda t: _has_direct_import_mod(t, "json"),
+                    lambda t: _has_ambiguous_import_mod(t, "json"),
+                ),
+                (
+                    "crossrepo_file_imports_typing",
+                    "files with a top-level `import typing` statement",
+                    "file with a top-level `import typing` statement",
+                    lambda t: _has_direct_import_mod(t, "typing"),
+                    lambda t: _has_ambiguous_import_mod(t, "typing"),
+                ),
             ]
             rng.shuffle(file_preds)
-            for pred_key, plural_desc, sing_desc, pred_fn in file_preds:
+            for pred_key, plural_desc, sing_desc, pred_fn, ambig_fn in file_preds:
+                if any(ambig_fn(tree) for _, _, tree in py_parsed):
+                    continue
                 matched_paths = [fp for fp, _, tree in py_parsed if pred_fn(tree)]
                 non_matched = [fp for fp, _, tree in py_parsed if not pred_fn(tree)]
                 if not (2 <= len(matched_paths) <= 16):
                     continue
                 if any("," in p or "\n" in p or "{" in p or "}" in p for p in matched_paths):
                     continue
-                excl = "Use the exact file path shown after `File: `."
+                excl = (
+                    "Use the exact file path shown after `File: `."
+                    if task_type != "count"
+                    else "Count only files whose top-level statements (at indentation 0) satisfy the condition."
+                )
                 q = build_ordinal_question(
                     rng,
                     task_type=task_type,
@@ -1615,13 +1736,9 @@ def _compile_word_patterns(terms: tuple[str, ...], case_sensitive: bool) -> list
 
 STATE_PATS = _compile_word_patterns(UNAMBIGUOUS_US_STATES, case_sensitive=True)
 STATE_PATS_CI = _compile_word_patterns(UNAMBIGUOUS_US_STATES, case_sensitive=False)
-AMBIG_STATE_PATS = _compile_word_patterns(tuple(AMBIGUOUS_STATE_NAMES), case_sensitive=False)
-
-RIVER_PATS = _compile_word_patterns(UNAMBIGUOUS_RIVERS, case_sensitive=True)
-RIVER_PATS_CI = _compile_word_patterns(UNAMBIGUOUS_RIVERS, case_sensitive=False)
-GENERIC_RIVER_RE = re.compile(r"\brivers?\b", re.IGNORECASE)
-
-ELEMENT_PATS_CI = _compile_word_patterns(UNAMBIGUOUS_ELEMENTS, case_sensitive=False)
+STATE_SUBSTR_RE = re.compile(
+    r"(?i)(?:" + "|".join(re.escape(s) for s in sorted(UNAMBIGUOUS_US_STATES, key=len, reverse=True)) + r")"
+)
 
 
 def generate_mined_prose_task(
@@ -1631,19 +1748,18 @@ def generate_mined_prose_task(
     task_type: str,
     fmt: str,
 ) -> dict[str, Any] | None:
-    """Mine strictly unambiguous natural prose instances (US states, rivers, elements, Month YYYY dates)."""
-    if len(paragraphs) < 8:
+    """Mine strictly unambiguous natural prose instances (US states, Month YYYY dates, ISO dates)."""
+    if not (8 <= len(paragraphs) <= 150):
         return None
 
-    miners = ["us_states", "rivers", "month_year", "elements"]
+    miners = ["us_states", "month_year", "iso_date"]
     rng.shuffle(miners)
+    joined = "\n".join(paragraphs)
 
     for kind in miners:
         if kind == "us_states":
-            # Reject slice if any ambiguous state (Washington, New York, Georgia) appears anywhere,
-            # so "a US state" has zero borderline cases!
-            joined = "\n".join(paragraphs)
-            if any(pat.search(joined) for _, pat in AMBIG_STATE_PATS):
+            # Reject slice if any ambiguous state/hyphenated state/demonym/river-city qualifier appears anywhere.
+            if AMBIGUOUS_STATE_REGEX.search(joined) or STATE_PLACE_QUALIFIER_RE.search(joined):
                 continue
             matched: list[str] = []
             ambig = False
@@ -1651,6 +1767,10 @@ def generate_mined_prose_task(
                 hits_cs = [name for name, pat in STATE_PATS if pat.search(para)]
                 hits_ci = [name for name, pat in STATE_PATS_CI if pat.search(para)]
                 if set(hits_cs) != set(hits_ci):
+                    ambig = True
+                    break
+                # Also reject if a state string appears inside a longer word (e.g. Californian / Virginian).
+                if not hits_cs and STATE_SUBSTR_RE.search(para):
                     ambig = True
                     break
                 if len(hits_cs) > 1:
@@ -1674,42 +1794,13 @@ def generate_mined_prose_task(
             )
             return _format_mined_prose_output(rng, paragraphs=paragraphs, fmt=fmt, category="mined_us_states", task_type=task_type, q=q, answers=matched)
 
-        if kind == "rivers":
-            matched = []
-            ambig = False
-            for para in paragraphs:
-                hits_cs = [name for name, pat in RIVER_PATS if pat.search(para)]
-                hits_ci = [name for name, pat in RIVER_PATS_CI if pat.search(para)]
-                if set(hits_cs) != set(hits_ci):
-                    ambig = True
-                    break
-                if len(hits_cs) > 1:
-                    ambig = True
-                    break
-                if len(hits_cs) == 1:
-                    matched.append(hits_cs[0])
-                elif GENERIC_RIVER_RE.search(para):
-                    # Avoid any unlisted river appearing in a non-matching paragraph!
-                    ambig = True
-                    break
-            if ambig or not (2 <= len(matched) <= 16) or len(set(matched)) != len(matched):
-                continue
-            q = build_ordinal_question(
-                rng,
-                task_type=task_type,
-                target_plural="paragraphs that name a river",
-                target_singular="paragraph that names a river",
-                answer_noun="river name",
-                answers=matched,
-                anchors=None,
-                anchor_phrase_fn=None,
-                exclusion_note="Give only the proper river name (without the word 'River').",
-                ignore_case=True,
-            )
-            return _format_mined_prose_output(rng, paragraphs=paragraphs, fmt=fmt, category="mined_rivers", task_type=task_type, q=q, answers=matched)
-
         if kind == "month_year":
-            # Paragraphs containing an explicit "<Month> <YYYY>" date (e.g., "March 1894").
+            # Reject borderline dates (day-before-month, comma between month & year, "Month of YYYY", ranges)
+            # and heavy court-docket day-date chatter (>12 day-dates) that triggers 8K reasoning loops.
+            if AMBIG_MONTH_DATE_RE.search(joined):
+                continue
+            if len(DAY_DATE_DISTRACTOR_RE.findall(joined)) > 12:
+                continue
             matched = []
             ambig = False
             for para in paragraphs:
@@ -1726,45 +1817,45 @@ def generate_mined_prose_task(
                 rng,
                 task_type=task_type,
                 target_plural="paragraphs that contain a `<Month> <YYYY>` date (full English month name followed directly by a 4-digit year, such as `March 1894`)",
-                target_singular="paragraph that contains a `<Month> <YYYY>` date",
+                target_singular="paragraph that contains a `<Month> <YYYY>` date (full English month name followed directly by a 4-digit year, such as `March 1894`)",
                 answer_noun="`<Month> <YYYY>` date",
                 answers=matched,
                 anchors=None,
                 anchor_phrase_fn=None,
-                exclusion_note="Ignore abbreviated months or dates with a day number between the month and year.",
+                exclusion_note="Ignore abbreviated months or dates with a day number before or after the month.",
                 ignore_case=True,
             )
             return _format_mined_prose_output(rng, paragraphs=paragraphs, fmt=fmt, category="mined_month_year", task_type=task_type, q=q, answers=matched)
 
-        if kind == "elements":
+        if kind == "iso_date":
+            # Strictly unambiguous ISO-8601 dates (YYYY-MM-DD, not part of timestamps).
+            if AMBIG_ISO_LIKE_RE.search(joined):
+                continue
             matched = []
             ambig = False
             for para in paragraphs:
-                hits = [name for name, pat in ELEMENT_PATS_CI if pat.search(para)]
-                if len(hits) > 1:
+                hits = [m.group(1) for m in ISO_DATE_RE.finditer(para)]
+                uniq = list(dict.fromkeys(hits))
+                if len(uniq) > 1:
                     ambig = True
                     break
-                if len(hits) == 1:
-                    matched.append(hits[0].lower())
+                if len(uniq) == 1:
+                    matched.append(uniq[0])
             if ambig or not (2 <= len(matched) <= 16) or len(set(matched)) != len(matched):
-                continue
-            # Also exclude slices mentioning ambiguous metal/element names so there is no debate.
-            joined_low = "\n".join(paragraphs).lower()
-            if any(re.search(rf"\b{w}\b", joined_low) for w in ("iron", "gold", "silver", "copper", "lead", "tin", "mercury", "nickel", "zinc", "cobalt")):
                 continue
             q = build_ordinal_question(
                 rng,
                 task_type=task_type,
-                target_plural="paragraphs that name a chemical element",
-                target_singular="paragraph that names a chemical element",
-                answer_noun="chemical element name",
+                target_plural="paragraphs that contain an ISO date in `YYYY-MM-DD` format",
+                target_singular="paragraph that contains an ISO date in `YYYY-MM-DD` format",
+                answer_noun="`YYYY-MM-DD` date",
                 answers=matched,
                 anchors=None,
                 anchor_phrase_fn=None,
-                exclusion_note="Use lowercase element names.",
-                ignore_case=True,
+                exclusion_note="Consider only exact `YYYY-MM-DD` dates.",
+                ignore_case=False,
             )
-            return _format_mined_prose_output(rng, paragraphs=paragraphs, fmt=fmt, category="mined_elements", task_type=task_type, q=q, answers=matched)
+            return _format_mined_prose_output(rng, paragraphs=paragraphs, fmt=fmt, category="mined_iso_date", task_type=task_type, q=q, answers=matched)
 
     return None
 
@@ -1881,6 +1972,22 @@ def verify_all_rows(rows: list[dict[str, Any]], seed: int) -> dict[str, Any]:
         all_inst = json.loads(row["all_instance_answers_json"])
         distractors = json.loads(row["distractor_answers_json"])
         tid = row["task_id"]
+
+        # 0. Inserted-instance presence & exact order integrity check (prevents silent slot drops).
+        if row["regime"] == "inserted":
+            msgs = json.loads(row["messages_json"])
+            # Exclude final question turn in chat/doc? Wait: for doc/agent_trace, user[0] contains context + question
+            # (question never prints target_ids except possibly anchor in relative if no separate attr, but inserted
+            # tasks always anchor on attr, never on item_id!). For chat, user[:-1] contains all inserted items.
+            user_ctx = "\n".join(m["content"] for m in (msgs[:-1] if len(msgs) > 1 else msgs) if m["role"] == "user")
+            prev_pos = -1
+            for inst_id in all_inst:
+                cnt = user_ctx.count(inst_id)
+                pos = user_ctx.find(inst_id)
+                if cnt != 1 or pos <= prev_pos:
+                    stats["failures"].append((tid, f"inserted_integrity:{inst_id}:cnt={cnt}:pos={pos}:prev={prev_pos}", 0.0))
+                    break
+                prev_pos = pos
 
         # 1. Oracle checks (bare, boxed, reasoning + boxed)
         r_bare = grade_reply_with_verifyit(expected, ignore_case, gold)
@@ -2111,6 +2218,8 @@ def build_split(
     code_blocks = {d.doc_key: split_code_blocks(d.text) for d in code_docs}
     code_docs = [d for d in code_docs if len(code_blocks[d.doc_key]) >= 12]
     cross_blocks = {d.doc_key: split_code_blocks(d.text) for d in crossrepo_docs}
+    cross_files = {d.doc_key: parse_crossrepo_files(d.text) for d in crossrepo_docs}
+    cross_ast_cache: dict[str, ast.Module | None] = {}
     crossrepo_docs = [d for d in crossrepo_docs if len(cross_blocks[d.doc_key]) >= 12]
 
     print(
@@ -2120,15 +2229,15 @@ def build_split(
     if not prose_docs and not crossrepo_docs and not code_docs:
         raise RuntimeError(f"No usable haystack docs for split {split_name}")
 
-    # Target mix: 60% inserted (20% doc, 20% chat, 20% agent_trace), 40% mined (24% crossrepo, 16% prose).
+    # Target mix: 60% inserted (20% doc, 20% chat, 20% agent_trace), 40% mined (28% crossrepo, 12% prose).
     quotas = {
         "inserted_document": int(round(target_count * 0.20)),
         "inserted_chat": int(round(target_count * 0.20)),
         "inserted_agent_trace": int(round(target_count * 0.20)),
-        "mined_crossrepo": int(round(target_count * 0.24)),
+        "mined_crossrepo": int(round(target_count * 0.28)),
         "mined_prose": target_count
         - int(round(target_count * 0.20)) * 3
-        - int(round(target_count * 0.24)),
+        - int(round(target_count * 0.28)),
     }
     if not crossrepo_docs:
         quotas["mined_prose"] += quotas["mined_crossrepo"]
@@ -2166,7 +2275,7 @@ def build_split(
             continue
         lane_built = 0
         lane_attempts = 0
-        max_lane_attempts = max(lane_target * 45, 2000)
+        max_lane_attempts = max(lane_target * (140 if lane == "mined_prose" else 60), 4000)
         while lane_built < lane_target and lane_attempts < max_lane_attempts:
             lane_attempts += 1
             bucket = rng.choices(bucket_names, weights=bucket_weights, k=1)[0]
@@ -2210,7 +2319,14 @@ def build_split(
                 fmt = rng.choices(("document", "agent_trace", "chat"), weights=(0.45, 0.35, 0.20), k=1)[0]
                 src_doc = rng.choice(crossrepo_docs)
                 item = generate_mined_crossrepo_task(
-                    rng, raw_doc=src_doc.text, target_tokens=tgt_tok, task_type=task_type, fmt=fmt
+                    rng,
+                    raw_doc=src_doc.text,
+                    target_tokens=tgt_tok,
+                    task_type=task_type,
+                    fmt=fmt,
+                    preparsed_files=cross_files[src_doc.doc_key],
+                    ast_cache=cross_ast_cache,
+                    doc_key=src_doc.doc_key,
                 )
             elif lane == "mined_prose":
                 fmt = rng.choices(("document", "chat"), weights=(0.65, 0.35), k=1)[0]
@@ -2222,8 +2338,13 @@ def build_split(
             if item is None or src_doc is None:
                 continue
 
+            # Fast char-length pre-filter before calling tokenizer.encode.
+            approx_chars = sum(len(m["content"]) for m in item["messages"])
+            if approx_chars < int(min_tok * 0.45 * 3.2) or approx_chars > int(HARD_MAX_PROMPT_TOKENS * 5.2):
+                continue
+
             ptoks = count_messages_tokens(tokenizer, item["messages"])
-            if ptoks < int(min_tok * 0.65) or ptoks > int(max_tok * 1.18):
+            if ptoks < int(min_tok * 0.65) or ptoks > min(HARD_MAX_PROMPT_TOKENS, int(max_tok * 1.12)):
                 continue
 
             actual_bucket = bucket
@@ -2355,9 +2476,9 @@ def summarize_split(rows: list[dict[str, Any]]) -> dict[str, Any]:
 def make_local_smoke_docs() -> list[HaystackDoc]:
     """Tiny synthetic haystacks for fast local smoke verification (zero S3 / zero HF)."""
     docs: list[HaystackDoc] = []
-    # 1. Mock prose docs with US states, rivers, dates, elements
+    # 1. Mock prose docs with US states, Month YYYY dates, and ISO dates
     states = ["California", "Texas", "Oregon", "Vermont", "Maine", "Colorado", "Nevada", "Idaho"]
-    rivers = ["Danube", "Thames", "Rhine", "Volga", "Seine", "Tiber", "Loire", "Elbe"]
+    iso_dates = ["2018-03-14", "2019-07-22", "2020-11-05", "2021-02-19", "2022-08-30", "2023-05-11"]
     dates = ["March 1891", "July 1904", "October 1918", "January 1927", "May 1935", "November 1948"]
     filler_p = "The committee reviewed historical survey records from the northern valley across several seasons and recorded detailed archival measurements for preservation. " * 4
     for i in range(6):
@@ -2368,7 +2489,7 @@ def make_local_smoke_docs() -> list[HaystackDoc]:
                 if i % 3 == 0:
                     paras.append(f"Archive entry {j}: Surveyors traveling through {states[idx]} documented watershed elevations across the basin. {filler_p}")
                 elif i % 3 == 1:
-                    paras.append(f"Travel log {j}: Barges crossing the {rivers[idx]} carried timber shipments downstream through the autumn mist. {filler_p}")
+                    paras.append(f"Audit log {j}: Filing dated {iso_dates[idx]} confirmed revised harbor regulations for winter freight. {filler_p}")
                 else:
                     paras.append(f"Chronicle {j}: In {dates[idx]} the municipal board ratified the revised harbor regulations for winter freight. {filler_p}")
             else:
