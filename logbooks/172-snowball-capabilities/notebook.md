@@ -3569,3 +3569,14 @@ uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval 
 uv run --no-sync python -m experiments.post_training.capabilities172.trace_sft preflight --arm ratio --practice scratch/compact27/base
 bash experiments/post_training/capabilities172/run_compact.sh ratio preview 948a7a282948fec016527e93dcda755e23b395623bf549f09234848689b13c38
 ```
+
+## 2026-12-28 The packing checkpoint passed verification
+
+The [coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-train-ratio-948a7a282948) and [trainer](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-train-ratio-948a7a282948%2Frun_levanter_train_lm-bc0c049f) succeeded with no preemptions or task failures. All four trainer tasks took 39 minutes and 41 seconds each. The 32 distinct finite step losses fell from 0.90852 to 0.16722. The final step had a repeated measurement. The step-31 configuration, index, tensor names, weight files and byte counts passed verification. All 79 weight files were present and totaled 268,315,593,568 bytes. The coordination watch again reported a refused connection at shutdown. The manifest SHA-256 is `2be998f1dd3ed9fab21bebdc4a701c038a7a6ce37ed6f67b1a1e1b2c3686ade7`. [Training source](https://github.com/marin-community/marin-logbooks/blob/292c873b3b6ac18d2731c8d0583a14d6cab82a6c/experiments/post_training/capabilities172/trace_sft.py).
+
+Collect the 544 development requests on the new checkpoint with `economy`. Require the original two cost and three accuracy thresholds and inspect the family breakdown before replication.
+
+```bash
+bash experiments/post_training/capabilities172/serve_transfer.sh --revision --any-region trace28-ratio scratch/trace28/ratio.manifest
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/ratio --endpoint ih172-trace28-ratio-any --receipt scratch/trace28/ratio.manifest --condition economy --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --baseline scratch/compact27/base ih172-compact27-base-any --mode collect
+```
