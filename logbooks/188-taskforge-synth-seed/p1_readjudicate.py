@@ -73,7 +73,6 @@ def nonce_in_final_user_turn(proposal: str) -> bool:
 def stage_replay(root, candidates, target):
     runs = root / "p1/chat-v1"
     band = adjudication_band()
-    groups = defaultdict(list)
     selected = {}
     baseline = defaultdict(Counter)
     terminal = {}
@@ -118,12 +117,11 @@ def stage_replay(root, candidates, target):
             controls = path.parent / (path.name.removesuffix(".task.json") + ".controls.json")
             controls.write_bytes(CONTROLS.dump_json(submission.controls))
             selected[str(path)] = row
-            groups[family, author, None].append(str(path))
     if "mrcr" in candidates and sum(row["family"] == "mrcr" for row in selected.values()) != COUNT:
         raise ValueError(f"The original MRCR wave must supply its {COUNT} held submissions")
     write(target / "original-outcomes.json", baseline)
     write(target / "selection.json", selected)
-    return groups, selected
+    return selected
 
 
 def report(target, selected):
@@ -172,14 +170,26 @@ def main():
     parser.add_argument("--families", nargs="+")
     parser.add_argument("--exclude", action="append", default=[])
     parser.add_argument("--chat-concurrency", type=int, default=4)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--prepare", action="store_true", help="Seal the replay inputs without running inference")
+    mode.add_argument("--prepared", action="store_true", help="Run the sealed replay inputs")
     args = parser.parse_args()
     families = set(args.families or ADVERSARY_BYPASS_FAMILIES) - set(args.exclude)
     if not families or families - ADVERSARY_BYPASS_FAMILIES or args.chat_concurrency < 1:
         parser.error("Use eligible families and positive concurrency")
     root, target = StoragePath(args.root), StoragePath(args.output)
     write_adversary_policy(root)
-    groups, selected = stage_replay(root, families, target)
-    print("P1_READJUDICATION_SELECTED", len(selected), sorted(families), flush=True)
+    selected = read(target / "selection.json") if args.prepared else stage_replay(root, families, target)
+    groups = defaultdict(list)
+    for source, entry in selected.items():
+        family, author = entry["family"], entry["author_role"]
+        if family not in families or author not in ("deepseek", "mistral"):
+            raise ValueError(f"Unexpected family or author in the prepared replay: {source}")
+        groups[family, author, None].append(source)
+    counts = Counter(entry["family"] for entry in selected.values())
+    print("P1_READJUDICATION_SELECTED", len(selected), json.dumps(counts, sort_keys=True), flush=True)
+    if args.prepare:
+        return
     if groups:
         os.environ["GLM_RELAY_JOB"] = "/serve/teacher-deepseek-west-188"
         with TemporaryDirectory(prefix="taskforge-188-readjudicate-") as directory:
