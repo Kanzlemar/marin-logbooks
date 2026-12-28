@@ -1120,6 +1120,7 @@ def pilot(
         suffix += f"-replay-span-{replay_span}"
         variant = (*variant, "replay_span", replay_span, REPLAY_RECIPE)
     repeat = from_direct_65k and data_seed in REPEAT_SEEDS
+    recipe_pair = False
     if repeat:
         offsets = (*sorted(at_update), updates)
         short_pair = not periodic and history in (History.DOCUMENT, History.CHUNKS_65K) and offsets == PILOT_WINDOW
@@ -1129,6 +1130,12 @@ def pilot(
             and full_history_period is None
             and cut_history_period in (None, 7)
             and offsets == long_cut_saves(size)
+        )
+        # The full-budget D1024 baselines also anchor the paired #182 curves.
+        recipe_pair = (
+            long_pair
+            and not periodic
+            and (mix, global_attention_lr_multiplier) in ((LongMix(32.0), 1.0), (LongMix(16.0), 2.0))
         )
         if (
             not (short_pair or long_pair)
@@ -1169,12 +1176,12 @@ def pilot(
         if (
             (not from_direct_65k and not delayed)
             or attention != Attention.INHERIT
-            or mix != LongMix(16.0)
+            or (not recipe_pair and mix != LongMix(16.0))
             or (data_seed != DIRECT_262_SEED and not repeat and paired is None)
             or mesh is not None
             or replay_fraction
             or distant_factor != 1
-            or any(multiplier != 1 for _, multiplier in rates)
+            or any(multiplier != 1 for label, multiplier in rates if not (recipe_pair and label == "gattn"))
             or router_bias != RouterBiasMode.UPDATE
             or expand_global_kv
             or expert_capacity is not None

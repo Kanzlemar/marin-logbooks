@@ -667,7 +667,7 @@ def test_density_arms_keep_the_original_direct_run_data_schedule_and_checkpoint(
             build(return_density=train.ReturnArm.RETURN, **conflict)
 
 
-def _repeat_step(size, arm, seed=None, *, saves=(8, 16, 32, 64), **overrides):
+def _repeat_step(size, arm, seed=None, *, saves=(8, 16, 32, 64), odds=16.0, **overrides):
     step = train.pilot(
         size,
         phase="262k",
@@ -675,7 +675,7 @@ def _repeat_step(size, arm, seed=None, *, saves=(8, 16, 32, 64), **overrides):
         at_update=saves[:-1],
         from_direct_65k=True,
         accelerator=train.Accelerator.GB200 if size == "d2048" else train.Accelerator.H100,
-        mix=train.LongMix(16.0),
+        mix=train.LongMix(odds),
         attention=train.Attention.INHERIT,
         history={"full": train.History.DOCUMENT, "cut": train.History.CHUNKS_65K}[arm],
         version="2026.12.23",
@@ -714,6 +714,26 @@ def test_repeat_uses_original_parent_schedule_and_model_seed(size, arm):
         assert trainer.seed == base.seed and trainer.batch_schedule.segments == base.batch_schedule.segments
         assert run.stop_step == start + 64
         assert trainer.checkpointer.keep == [{"every": start + u, "until": start + u} for u in (8, 16, 32)]
+
+
+@pytest.mark.parametrize("seed", [ORIGINAL_SEED, *REPEAT_SEEDS])
+def test_paired_recipe_curves_keep_the_parent_seed_and_clock(seed):
+    args = ("d1024", "full", seed)
+    saves = direct_262.SAVES["d1024"]
+    base = _repeat_config(*args, saves=saves)
+    more = _repeat_config(*args, saves=saves, odds=32.0)
+    fast = _repeat_config(*args, saves=saves, global_attention_lr_multiplier=2.0)
+    for arm in (more, fast):
+        assert arm.trainer.data_seed == base.trainer.data_seed == seed
+        assert arm.trainer.trainer.load_checkpoint_path[-1] == base.trainer.trainer.load_checkpoint_path[-1]
+        assert arm.stop_step == base.stop_step and arm.model == base.model
+        assert arm.trainer.trainer.checkpointer.keep == base.trainer.trainer.checkpointer.keep
+    assert more.data != base.data and more.optimizer == base.optimizer
+    assert fast.data == base.data
+    assert fast.optimizer == dataclasses.replace(base.optimizer, global_attention_lr_multiplier=2.0)
+    if seed in REPEAT_SEEDS:
+        with pytest.raises(ValueError, match="--data-seed"):
+            _repeat_config(*args, saves=saves, odds=32.0, global_attention_lr_multiplier=2.0)
 
 
 def test_repeat_changes_shuffled_examples_between_seeds_and_only_mask_between_arms():

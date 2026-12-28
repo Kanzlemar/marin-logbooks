@@ -654,3 +654,34 @@ Speed is ordinary tokens needed to match alternative gain divided by the tokens 
 The G4 effect error averaged .000245 BPB against .000214 for donor averaging and .000111 for zero. G64 errors were .000244, .000203 and .000137 respectively. No paired 95% interval for gain or full loss excluded zero. The largest G4 estimate, 32×, was +.000225 [−.000374, .000857]. Of that, .000071 came from higher 4K loss and .000154 from lower full loss. For 8× odds the 4K and 64K rankings disagree. These are metric-specific estimates and do not measure throughput.
 
 The ordinary repeat shifted G4 by +.000072 and G64 by −.000096 BPB. Substituting its center moved G4 ratios by at most .012× and G64 by .036×. Document intervals omit training variation and model-selection uncertainty. To distinguish a lasting speedup from a change in the plateau, the next informative test would measure the same alternatives at several later budgets and on paired training seeds.
+
+### Paired learning curves at D1024
+
+**Question.** Does 32× long-document sampling or a 2× learning rate on global attention give an early advantage that fades, or an advantage that persists through the scheduled budget? A finite run can only establish persistence within this budget. We chose D1024 because all three ordinary full-length runs still have the final four checkpoints and the 65K parent is intact. This is a within-width study. A new width would be needed for another scale test.
+
+**Design.** Use the same D1024 65K parent at step 31,064, attention, optimizer clock, model seed and data shuffle seeds 262144, 262145 and 262146. Sampled rows can change with the odds. Reuse the #169 ordinary 16× controls from `repeat_pilots.interleave_pilot(seed, "full")`. Train exactly two alternatives for each seed on the #182 research branch. Each run has two eight-H100 replicas, 254 updates, 4,194,304 tokens per update. Total new training is 6,392,119,296 tokens. Keep training at or below 96 H100s and combined evaluations plus training at or below 104 H100s.
+
+Use the same eight saves as the original training schedule. Measure all three seeds at updates 32, 64, 128 and 254. Include the shared parent and show earlier saves at 2, 4, 8 and 16 on seed 262144 as a descriptive check since the repeat controls no longer have those checkpoints. Use the original 96 books and 63 code projects with the original inherited QK and 4K, 64K and full views. Score every matched save on H100s, using the same scorer and raw checkpoints. Use the original initial baseline scores if needed. Average bytes within domain, then give each domain half weight. Preserve per-document scores and verify alignment before deleting this experiment’s redundant intermediates. Leave all parents, archived controls and other experiments untouched.
+
+**Readout fixed before training.** Primary contrast is paired change in G4 (4K BPB minus full BPB) versus ordinary at update 254. Show full, short and G64 changes and inspect both domains for regressions. Report the three individual seed effects and their mean, paired document intervals conditional on seeds, and how many seeds agree. Contrast the mean early effect (32 and 64) with the late effect (128 and 254). A fixed shift in log training tokens predicts a constant gain advantage on a log curve. Test how well fitting this shift on early saves predicts later changes against zero. To quantify speed, interpolate ordinary gain versus log updates only within rising segments that bracket the measured treatment gain. Do not claim wall-clock savings. Treat a gain accompanied by higher full loss as a tradeoff. With only three seeds, do not use document intervals as training uncertainty or infer an asymptote from a parallel shift.
+
+**Commands.** From the clean task revision with `root` the Marin CLI checkout and `prefix` the original East 2A prefix in `launch.PREFIX`, use this loop once. Reno can access the same CoreWeave storage. Output identifiers include the data seed and recipe in the fingerprint. The #182 branch extends the old repeat guard only for the two specified alternatives on the complete D1024 direct grid. Local materialization reproduced all three control IDs and six distinct treatment IDs. Eighteen focused trainer tests passed.
+
+```bash
+for seed in 262144 262145 262146; do
+  for arm in odds32 global20; do
+    flags=(--long-weight 32)
+    if [ "$arm" = global20 ]; then flags=(--long-weight 16 --global-attention-lr-multiplier 2); fi
+    uv run --project "$root" --no-sync iris --cluster=marin job run --no-wait --enable-extra-resources \
+      --target-cluster cw-rno2a --priority batch --tracking-category pre-training \
+      --tracking-gh-issue https://github.com/marin-community/marin-logbooks/issues/182 \
+      --description "Paired D1024 long context curve $arm seed $seed" \
+      --secret-behavior isolate -e MARIN_PREFIX "$prefix" --job-name "lp182-pc-$arm-$seed" \
+      --cpu 4 --memory 14GB --disk 40GB --timeout 14400 --extra cpu -- \
+      python -m logbooks.169-mochiko-context.train --version 2026.12.23 --size d1024 --phase 262k \
+      --updates 254 --at-update 2 --at-update 4 --at-update 8 --at-update 16 \
+      --at-update 32 --at-update 64 --at-update 128 --data-seed "$seed" "${flags[@]}" \
+      --wandb-mode offline --from-direct-65k --attention inherit --run
+  done
+done
+```
