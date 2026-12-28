@@ -105,3 +105,40 @@ uv run --no-sync python -m pytest experiments/post_training/capabilities172/test
 Append `--middleware` and `experiments.evaluation.campaigns.ih172_release_meter.ReleaseMeter` to `serve.vllm_extra_args` in each screen configuration. Otherwise use the paired preview above. Verify the promoted wheel, tokenizer IDs and middleware import on the actual workers. Use the observer only in the evaluated server. Keep the judge separate. The module observes completion of the original statistics method in that process and forwards the existing responses. It relies on a private method specific to this wheel. Test integration with the live server before expanding beyond the screen.
 
 Compare the numeric `IH172_USAGE` snapshots at isolated evaluation boundaries with the controller record using `release_meter.window(before, after, record)`. Require the same server lifetime and an exact match of both generated-token deltas with the campaign count. Never select scrape pairs by score or use a partial run. Missing boundaries, ambiguous spans, unmatched aborts, counter resets or incomplete coverage leave the cost claim unresolved. Inspect requests with no reasoning against the task's thinking mode. The meter provides totals only. Inspect private records separately for paired successes.
+
+## 2026-12-28 Meter checks and prior GSM8K exposure
+
+The [first observer](https://github.com/marin-community/marin-logbooks/blob/05300ffa377499faa063b4c6fb003bb47303fadc/experiments/post_training/capabilities172/release_meter.py) missed gzip-encoded Prometheus scrapes. A local test with the Prometheus ASGI app reproduced the decoding failure. The [corrected observer](https://github.com/marin-community/marin-logbooks/blob/8b436096270970a3352aa20915445166862827e0/experiments/post_training/capabilities172/release_meter.py) decompresses its private copy of the metrics response. Its SHA-256 is `48821de44cbaf226d582a371da877de3dca4d9af3e669fa742b63c144d38156b`. The tokenizer SHA-256 is `6a61ca2105a54e9984169b409581f31cc50330d1b47104af13c221b05e462e45`. Both delimiter IDs matched.
+
+After a separate four-token warmup, two local worker processes contributed three synthetic outputs through Prometheus multiprocess counters. The gzip scrape difference recovered all 13 generated tokens, five reasoning tokens, two reasoning requests and one unfinished trace at cutoff. All three meter tests passed along with lint and type checks. The two 50-item-per-task previews also passed after staging the corrected module. Comparing the snapshots against the original previews confirmed identical benchmark files, dependency pins and model configuration apart from the observer. The cohort label changed to distinguish these runs.
+
+**Live verification remains open.** These checks cover token counting, metric transport and launcher configuration. They do not exercise the vLLM callback on GPU or verify that the packaged worker can import the observer. Check a known request and a cutoff under the instrumented and original configurations before evaluating either checkpoint. Require equal sampled outputs under deterministic settings for the instrumentation check only. Restore release sampling for scored runs. Reconcile the two request windows independently.
+
+**GSM8K has already influenced development.** The four earlier plain release panels contained 256, 256, 512 and 256 distinct GSM8K test IDs. These cover 1,280 of 1,319 test rows, including 48 of the first 50 in source order. The rerendered step-31 training file matched its pinned hash. None of the 1,024 training prompts exactly matched any of the 1,319 questions. This checks literal overlap only. Retain GSM8K for agreement with the release and disclose prior exposure when reporting the aggregate. Use separate, unseen practice questions for further development.
+
+Reproduce the exposure audit with the private pilot files and [pinned GSM8K split](https://huggingface.co/datasets/openai/gsm8k/tree/740312add88f781978c0658806c59bc2815b9866/main). Only counts leave the workspace.
+
+```bash
+uv run --no-sync python - <<'PY'
+import hashlib
+import json
+from pathlib import Path
+
+import pyarrow.parquet as pq
+
+from experiments.post_training.capabilities172 import gsm_transfer, trace_sft
+
+data = trace_sft.mixed_documents("scratch/compact27/base", "ratio")
+assert hashlib.sha256(data).hexdigest() == "948a7a282948fec016527e93dcda755e23b395623bf549f09234848689b13c38"
+prompts = {json.loads(row)["messages"][0]["content"] for row in data.splitlines()}
+cases = gsm_transfer.make_cases(pq.read_table(Path("scratch/gsm") / gsm_transfer.SOURCE_FILE).to_pylist())
+known = {case.case_id for case in cases}
+seen = set()
+for name in ("compact27/base/general", "trace28/release/confirmation", "trace28/replica/replication", "trace28/reserve/reserve"):
+    with Path("scratch", name + "-plain.jsonl").open() as stream:
+        subset = {json.loads(row)["id"] for row in stream} & known
+    assert seen.isdisjoint(subset)
+    seen.update(subset)
+print(len(prompts), len(prompts & {case.question for case in cases}), len(seen), sum(c.case_id in seen for c in cases[:50]))
+PY
+```
