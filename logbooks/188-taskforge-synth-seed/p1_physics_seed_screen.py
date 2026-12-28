@@ -18,6 +18,7 @@ def main():
     parser.add_argument("capacity", type=StoragePath)
     parser.add_argument("references", type=StoragePath)
     parser.add_argument("output", type=StoragePath)
+    parser.add_argument("--resume-lexical", action="store_true")
     args = parser.parse_args()
     capacity = read(args.capacity / "capacity.json")
     samples = read(args.capacity / "sample.json")
@@ -25,7 +26,7 @@ def main():
     if capacity["distinct_capacity"] < 50_000 or represented != DOMAINS.keys():
         raise ValueError("The physics seed sample needs the minimum capacity and all six benchmark domains")
     seeds = screen_rows(FAMILY, samples)
-    receipt = screen_sample(seeds, args.references, args.output)
+    receipt = screen_sample(seeds, args.references, args.output, resume_lexical=args.resume_lexical)
     print("P1_PHYSICS_SAMPLE_SCREEN", json.dumps(receipt, sort_keys=True), flush=True)
 
 

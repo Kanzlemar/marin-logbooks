@@ -202,6 +202,7 @@ async def drive(
     adversary_bypass_families=frozenset(),
     quality_checks=False,
     preserve_driver_index=False,
+    ranks=(),
 ):
     if stage == "p0" and phase == "agentic" and not prepare and not resume_held:
         await transport(root)
@@ -213,6 +214,8 @@ async def drive(
     ]
     if not selected:
         raise ValueError(f"No cohort named {cohort_name!r}")
+    if ranks and len(selected) != 1:
+        raise ValueError("Rank-scoped replay requires one cohort")
 
     async def cohort(index, key, proposals):
         family, role, image = key
@@ -273,6 +276,7 @@ async def drive(
             metrics_path = destination / "cohort-metrics.json"
             if (
                 preserve_driver_index
+                and not resume_held
                 and metrics_path.exists()
                 and load(destination, "cohort-metrics.json")["exit_code"] == 0
             ):
@@ -306,6 +310,7 @@ async def drive(
                 "--concurrency",
                 concurrency,
                 *(("--resume-held",) if resume_held else ()),
+                *(("--ranks", ",".join(map(str, ranks))) if ranks else ()),
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.STDOUT,
                 limit=1024 * 1024,
