@@ -685,3 +685,24 @@ for seed in 262144 262145 262146; do
   done
 done
 ```
+
+### Scoring the paired curves
+
+All six training requests were submitted to Reno using [revision 32d34a30](https://github.com/marin-community/marin-logbooks/tree/32d34a30fb6d47fd1a05dbf658497241cb7956b1/logbooks/182-mochi-longppl). This same clean snapshot contains the scorer. For each entry below run one H100 task per source in Reno under the #182 evaluation tag. Each task runs one process per save in ascending order. Include 2, 4, 8 and 16 only for 262144, then 32, 64, 128 and 254 for all seeds. The two panels are `crossbooks262-3158ebe1` (book, b) and `project262-43940ef8` (code, c). Re-score every ordinary save on the same accelerator type as both treatments.
+
+| Seed | Ordinary | 32× odds | 2× global LR |
+|---|---|---|---|
+| 262144 | fc00ac45 | afb116cb | 2c090804 |
+| 262145 | 27719854 | 594b0a2f | dfda5da3 |
+| 262146 | 804e7246 | 5d2a08cf | 91523821 |
+
+For `key` equal to `ordinary-SEED`, `odds32-SEED` or `global20-SEED`, the checkpoint run names are `cg169-d1024-262k-x16-254-direct65-inherit-HASH`, `cg169-d1024-262k-x32-254-direct65-inherit-HASH` and `cg169-d1024-262k-x16-254-direct65-inherit-gattn2-HASH`, respectively. Each job is named `lp182-pc-e-KEY-TAG`, using eight CPUs, 170 GB RAM, 128 GB disk, a three-hour cap and the GPU extra with tokenizer parallelism off. From inside each job, apply the following command per update.
+
+```bash
+python -m logbooks.169-mochiko-context.measure \
+  --corpus "$prefix/experiments/cg169/corpus/$corpus.jsonl.gz" --size d1024 --stage ctx262k \
+  --out "$prefix/experiments/lp182/paired/$key-$tag-u$t.jsonl" \
+  --checkpoint "$prefix/grug/$run/2026.12.23/checkpoints/step-$((31064+t))" \
+  --qk 1.48 --log-scale 16384 .20 1 --sources "$source" --batch-tokens 16384 \
+  --token-losses --conditions 4k 64k full
+```
