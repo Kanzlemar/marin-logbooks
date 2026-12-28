@@ -3205,3 +3205,16 @@ Before allocating another full panel, test preferences of 0, 8, 12 and 16 on fou
 ```bash
 uv run --no-sync python -m experiments.post_training.capabilities172.trace_calibration scratch/trace28/release --endpoint ih172-trace28-release-any --tokenizer scratch/tokenizer/tokenizer.json --mode collect
 ```
+
+## 2026-12-28 Stronger closing preferences failed the practice screen
+
+The [calibration](https://github.com/marin-community/marin-logbooks/blob/889ac2463cdcf0b2a98b752304a02cbf5d175da7/experiments/post_training/capabilities172/trace_calibration.py) ran on 16 separate questions per setting. Extra tokens are server-reported completion tokens minus locally re-encoded reasoning and visible text. That difference includes special tokens and any parsing or tokenization differences. It does not identify the precise sequence of emitted tokens.
+
+| Preference | Correct | Normal stop | Empty answer | Reasoning | Visible | Extra | Total output |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 0 | 8 | 9 | 7 | 38,704 | 9 | 34 | 38,747 |
+| +8 | 8 | 8 | 8 | 41,980 | 8 | 32 | 42,020 |
+| +12 | 0 | 0 | 14 | 24,405 | 5,107 | 36,024 | 65,536 |
+| +16 | 0 | 0 | 16 | 17,470 | 0 | 48,066 | 65,536 |
+
+The 0 and +8 conditions solved every arithmetic and Python problem and neither solved a search problem. Both stronger settings hit the 4,096-token ceiling on every request. The apparent drop in parsed reasoning at +16 accompanied a 69% increase in total generation. Reject all three settings. Keep the total-output check in the threefold criterion.
