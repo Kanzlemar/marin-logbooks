@@ -52,6 +52,7 @@ def main():
     parser.add_argument("--runs", required=True)
     parser.add_argument("--teacher-pins", type=Path, required=True, help="Confirmed deployment revisions by author role")
     parser.add_argument("--pdb-catalog", type=Path, help="Atlas catalog snapshot, required when exporting PDBThink")
+    parser.add_argument("--judge-preflight", type=StoragePath, help="Judge export compatibility for this accepted index")
     args = parser.parse_args()
     runs = StoragePath(args.runs)
     decon = runs / "pre-release/decon"
@@ -60,7 +61,18 @@ def main():
     pins = read(args.teacher_pins)
     if set(pins) != set(AUTHOR_MODELS) or not all(pins.values()):
         raise ValueError("Both teacher deployment revisions are required")
-    entries = read(runs / "pre-release/accepted-index.json")
+    accepted_index = (runs / "pre-release/accepted-index.json").read_bytes()
+    entries = json.loads(accepted_index)
+    unsupported = {}
+    if args.judge_preflight is not None:
+        preflight = read(args.judge_preflight)
+        if preflight["accepted_index_sha256"] != hashlib.sha256(accepted_index).hexdigest():
+            raise ValueError("Judge preflight evaluated a different accepted index")
+        unsupported = preflight["unsupported"]
+        submitted = {entry["workpiece"]: entry["final_digest"] for entry in entries}
+        for path, finding in unsupported.items():
+            if submitted.get(path) != finding["final_digest"]:
+                raise ValueError(f"Judge preflight finding does not match its submission: {path}")
     eligible, attrition = [], Counter()
     for entry in entries:
         path = entry["workpiece"]
@@ -68,6 +80,8 @@ def main():
             attrition["l1"] += 1
         elif l2[path]["verdict"] != "INDEPENDENT":
             attrition[l2[path]["verdict"]] += 1
+        elif path in unsupported:
+            attrition[unsupported[path]["reason"]] += 1
         else:
             eligible.append(entry)
     repair_seed = {}
