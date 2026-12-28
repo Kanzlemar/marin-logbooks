@@ -92,9 +92,11 @@ async def main():
             family = key.parts[0]
             counts = here[family]
             counts["scheduled"] += 1
-            result = active / str(key)
-            status = result / "workpiece.json"
-            if not status.exists():
+            status = next(
+                (path for run in reversed(attempts) if (path := run / str(key) / "workpiece.json").exists()),
+                None,
+            )
+            if status is None:
                 continue
             workpiece = WORKPIECE.validate_json(status.read_text())
             counts[f"terminal:{workpiece.terminal or 'in_progress'}"] += 1

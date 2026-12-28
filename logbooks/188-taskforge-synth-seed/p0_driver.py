@@ -23,7 +23,7 @@ from rolloutengine.agents.pi.worker import WORKER_PI_VERSION, _pi_package
 from taskforge.llm.client import ModelUnavailable
 from taskforge.llm.glm_client import GlmClient
 from taskforge.llm.policy import EffortPlacement, LLMPolicy, LLMProviderConfig
-from taskforge.policy import load_policy
+from taskforge.policy import GRADER_BASE_IMAGE, load_policy
 from taskforge.wiring import endpoint_source
 
 MODULES = ("numpy", "pandas", "scipy", "sklearn", "matplotlib")
@@ -184,7 +184,7 @@ async def sample_sandboxes(output, stop, resume_held, cohort_name):
     print("P0_SANDBOX_PEAK", json.dumps(receipt, sort_keys=True), flush=True)
 
 
-async def drive(root, output, groups, work, phase, prepare, resume_held, cohort_name):
+async def drive(root, output, groups, work, phase, prepare, resume_held, cohort_name, recovery):
     if phase == "agentic" and not prepare and not resume_held:
         await transport(root)
     gate = asyncio.Semaphore(3)
@@ -201,13 +201,22 @@ async def drive(root, output, groups, work, phase, prepare, resume_held, cohort_
         policy = json.loads((HERE / "overlays" / f"{role}-author.json").read_text())
         policy.update(
             {
-                "proposals.environments": ["container", "reasoning"],
+                "proposals.environments": ["container"] if image else ["reasoning"],
                 "proposals.verifications": ["code", "decision_model", "answer_in_box"],
                 "sandbox.agent_harness": "worker-pi",
-                "sandbox.task_images": [image] if image else [],
+                "sandbox.task_images": [image or GRADER_BASE_IMAGE],
                 "adversary.roster": ["false_accept", "false_reject"],
             }
         )
+        if phase == "chat":
+            prompts = Path("lib/taskforge/src/taskforge/policy/defaults")
+            author_prompt = load_policy(prompts).prompt("author.user").template
+            policy["author.user"] = (
+                author_prompt
+                + "\nFor this reasoning proposal, keep the solver machine-free with no image or shell capability. "
+                "The solver returns a chat reply. A verifier that executes code uses its own grader machine "
+                "with the allowed Python image. Use a placed stdio verifier for programming answers."
+            )
         name = f"{family}-{role}-{index:02d}"
         folder = work / name
         folder.mkdir()
@@ -218,7 +227,8 @@ async def drive(root, output, groups, work, phase, prepare, resume_held, cohort_
             json.dumps({"sample": [{"rank": index, "proposal": uri} for index, uri in enumerate(proposals, 1)]})
         )
         destination = output / name
-        (root / "p0" / "driver-inputs" / phase / name / "sample.json").write_text(sample.read_text())
+        index = output / "driver-inputs" if recovery else root / "p0" / "driver-inputs" / phase
+        (index / name / "sample.json").write_text(sample.read_text())
         print("P0_COHORT", name, len(proposals), flush=True)
         if prepare:
             return
@@ -317,6 +327,7 @@ def main():
     parser.add_argument("--prepare", action="store_true")
     parser.add_argument("--resume-held", action="store_true")
     parser.add_argument("--cohort", help="Resume only the named P0 cohort")
+    parser.add_argument("--recovery", action="store_true", help="Record scoped input lists beneath the recovery output")
     args = parser.parse_args()
     if args.cohort and not args.resume_held:
         parser.error("--cohort requires --resume-held")
@@ -332,7 +343,17 @@ def main():
             setup_pi(work)
         os.environ["GLM_RELAY_JOB"] = "/serve/teacher-deepseek-west-188"
         asyncio.run(
-            drive(root, StoragePath(args.output), groups, work, args.phase, args.prepare, args.resume_held, args.cohort)
+            drive(
+                root,
+                StoragePath(args.output),
+                groups,
+                work,
+                args.phase,
+                args.prepare,
+                args.resume_held,
+                args.cohort,
+                args.recovery,
+            )
         )
 
 
