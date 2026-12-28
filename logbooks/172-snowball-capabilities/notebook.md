@@ -3490,3 +3490,28 @@ Run `--condition adaptive` on the selective checkpoint. For development, verify 
 The rule used 201,013 reasoning tokens and 204,140 generated tokens, with 61,322 input tokens. It solved 362 of 544 (245 GSM8K, 92 Python, 21 packing and four ordering). All 544 responses contained reasoning. Three lacked an answer, including two cutoffs. One trace contained a delimiter. On 333 jointly solved questions reasoning fell from 301,548 to 118,463 tokens. All 96 Python answers were decimal integers and four were wrong.
 
 Keep the rule and change only the system instruction for fenced code. Ask for explicit substitution of the old state, a quotient and remainder check, and verification of every update (`--condition checked`). The other 448 requests match the same previously verified replies.
+
+## 2026-12-28 The first confirmation kept the token savings and lost eight answers
+
+The [frozen request rule](https://github.com/marin-community/marin-logbooks/blob/fbf0d589fbbb12bdb249983e664e1dba09a58522/experiments/post_training/capabilities172/trace_eval.py) passed every development threshold. On 544 disjoint questions it cut reasoning from 1,082,980 tokens to 290,696 (3.73×) and generation from 1,089,845 to 293,744 (3.71×). It solved 360 compared with 368. That fails both the overall and arithmetic thresholds. The paired accuracy difference was −1.47 percentage points (95% stratified bootstrap interval −3.86 to +0.74). The interval includes zero and does not establish that accuracy was preserved.
+
+| Family | Development release | Development rule | Confirmation release | Confirmation rule | Confirmation reasoning, release → rule |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| GSM8K | 244 | 245 | 248 | 246 | 119,403 → 75,524 |
+| Python | 95 | 96 | 96 | 96 | 202,646 → 148,216 |
+| Packing | 4 | 21 | 13 | 16 | 383,435 → 26,466 |
+| Ordering | 7 | 4 | 11 | 2 | 377,496 → 40,490 |
+| Total | 350 | 366 | 368 | 360 | 1,082,980 → 290,696 |
+
+Ordering lost nine answers with no new wins (paired difference −9.38 points, 95% interval −15.62 to −4.17). Across all families, 16 gains and 24 losses replaced the development result of 29 gains and 13 losses. The rule reduced cutoffs from 169 to one. One more ordering response stopped without an answer. All 544 responses contained reasoning, with one embedded delimiter. Including the extra code instruction, input rose from 52,588 to 62,572. Input plus output fell from 1,142,433 to 356,316 (3.21×).
+
+The 344 jointly solved questions used 314,988 versus 218,711 reasoning tokens (1.44×). Most savings came from spending less on unsuccessful searches. The development panel showed a similar pattern with 309,301 versus 209,937 on 337 jointly solved questions (1.47×), compared with 1,096,809 versus 291,226 (3.77×) overall. Development generation fell from 1,103,619 to 294,352 tokens. Input rose from 52,778 to 62,762. Two replies hit the limit.
+
+Development reused 448 verified identical requests and collected the remaining 96. All 544 confirmation requests were new. Offline replay reproduced both complete reports, including counts and costs. Use the plain and cue development files with the new code requests, or run the confirmation comparison on its own.
+
+```bash
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/selective --endpoint ih172-trace28-selective-any --receipt scratch/trace28/selective.manifest --condition checked --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --baseline scratch/compact27/base ih172-compact27-base-any --mode report
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/selective --endpoint ih172-trace28-selective-any --receipt scratch/trace28/selective.manifest --condition checked --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --split confirmation --baseline scratch/trace28/release ih172-trace28-release-any --mode report
+```
+
+The original confirmation remains a failed result. Retire it from model selection. For a new candidate use the next two blocks in the original GSM8K ranking, 512 questions total, and 192 new questions per algorithmic family from seeds `trace28-replicate-a` and `trace28-replicate-b`. Score this 1,088-question panel once against its own release baseline. No question or identifier may overlap either previous panel. Preserve the same two threefold thresholds and require no loss overall or in GSM8K or Python. Report per-family results and jointly solved costs separately.
