@@ -7,6 +7,7 @@ Load via vLLM --middleware in the evaluated server only. Match the numeric
 snapshots from its metrics scrapes to the campaign's inference_metrics window.
 """
 
+import gzip
 import json
 import logging
 from dataclasses import asdict, dataclass, fields
@@ -80,6 +81,8 @@ def install_meter() -> None:
 
 def snapshot(body: bytes) -> dict[str, int]:
     """Sum all engines' counters in one Prometheus response."""
+    if body.startswith(b"\x1f\x8b"):
+        body = gzip.decompress(body)
     names = {PREFIX + f.name + "_total": f.name for f in fields(Usage)}
     names[NATIVE] = "native"
     lines = [line for line in body.decode().splitlines() if line.startswith((PREFIX, NATIVE))]
@@ -115,7 +118,7 @@ class ReleaseMeter:
                 if not message.get("more_body"):
                     try:
                         totals = snapshot(bytes(parts))
-                    except ValueError as exc:
+                    except (ValueError, gzip.BadGzipFile, EOFError) as exc:
                         logger.warning("Incomplete Snowball metrics scrape (%s)", type(exc).__name__)
                         return
                     logger.info("%s%s", LOG_MARKER, json.dumps(totals, sort_keys=True))

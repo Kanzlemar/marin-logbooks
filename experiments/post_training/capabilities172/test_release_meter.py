@@ -1,6 +1,8 @@
 # Copyright The Marin Authors
 # SPDX-License-Identifier: Apache-2.0
 
+import gzip
+
 import pytest
 
 from experiments.post_training.capabilities172.release_meter import Usage, count_output, snapshot, window
@@ -31,7 +33,7 @@ ih172_unclosed_total 2.0
 ih172_malformed_total 0.0
 ih172_cutoffs_total 2.0
 """
-    end = snapshot(raw)
+    end = snapshot(gzip.compress(raw))
     start = dict(native=40, generated=40, reasoning=12, requests=5, with_reasoning=3, unclosed=1, malformed=0, cutoffs=1)
     record = {"inference_metrics": {"generation_tokens": 17}}
     assert window(start, end, record) == Usage(17, 8, 2, 1, 1, 0, 1)
