@@ -3470,3 +3470,9 @@ The [selective training checkpoint](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-tr
 On the 345 jointly solved plain questions, reasoning fell from 331,136 to 137,441 tokens. With the frequency penalty the corresponding change was 317,031 to 135,631 on 340 questions. The trained format mattered for keeping the cost of unsuccessful search attempts low.
 
 Next give the second token of the header a +4 logit preference with the 0.06 frequency penalty (`--condition cue`). This affects that token throughout generation. Test whether this brings back the compact search format while retaining the performance on arithmetic. Count every occurrence in generation cost.
+
+## 2026-12-28 A strong header cue traded away too many correct answers
+
+With the +4 preference the model generated the header on all 288 algorithmic tasks and 206 of 256 GSM8K questions. It solved 339 of 544 (234 GSM8K, 80 Python, 21 packing and four ordering) using 156,779 reasoning and 159,325 total generated tokens. Nine questions had no answer, including two at the limit. Two traces contained a delimiter. Counting all generated tokens guards against parser effects. On 310 jointly solved questions the release used 266,658 reasoning tokens and this policy used 70,598.
+
+At a fixed frequency penalty of 0.06, changing the bias from zero to +4 changed header use from zero to 494. Test the midpoint +2 (`--condition cue2`) on all questions. Measure where the model switches formats, including on code where the strong preference lost 12 correct answers compared with the penalty alone.
