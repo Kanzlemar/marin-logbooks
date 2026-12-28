@@ -3541,3 +3541,9 @@ uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval 
 bash experiments/post_training/capabilities172/serve_transfer.sh --revision --any-region trace28-layers scratch/trace28/layers.manifest
 uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/layers --endpoint ih172-trace28-layers-any --receipt scratch/trace28/layers.manifest --condition checked --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --baseline scratch/compact27/base ih172-compact27-base-any --mode collect
 ```
+
+## 2026-12-28 Prefix counts missed the development arithmetic threshold by one
+
+The [verified model](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-layers-any) used 329,469 reasoning tokens (3.33× reduction) and 332,501 generated tokens. It solved 355 questions versus 350 for release. It solved 243 GSM8K, 95 Python, 15 packing and two ordering questions. All responses contained reasoning. There were four cutoffs and 27 empty answers, including 26 empty answers on packing. On the 336 jointly solved questions, reasoning fell from 306,332 to 214,093. Replaying all records reproduced the full report.
+
+Although 85 of the 96 ordering responses contained six numbered rows and a total, the table format did not improve counting. Test the effect of removing the frequency penalty on repeated symbols while keeping the same header bias for integer requests. In this development condition (`tables`), also test a one-line-per-iteration instruction on code and the existing units prompt on prose. Only the comparison within integer requests isolates the effect of the penalty. The [independent release](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-replica-any) has 1,088 sealed responses. Keep these out of development.

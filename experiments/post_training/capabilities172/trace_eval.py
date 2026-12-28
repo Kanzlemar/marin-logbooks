@@ -45,7 +45,7 @@ FREQUENCY_PENALTIES = {"frequency": 0.03, "frequency6": 0.06, "units": 0.06}
 UNITS = """For word problems, identify the requested quantity, track units in each calculation and
 check the result against the facts before answering. Keep your working concise and follow the requested format."""
 HEADER_VERB_ID = 12849
-HEADER_BIASES = {"cue": 4.0, "cue2": 2.0}
+HEADER_BIASES = {"cue": 4.0, "cue2": 2.0, "repeat": 4.0}
 TOKEN_BIASES = {"close4": (END_THINK_ID, 4.0), "opening": (COMMON_OPENING_ID, -12.0)}
 ACCURATE = """Prioritize accuracy. Take enough time in your scratchpad to solve the problem completely.
 For calculations, write out every intermediate result. For programs, evaluate every condition before updating
@@ -64,9 +64,20 @@ CODE_CHECK = """Simulate the program by hand in your scratchpad. For every itera
 remainder, verify dividend = divisor * quotient + remainder, checking the remainder range.
 3. Apply the assignment and record the new values. Check each calculation before moving on.
 Finally evaluate the print expression on the last state. Give just the requested output."""
-ADAPTIVE_STYLES = {"adaptive": "accurate", "checked": "code_check"}
+# Map the text-based route to a request variant for each policy.
+ADAPTIVE_STYLES = {
+    "adaptive": {"plain": "plain", "cue": "cue", "accurate": "accurate"},
+    "checked": {"plain": "plain", "cue": "cue", "accurate": "code_check"},
+    "tables": {"plain": "units", "cue": "repeat", "accurate": "columns"},
+}
 PROMPTS = {
     "code_check": CODE_CHECK,
+    "columns": (
+        """Trace the program carefully in a scratchpad table. For each iteration, start with the old
+values and show the branch test numerically. Substitute all old values on the right before updating either
+variable. Check remainders and integer division. Use a single line per iteration, then evaluate the final
+print expression. Give the requested output."""
+    ),
     "ledger": LEDGER,
     "worked": LEDGER + "\n" + EXAMPLES,
     "accurate": ACCURATE,
@@ -128,11 +139,7 @@ def request_style(question: str) -> str:
 
 def adaptive_panel(plain: evaluation.Panel, condition: str) -> evaluation.Panel:
     """Keep the original question order and select one request per question."""
-    variants = {
-        "plain": plain,
-        "cue": prompted(plain, "cue"),
-        "accurate": prompted(plain, ADAPTIVE_STYLES[condition]),
-    }
+    variants = {route: prompted(plain, style) for route, style in ADAPTIVE_STYLES[condition].items()}
     tasks = tuple(variants[request_style(t.messages[-1]["content"])].tasks[i] for i, t in enumerate(plain.tasks))
     return replace(plain, name=plain.name.removesuffix("plain") + condition, tasks=tasks)
 
@@ -170,11 +177,9 @@ def prompted(plain: evaluation.Panel, condition: str) -> evaluation.Panel:
         tasks = tuple(client.FrequencyTask(t.id, (*cue, *t.messages), penalty) for t in plain.tasks)
         return replace(plain, name=f"{plain.name.removesuffix('plain')}{condition}", tasks=tasks)
     if condition in HEADER_BIASES:
+        penalty = 0.0 if condition == "repeat" else FREQUENCY_PENALTIES["frequency6"]
         biased = tuple(
-            client.BiasedTask(
-                t.id, t.messages, HEADER_VERB_ID, HEADER_BIASES[condition], FREQUENCY_PENALTIES["frequency6"]
-            )
-            for t in plain.tasks
+            client.BiasedTask(t.id, t.messages, HEADER_VERB_ID, HEADER_BIASES[condition], penalty) for t in plain.tasks
         )
         return replace(plain, name=f"{plain.name.removesuffix('plain')}{condition}", tasks=biased)
     if condition in TOKEN_BIASES:
@@ -290,7 +295,7 @@ def main(
     cached = {}
     collect_panel = panel
     has_prior = any((directory / f"general-{style}.jsonl").exists() for style in ("plain", "cue"))
-    if condition in ADAPTIVE_STYLES and split == "original" and has_prior:
+    if condition in {"adaptive", "checked"} and split == "original" and has_prior:
         if (directory / f"{panel.name}.jsonl").exists():
             raise ValueError("Conflicting fresh and cached development records")
         cached, collect_panel = reuse_requests(directory, original, panel, binding, endpoint)

@@ -113,3 +113,14 @@ def test_replication_uses_next_two_blocks_and_fresh_algorithmic_prompts():
         "ordering": 192,
     }
     assert trace_eval.prompted(panel, "checked").name == "replication-checked"
+
+
+def test_repeat_changes_only_the_frequency_penalty_for_integer_requests():
+    case = gsm_transfer.GsmCase("row", 1, "Count the subsets. Give only an integer.", "11")
+    panel = compact_general.panel([case], [], "plain")
+    checked, tables = [
+        client._request(trace_eval.prompted(panel, policy).tasks[0], client.Binding.released_base(), panel.budget)
+        for policy in ("checked", "tables")
+    ]
+    assert checked.pop("frequency_penalty") == 0.06
+    assert tables == checked
