@@ -159,13 +159,15 @@ def check_missing_pi(target):
         preserved.write_text(report_path.read_text())
 
 
-def report(target, selected):
+def report(target, selected, receipt, families):
     summaries = defaultdict(Counter)
     outcomes = []
     for manifest in (target / "driver-inputs/*/sample.json").glob():
         for item in read(manifest)["sample"]:
             source = item["proposal"]
             entry = selected[source]
+            if entry["family"] not in families:
+                continue
             path = target / manifest.parent.name / str(input_key(source)) / "workpiece.json"
             updated = WORKPIECE.validate_json(path.read_bytes())
             if updated.terminal is None or any(evidence.adversary for evidence in updated.evidence):
@@ -195,9 +197,10 @@ def report(target, selected):
                     },
                 }
             )
-    if len(outcomes) != len(selected):
+    expected = sum(entry["family"] in families for entry in selected.values())
+    if len(outcomes) != expected:
         raise ValueError("Replay receipts do not cover the selected submissions")
-    write(target / "receipt.json", {"families": summaries, "tasks": outcomes})
+    write(receipt, {"families": summaries, "tasks": outcomes})
     print("P1_READJUDICATION", json.dumps(summaries, sort_keys=True), flush=True)
 
 
@@ -213,6 +216,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--prepare", action="store_true", help="Seal the replay inputs without running inference")
     mode.add_argument("--prepared", action="store_true", help="Run the sealed replay inputs")
+    mode.add_argument("--report-to", type=StoragePath, help="Write a receipt for terminal families from a sealed replay")
     args = parser.parse_args()
     families = set(args.families or ADVERSARY_BYPASS_FAMILIES) - set(args.exclude)
     if not families or families - ADVERSARY_BYPASS_FAMILIES or args.chat_concurrency < 1:
@@ -220,6 +224,9 @@ def main():
     if (args.resume_missing_pi and not args.prepared) or (args.interruptions and not args.prepare):
         parser.error("Pi retries require sealed inputs. Interrupted proposals require --prepare first.")
     root, target = StoragePath(args.root), StoragePath(args.output)
+    if args.report_to is not None:
+        report(target, read(target / "selection.json"), args.report_to, families)
+        return
     write_adversary_policy(root)
     if args.prepared:
         selected = read(target / "selection.json")
@@ -260,7 +267,7 @@ def main():
                     adversary_bypass_families=ADVERSARY_BYPASS_FAMILIES,
                 )
             )
-    report(target, selected)
+    report(target, selected, target / "receipt.json", families)
 
 
 if __name__ == "__main__":
