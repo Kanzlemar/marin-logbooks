@@ -1,14 +1,18 @@
-"""Stratified 400-task teacher solvability audit on surplus #155 teacher routes (cw-us-east-02a).
+"""Stratified 400-task teacher solvability audit on surplus #155/#188 teacher routes.
 
-Runs at <=1 concurrent request per replica across live local cw-us-east-02a teacher servers:
-- Inkling 2 Small (/serve/teacher-inkling, MRCR 88.7)
-- Mistral 5 Flash (/serve/teacher-mistral-02a-v96-3/4/5)
-- Muse Spark Open (/serve/teacher-muse)
-- GLM-5.3 (/serve/teacher-glm-02a, if still live during COORD-1045 drain)
+Runs at <=1 concurrent request per replica across live local cluster teacher servers:
+- East (cw-us-east-02a):
+  - Inkling 2 Small (/serve/teacher-inkling, MRCR 88.7)
+  - Mistral 5 Flash (/serve/teacher-mistral-02a-v96-3/4/5, /serve/teacher-mistral)
+  - Muse Spark Open (/serve/teacher-muse, /serve/teacher-muse-02a-v96-1/2/3)
+- West (cw-us-west-01a):
+  - DeepSeek V4.1 Flash (/serve/teacher-deepseek-west-188, -qc-0830, -0830-1/2, -west)
+
+GLM-5.3 is excluded (retired 2026-12-28 10:45). Kimi is excluded.
 
 Grades every teacher reply with verifyit ExactSpec, classifies failures (wrong ordinal,
 distractor, format miss, truncation, error), writes per-row results + difficulty signal
-to S3, and prints full diagnostics for every task that all evaluated teachers fail.
+to S3, and supports merging east+west outputs into a unified summary + all-fail audit.
 """
 
 from __future__ import annotations
@@ -16,6 +20,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import json
+import re
 import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass
@@ -32,6 +37,7 @@ from verifyit.spec import EmptyOutputPolicy, ExactSpec
 
 DEFAULT_SAMPLE_URL = "s3://marin-us-east-02a/marin/rl-data/lc-ordinality/2026.12.28-v1/teacher_sample_400.parquet"
 DEFAULT_OUT_PREFIX = "s3://marin-us-east-02a/marin/rl-data/lc-ordinality/2026.12.28-v1"
+STRONG_TEACHERS = frozenset({"inkling_2_small", "mistral_5_flash", "deepseek_v4_1_flash"})
 
 
 @dataclass
@@ -48,10 +54,26 @@ TEACHER_ROUTES: tuple[TeacherRoute, ...] = (
         "mistral_5_flash",
         ("/serve/teacher-mistral-02a-v96-3", "/serve/teacher-mistral-02a-v96-4", "/serve/teacher-mistral-02a-v96-5", "/serve/teacher-mistral"),
         max_concurrency_per_replica=1,
+        max_total_concurrency=4,
+    ),
+    TeacherRoute(
+        "muse_spark_open",
+        ("/serve/teacher-muse", "/serve/teacher-muse-02a-v96-1", "/serve/teacher-muse-02a-v96-2", "/serve/teacher-muse-02a-v96-3"),
+        max_concurrency_per_replica=1,
+        max_total_concurrency=4,
+    ),
+    TeacherRoute(
+        "deepseek_v4_1_flash",
+        (
+            "/serve/teacher-deepseek-west-188",
+            "/serve/teacher-deepseek-west-qc-0830",
+            "/serve/teacher-deepseek-west-0830-1",
+            "/serve/teacher-deepseek-west-0830-2",
+            "/serve/teacher-deepseek-west",
+        ),
+        max_concurrency_per_replica=1,
         max_total_concurrency=3,
     ),
-    TeacherRoute("muse_spark_open", ("/serve/teacher-muse",), max_concurrency_per_replica=1, max_total_concurrency=4),
-    TeacherRoute("glm_5_3", ("/serve/teacher-glm-02a",), max_concurrency_per_replica=1, max_total_concurrency=2),
 )
 
 
@@ -116,11 +138,14 @@ def classify_error(
     boxed: str | None,
     finish_reason: str | None,
     error: str | None,
+    has_reasoning: bool = False,
 ) -> tuple[str, int | None]:
     if error:
         return f"error:{error[:40]}", None
     if not (content or "").strip():
-        return "empty_or_truncated" if finish_reason == "length" else "empty", None
+        if finish_reason == "length":
+            return "reasoning_truncated" if has_reasoning else "empty_or_truncated", None
+        return "empty", None
     expected = json.loads(row["expected_json"])
     ignore_case = bool(row["ignore_case"])
     all_inst = json.loads(row["all_instance_answers_json"])
@@ -194,7 +219,7 @@ async def run_teacher(
                 done_count += 1
                 return
 
-            req_max_tokens = min(max_tokens, max(512, max_len - int(ptoks * 1.12) - 512))
+            req_max_tokens = min(max_tokens, max(512, max_len - int(ptoks * 1.15) - 512))
             messages = json.loads(row["messages_json"])
             expected = json.loads(row["expected_json"])
             ignore_case = bool(row["ignore_case"])
@@ -202,10 +227,12 @@ async def run_teacher(
             async with sem:
                 req_t0 = time.time()
                 content = ""
+                reasoning = ""
                 finish_reason = None
                 comp_toks = None
                 err_msg = None
-                for attempt in range(2):
+                cur_max_tokens = req_max_tokens
+                for attempt in range(3):
                     try:
                         resp = await http.post(
                             f"{base}/chat/completions",
@@ -213,12 +240,21 @@ async def run_teacher(
                                 "model": model_id,
                                 "messages": messages,
                                 "temperature": 0.0,
-                                "max_tokens": req_max_tokens,
+                                "max_tokens": cur_max_tokens,
                             },
                         )
                         if resp.status_code == 400 and any(
                             w in resp.text.lower() for w in ("context", "maximum", "too long", "token")
                         ):
+                            m_in = re.search(r"(\d+)\s+input\s+tokens", resp.text, re.IGNORECASE)
+                            if m_in:
+                                rem = max_len - int(m_in.group(1)) - 128
+                                if rem >= 512 and rem < cur_max_tokens and attempt < 2:
+                                    cur_max_tokens = rem
+                                    continue
+                            elif cur_max_tokens > 1024 and attempt == 0:
+                                cur_max_tokens = max(1024, cur_max_tokens // 2)
+                                continue
                             err_msg = "context_overflow_400"
                             break
                         resp.raise_for_status()
@@ -226,6 +262,7 @@ async def run_teacher(
                         choice = (payload.get("choices") or [{}])[0]
                         msg = choice.get("message") or {}
                         content = msg.get("content") or ""
+                        reasoning = msg.get("reasoning_content") or msg.get("reasoning") or ""
                         finish_reason = choice.get("finish_reason")
                         usage = payload.get("usage") or {}
                         comp_toks = usage.get("completion_tokens")
@@ -233,8 +270,8 @@ async def run_teacher(
                         break
                     except Exception as exc:
                         err_msg = f"{type(exc).__name__}: {str(exc)[:120]}"
-                        if attempt == 0:
-                            await asyncio.sleep(2.0)
+                        if attempt < 2:
+                            await asyncio.sleep(2.0 * (attempt + 1))
                 latency = time.time() - req_t0
 
             if err_msg == "context_overflow_400":
@@ -273,7 +310,15 @@ async def run_teacher(
                     err_cls, chosen_ord = "correct", None
                     solved_count += 1
                 else:
-                    err_cls, chosen_ord = classify_error(row, content, boxed, finish_reason, None)
+                    err_cls, chosen_ord = classify_error(
+                        row, content, boxed, finish_reason, None, has_reasoning=bool(reasoning.strip())
+                    )
+                if content.strip():
+                    tail_txt = content[-400:].strip()
+                elif reasoning.strip():
+                    tail_txt = f"[reasoning_tail] {reasoning[-360:].strip()}"
+                else:
+                    tail_txt = ""
                 results[i] = {
                     "teacher": route.label,
                     "model_id": model_id,
@@ -282,7 +327,7 @@ async def run_teacher(
                     "reward": float(reward),
                     "finish_reason": finish_reason,
                     "boxed": boxed[:200] if boxed is not None else None,
-                    "content_tail": content[-400:].strip() if content else "",
+                    "content_tail": tail_txt,
                     "error_class": err_cls,
                     "chosen_ordinal": chosen_ord,
                     "latency_s": round(latency, 2),
@@ -363,49 +408,36 @@ def summarize_teacher(label: str, rows: list[dict[str, Any]], res_list: list[dic
     }
 
 
-async def run_all(args: argparse.Namespace) -> None:
-    with open_url(args.sample_url, "rb") as handle:
-        rows = pq.read_table(handle).to_pylist()
-    if args.limit:
-        rows = rows[: args.limit]
-    print(f"[LOAD] {len(rows)} tasks from {args.sample_url}")
-
-    active_routes: list[tuple[TeacherRoute, list[tuple[str, str, int]]]] = []
-    for route in TEACHER_ROUTES:
-        replicas = discover_local_replicas(route)
-        if replicas:
-            print(f"[ROUTE OK] {route.label}: {len(replicas)} replica(s), model={replicas[0][1]}, max_len={replicas[0][2]}")
-            active_routes.append((route, replicas))
-        else:
-            print(f"[ROUTE SKIP] {route.label}: no live local replicas")
-
-    if not active_routes:
-        raise RuntimeError("No live teacher routes found on cw-us-east-02a")
-
-    # Run all active teachers concurrently (each capped at <=1 req/replica)
-    all_teacher_results = await asyncio.gather(
-        *(run_teacher(route, replicas, rows, args.max_tokens) for route, replicas in active_routes)
-    )
-
-    summaries = {}
-    flat_results: list[dict[str, Any]] = []
+def write_and_print_report(
+    sample_url: str,
+    out_prefix: str,
+    output_tag: str,
+    rows: list[dict[str, Any]],
+    flat_results: list[dict[str, Any]],
+) -> None:
+    by_teacher: dict[str, list[dict[str, Any]]] = defaultdict(list)
     by_task: dict[str, list[dict[str, Any]]] = defaultdict(list)
-    for (route, _), res_list in zip(active_routes, all_teacher_results, strict=True):
-        summaries[route.label] = summarize_teacher(route.label, rows, res_list)
-        for res in res_list:
-            flat_results.append(res)
-            by_task[res["task_id"]].append(res)
+    for res in flat_results:
+        by_teacher[res["teacher"]].append(res)
+        by_task[res["task_id"]].append(res)
 
-    # Aggregate difficulty signal per task & identify all-teacher failures.
+    summaries = {label: summarize_teacher(label, rows, res_list) for label, res_list in sorted(by_teacher.items())}
+
+    # Aggregate difficulty signal per task & identify all-teacher / all-strong-teacher failures.
     difficulty_rows: list[dict[str, Any]] = []
     all_fail_diagnostics: list[dict[str, Any]] = []
+    all_strong_fail_diagnostics: list[dict[str, Any]] = []
     for row in rows:
         tid = row["task_id"]
         t_res = by_task[tid]
         ok_res = [r for r in t_res if r["status"] == "ok"]
+        strong_ok = [r for r in ok_res if r["teacher"] in STRONG_TEACHERS]
         n_ok = len(ok_res)
         n_solved = sum(1 for r in ok_res if (r["reward"] or 0.0) >= 1.0)
+        n_strong_ok = len(strong_ok)
+        n_strong_solved = sum(1 for r in strong_ok if (r["reward"] or 0.0) >= 1.0)
         solve_rate = round(n_solved / n_ok, 4) if n_ok else None
+        strong_solve_rate = round(n_strong_solved / n_strong_ok, 4) if n_strong_ok else None
         difficulty_rows.append(
             {
                 "task_id": tid,
@@ -421,6 +453,9 @@ async def run_all(args: argparse.Namespace) -> None:
                 "n_teachers_evaluated": n_ok,
                 "n_teachers_solved": n_solved,
                 "teacher_solve_rate": solve_rate,
+                "n_strong_evaluated": n_strong_ok,
+                "n_strong_solved": n_strong_solved,
+                "strong_teacher_solve_rate": strong_solve_rate,
                 "per_teacher_json": json.dumps(
                     {
                         r["teacher"]: {
@@ -435,57 +470,75 @@ async def run_all(args: argparse.Namespace) -> None:
                 ),
             }
         )
-        if n_ok >= 2 and n_solved == 0:
+        need_diag_all = n_ok >= min(2, len(by_teacher)) and n_solved == 0
+        need_diag_strong = n_strong_ok >= 1 and n_strong_solved == 0
+        if need_diag_all or need_diag_strong:
             msgs = json.loads(row["messages_json"])
             last_user = msgs[-1]["content"]
             question_tail = last_user[-700:] if len(last_user) > 700 else last_user
-            all_fail_diagnostics.append(
-                {
-                    "task_id": tid,
-                    "regime": row["regime"],
-                    "format": row["format"],
-                    "domain": row["domain"],
-                    "category": row["category"],
-                    "task_type": row["task_type"],
-                    "placement": row["placement"],
-                    "length_bucket": row["length_bucket"],
-                    "prompt_tokens": row["prompt_tokens"],
-                    "num_instances": row["num_instances"],
-                    "target_ordinal": row["target_ordinal"],
-                    "gold_answer": row["gold_answer"],
-                    "all_instance_answers": json.loads(row["all_instance_answers_json"]),
-                    "question_tail": question_tail,
-                    "teachers": {
-                        r["teacher"]: {
-                            "boxed": r["boxed"],
-                            "error_class": r["error_class"],
-                            "chosen_ordinal": r["chosen_ordinal"],
-                            "finish_reason": r["finish_reason"],
-                            "tail": r["content_tail"][-220:],
-                        }
-                        for r in ok_res
-                    },
-                }
-            )
+            diag = {
+                "task_id": tid,
+                "regime": row["regime"],
+                "format": row["format"],
+                "domain": row["domain"],
+                "category": row["category"],
+                "task_type": row["task_type"],
+                "placement": row["placement"],
+                "length_bucket": row["length_bucket"],
+                "prompt_tokens": row["prompt_tokens"],
+                "num_instances": row["num_instances"],
+                "target_ordinal": row["target_ordinal"],
+                "gold_answer": row["gold_answer"],
+                "all_instance_answers": json.loads(row["all_instance_answers_json"]),
+                "question_tail": question_tail,
+                "teachers": {
+                    r["teacher"]: {
+                        "status": r["status"],
+                        "reward": r["reward"],
+                        "boxed": r["boxed"],
+                        "error_class": r["error_class"],
+                        "chosen_ordinal": r["chosen_ordinal"],
+                        "finish_reason": r["finish_reason"],
+                        "tail": r["content_tail"][-240:],
+                    }
+                    for r in t_res
+                },
+            }
+            if need_diag_all:
+                all_fail_diagnostics.append(diag)
+            if need_diag_strong:
+                all_strong_fail_diagnostics.append(diag)
 
     summary_payload = {
-        "sample_url": args.sample_url,
+        "sample_url": sample_url,
+        "output_tag": output_tag,
         "n_tasks": len(rows),
         "teachers": summaries,
         "all_evaluated_teachers_failed_count": len(all_fail_diagnostics),
+        "all_strong_teachers_failed_count": len(all_strong_fail_diagnostics),
         "all_fail_by_regime": dict(Counter(d["regime"] for d in all_fail_diagnostics)),
         "all_fail_by_category": dict(Counter(d["category"] for d in all_fail_diagnostics)),
         "all_fail_by_task_type": dict(Counter(d["task_type"] for d in all_fail_diagnostics)),
         "all_fail_by_length_bucket": dict(Counter(d["length_bucket"] for d in all_fail_diagnostics)),
+        "all_strong_fail_by_regime": dict(Counter(d["regime"] for d in all_strong_fail_diagnostics)),
+        "all_strong_fail_by_category": dict(Counter(d["category"] for d in all_strong_fail_diagnostics)),
+        "all_strong_fail_by_task_type": dict(Counter(d["task_type"] for d in all_strong_fail_diagnostics)),
+        "all_strong_fail_by_length_bucket": dict(Counter(d["length_bucket"] for d in all_strong_fail_diagnostics)),
         "all_fail_diagnostics": all_fail_diagnostics,
+        "all_strong_fail_diagnostics": all_strong_fail_diagnostics,
     }
 
-    with open_url(f"{args.out_prefix}/teacher_audit_raw.parquet", "wb") as h:
+    suffix = f"_{output_tag}" if output_tag else ""
+    raw_url = f"{out_prefix}/teacher_audit{suffix}_raw.parquet"
+    diff_url = f"{out_prefix}/teacher_audit{suffix}_difficulty.parquet"
+    sum_url = f"{out_prefix}/teacher_audit{suffix}_summary.json"
+    with open_url(raw_url, "wb") as h:
         pq.write_table(pa.Table.from_pylist(flat_results), h)
-    with open_url(f"{args.out_prefix}/teacher_audit_difficulty.parquet", "wb") as h:
+    with open_url(diff_url, "wb") as h:
         pq.write_table(pa.Table.from_pylist(difficulty_rows), h)
-    with open_url(f"{args.out_prefix}/teacher_audit_summary.json", "w") as h:
+    with open_url(sum_url, "w") as h:
         h.write(json.dumps(summary_payload, indent=2))
+    print(f"[WROTE] {raw_url}\n[WROTE] {diff_url}\n[WROTE] {sum_url}")
 
     print("\n================ TEACHER SOLVABILITY SUMMARY ================")
     for label, s in summaries.items():
@@ -499,12 +552,15 @@ async def run_all(args: argparse.Namespace) -> None:
         print("  error_classes:", s["error_classes"])
         print("  by_category:", s["by_category"])
 
-    print(f"\n================ ALL-TEACHER FAILURES ({len(all_fail_diagnostics)}) ================")
-    print("by_regime:", summary_payload["all_fail_by_regime"])
-    print("by_category:", summary_payload["all_fail_by_category"])
-    print("by_task_type:", summary_payload["all_fail_by_task_type"])
-    print("by_length_bucket:", summary_payload["all_fail_by_length_bucket"])
-    for idx, diag in enumerate(all_fail_diagnostics):
+    print(
+        f"\n================ ALL-STRONG-TEACHER FAILURES ({len(all_strong_fail_diagnostics)}) "
+        f"| ALL-EVALUATED FAILURES ({len(all_fail_diagnostics)}) ================"
+    )
+    print("all_strong_fail by_regime:", summary_payload["all_strong_fail_by_regime"])
+    print("all_strong_fail by_category:", summary_payload["all_strong_fail_by_category"])
+    print("all_strong_fail by_task_type:", summary_payload["all_strong_fail_by_task_type"])
+    print("all_strong_fail by_length_bucket:", summary_payload["all_strong_fail_by_length_bucket"])
+    for idx, diag in enumerate(all_strong_fail_diagnostics):
         print(
             f"\nFAIL[{idx}] {diag['task_id']} | {diag['regime']}/{diag['format']}/{diag['category']}/{diag['task_type']} "
             f"| len={diag['length_bucket']}({diag['prompt_tokens']}) n={diag['num_instances']} ord={diag['target_ordinal']}"
@@ -512,14 +568,66 @@ async def run_all(args: argparse.Namespace) -> None:
         print(f"  gold={diag['gold_answer']!r} all={diag['all_instance_answers']}")
         print(f"  q_tail={diag['question_tail'][-260:]!r}")
         for tname, tinfo in diag["teachers"].items():
-            print(f"  {tname}: boxed={tinfo['boxed']!r} cls={tinfo['error_class']} ord={tinfo['chosen_ordinal']} finish={tinfo['finish_reason']} tail={tinfo['tail']!r}")
+            print(
+                f"  {tname}: status={tinfo['status']} r={tinfo['reward']} boxed={tinfo['boxed']!r} "
+                f"cls={tinfo['error_class']} ord={tinfo['chosen_ordinal']} finish={tinfo['finish_reason']} tail={tinfo['tail']!r}"
+            )
+
+
+async def run_all(args: argparse.Namespace) -> None:
+    with open_url(args.sample_url, "rb") as handle:
+        rows = pq.read_table(handle).to_pylist()
+    if args.limit:
+        rows = rows[: args.limit]
+    print(f"[LOAD] {len(rows)} tasks from {args.sample_url}")
+
+    if args.merge_tags:
+        tags = [t.strip() for t in args.merge_tags.split(",") if t.strip()]
+        dedup: dict[tuple[str, str], dict[str, Any]] = {}
+        for tag in tags:
+            url = f"{args.out_prefix}/teacher_audit_{tag}_raw.parquet"
+            with open_url(url, "rb") as handle:
+                part = pq.read_table(handle).to_pylist()
+            print(f"[MERGE] loaded {len(part)} rows from {url}")
+            for rec in part:
+                dedup[(rec["teacher"], rec["task_id"])] = rec
+        write_and_print_report(args.sample_url, args.out_prefix, args.output_tag, rows, list(dedup.values()))
+        return
+
+    wanted = {t.strip() for t in args.teachers.split(",") if t.strip()} if args.teachers else None
+    selected_routes = [r for r in TEACHER_ROUTES if wanted is None or r.label in wanted]
+    if not selected_routes:
+        raise ValueError(f"No teacher routes matched --teachers={args.teachers!r}")
+
+    active_routes: list[tuple[TeacherRoute, list[tuple[str, str, int]]]] = []
+    for route in selected_routes:
+        replicas = discover_local_replicas(route)
+        if replicas:
+            print(f"[ROUTE OK] {route.label}: {len(replicas)} replica(s), model={replicas[0][1]}, max_len={replicas[0][2]}")
+            active_routes.append((route, replicas))
+        else:
+            print(f"[ROUTE SKIP] {route.label}: no live local replicas")
+
+    if not active_routes:
+        raise RuntimeError(f"No live local teacher routes found for {[r.label for r in selected_routes]}")
+
+    # Run all active teachers concurrently (each capped at <=1 req/replica)
+    all_teacher_results = await asyncio.gather(
+        *(run_teacher(route, replicas, rows, args.max_tokens) for route, replicas in active_routes)
+    )
+
+    flat_results = [res for res_list in all_teacher_results for res in res_list]
+    write_and_print_report(args.sample_url, args.out_prefix, args.output_tag, rows, flat_results)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--sample-url", default=DEFAULT_SAMPLE_URL)
     parser.add_argument("--out-prefix", default=DEFAULT_OUT_PREFIX)
-    parser.add_argument("--max-tokens", type=int, default=4096)
+    parser.add_argument("--teachers", default="", help="Comma-separated subset of teacher route labels to run")
+    parser.add_argument("--output-tag", default="", help="Optional tag suffix for output files (e.g. east, west)")
+    parser.add_argument("--merge-tags", default="", help="Comma-separated tags to merge instead of running inference")
+    parser.add_argument("--max-tokens", type=int, default=8192)
     parser.add_argument("--limit", type=int, default=0)
     args = parser.parse_args()
     asyncio.run(run_all(args))
