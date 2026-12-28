@@ -33,6 +33,7 @@ class VllmGpuRelease:
     torch_backend: str
     torch_version: str
     wheels: tuple[VllmGpuWheel, ...]
+    cuda_toolchain_version: str | None = None
 
 
 def gpu_release_url_prefix(release_tag: str) -> str:
@@ -54,6 +55,7 @@ def release_from_manifest(manifest: dict, path: Path) -> VllmGpuRelease:
         version=manifest["distribution"]["version"],
         torch_backend=manifest["abi"]["cuda_variant"],
         torch_version=manifest["abi"]["torch_version"],
+        cuda_toolchain_version=manifest["abi"].get("cuda_toolchain_version"),
         wheels=tuple(
             VllmGpuWheel(
                 architecture=platform["architecture"],

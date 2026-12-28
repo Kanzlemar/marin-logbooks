@@ -152,6 +152,7 @@ def tokenize_via_server(
     prompt: str | None = None,
     messages: list[dict[str, Any]] | None = None,
     add_generation_prompt: bool = False,
+    max_retries: int = 4,
 ) -> list[int]:
     """Call vLLM /tokenize endpoint with either raw prompt or chat messages."""
     payload: dict[str, Any] = {"model": model_id}
@@ -164,10 +165,18 @@ def tokenize_via_server(
     root_url = base_url.rstrip("/")
     if root_url.endswith("/v1"):
         root_url = root_url[:-3]
-    resp = client.post(f"{root_url}/tokenize", json=payload, timeout=120.0)
-    resp.raise_for_status()
-    data = resp.json()
-    return [int(t) for t in data["tokens"]]
+    last_err: Exception | None = None
+    for attempt in range(max_retries):
+        try:
+            resp = client.post(f"{root_url}/tokenize", json=payload, timeout=120.0)
+            resp.raise_for_status()
+            data = resp.json()
+            return [int(t) for t in data["tokens"]]
+        except Exception as exc:
+            last_err = exc
+            if attempt + 1 < max_retries:
+                time.sleep(min(2.0**attempt, 15.0))
+    raise RuntimeError(f"/tokenize failed after {max_retries} attempts: {last_err}")
 
 
 def _sanitize_messages_for_chat_template(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -411,6 +420,7 @@ def main() -> None:
     parser.add_argument("--max-choices", type=int, default=None, help="Optional cap on choices per question (preserving gold + mixed tiers)")
     parser.add_argument("--plain-transcript", action="store_true", help="Force plain-text transcript rendering instead of chat template")
     parser.add_argument("--vllm-release-path", default=None, help="Optional Marin vLLM GPU release manifest JSON path")
+    parser.add_argument("--vllm-env", action="append", default=[], help="Extra KEY=VALUE env vars for vLLM worker")
     parser.add_argument("--max-questions-per-domain", type=int, default=None)
     args = parser.parse_args()
 
@@ -461,10 +471,11 @@ def main() -> None:
         MARIN_EVAL_HARDWARE.select(model, default_platform(model), None),
         target_cluster=target_cluster,
     )
+    extra_env = dict(item.split("=", 1) for item in args.vllm_env)
     inference = inference_config_for_model(
         model,
         accelerator,
-        env_vars={},
+        env_vars=extra_env,
         priority=priority_val,
         api_model=model.name,
         secret_refs=("secret/tasks/users/me/hf",),
@@ -574,6 +585,10 @@ def main() -> None:
         },
         "questions": results,
     }
+    if len(failed) > max(10, int(0.05 * len(all_questions))):
+        raise RuntimeError(
+            f"Too many failed questions ({len(failed)}/{len(all_questions)}) for {model_id}; refusing to save partial score file."
+        )
     StoragePath(args.output_path).write_text(json.dumps(output_doc))
     logger.info(
         "Wrote %s: %d scored (%d failed), %.1fM tok, %.1fs total (%.3f GPU-hr)",
