@@ -3588,3 +3588,9 @@ The [packing checkpoint](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-ratio
 Reasoning fell from 1,096,809 to 212,358 tokens (5.16×) and generation from 1,103,619 to 215,388. The 315 jointly solved questions used 268,724 versus 105,311 reasoning tokens (2.55×). All three accuracy thresholds failed. Test the previous verification instruction on prose and the full step-by-step code instruction with a −6 bias on the calculation verb throughout code generation (`doublecheck`). Reuse the same 192 integer requests. Keep the independent panel sealed.
 
 Iris preempted the previous two servers after collection and automatically restarted them under the original job settings. There were no repeat collections or manual restarts.
+
+## 2026-12-28 Explicit checking restored Python but missed arithmetic by one
+
+The `doublecheck` measurement reached 374 of 544 (243 GSM8K, 96 Python, 33 packing, two ordering). It used 330,298 reasoning and 354,690 generated tokens. On the 340 jointly solved questions, reasoning fell from 316,600 to 252,766. The 96 Python questions all had correct answers. The prose verification prompt expanded visible answers and produced one fewer correct answer than release. The arithmetic threshold still fails. The report was reproducible offline using 192 identical previous requests and 352 fresh ones.
+
+For `unitcheck`, test the units prompt with a 0.06 frequency penalty on prose. For code keep the −6 verb bias and switch back to the instruction to write one line per iteration. Keep the same 192 search responses.

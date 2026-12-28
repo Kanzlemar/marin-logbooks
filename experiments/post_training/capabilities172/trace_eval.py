@@ -71,6 +71,7 @@ ADAPTIVE_STYLES = {
     "bounds": {"plain": "verify", "cue": "bound", "accurate": "columns"},
     "economy": {"plain": "plain", "cue": "cue", "accurate": "columns"},
     "doublecheck": {"plain": "verify", "cue": "cue", "accurate": "expanded"},
+    "unitcheck": {"plain": "units", "cue": "cue", "accurate": "careful_columns"},
     "tables": {"plain": "units", "cue": "repeat", "accurate": "columns"},
 }
 BOUND = """For maximization, sort by value per unit cost. First get a feasible total by adding items in
@@ -189,8 +190,8 @@ def prompted(plain: evaluation.Panel, condition: str) -> evaluation.Panel:
         penalty = FREQUENCY_PENALTIES[condition]
         tasks = tuple(client.FrequencyTask(t.id, (*cue, *t.messages), penalty) for t in plain.tasks)
         return replace(plain, name=f"{plain.name.removesuffix('plain')}{condition}", tasks=tasks)
-    if condition == "expanded":
-        steps = prompted(plain, "code_check")
+    if condition in {"expanded", "careful_columns"}:
+        steps = prompted(plain, "code_check" if condition == "expanded" else "columns")
         tasks = tuple(client.BiasedTask(t.id, t.messages, HEADER_VERB_ID, -6.0) for t in steps.tasks)
         return replace(plain, name=plain.name.removesuffix("plain") + condition, tasks=tasks)
     if condition in HEADER_BIASES:
@@ -318,6 +319,7 @@ def main(
         "checked": ("plain", "cue"),
         "bounds": ("tables",),
         "doublecheck": ("economy",),
+        "unitcheck": ("economy",),
         "economy": ("checked", "tables"),
     }
     sources = prior.get(condition, ())
