@@ -3,6 +3,7 @@
 
 """Stage independent proposal cells using the source environments screened in W0."""
 
+import argparse
 import itertools
 import json
 import random
@@ -81,6 +82,9 @@ def available_seeds():
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--resume-encoder", action="store_true")
+    args = parser.parse_args()
     families = {family.name: family for family in FAMILIES}
     leaves = json.loads((Path(__file__).parent / "taxonomies/agentic.json").read_text())
     used, bias = previous_run(families)
@@ -110,7 +114,12 @@ def main():
             proposals[identity] = {"rank": rank, "proposal": str(path)}
         print("P1A_RENDERED", name, len(drawn), "source_environments", len(source_rows), flush=True)
     (OUTPUT / "seed-screen-input.json").write_text(json.dumps(screens))
-    encoded = scan(str(OUTPUT), str(REFERENCES), device="cpu")
+    if args.resume_encoder:
+        encoded = read(OUTPUT / "seed-decon-encoder-cpu.json")
+    else:
+        encoded = scan(str(OUTPUT), str(REFERENCES), device="cpu")
+    if sum(family["submitted"] for family in encoded["families"].values()) != len(screens):
+        raise ValueError("Encoder receipt has a different number of sources")
     flagged = set(encoded["flagged_seed_ids"])
     retrieval(str(OUTPUT), str(REFERENCES))
     heldout_ids, heldout_text = set(), set()

@@ -1,6 +1,7 @@
 # Copyright The Marin Authors
 # SPDX-License-Identifier: Apache-2.0
 
+import argparse
 import itertools
 import json
 import random
@@ -30,6 +31,9 @@ VARIANTS = ("direct comparison", "consistency check", "two-step derivation", "mu
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--resume-encoder", action="store_true")
+    args = parser.parse_args()
     rng = random.Random(18802)
     p0 = json.loads((ROOT / "p0/chat-v1/p0-report.json").read_text())["families"]
     candidates = {}
@@ -62,7 +66,13 @@ def main():
             seeds.append({"id": identity, "family": family.name, "repair": False, "repository": None, "text": seed})
         candidates[family.name] = family_candidates
     (OUT / "seed-screen-input.json").write_text(json.dumps(seeds))
-    flagged = set(scan(str(OUT), str(REFERENCES), device="cpu")["flagged_seed_ids"])
+    if args.resume_encoder:
+        encoder = json.loads((OUT / "seed-decon-encoder-cpu.json").read_text())
+    else:
+        encoder = scan(str(OUT), str(REFERENCES), device="cpu")
+    if sum(family["submitted"] for family in encoder["families"].values()) != len(seeds):
+        raise ValueError("Encoder receipt has a different number of sources")
+    flagged = set(encoder["flagged_seed_ids"])
     retrieval(str(OUT), str(REFERENCES))
     counts = {}
     for family, rows in candidates.items():

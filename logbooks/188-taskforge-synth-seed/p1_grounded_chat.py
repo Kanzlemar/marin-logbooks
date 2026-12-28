@@ -175,13 +175,13 @@ def wikipedia_facts():
     return tuple(found.values())
 
 
-def research_papers():
+def research_papers(*, limit=LIMIT, subject="physics:astro-ph", exclude=()):
     recent = date.today() - timedelta(days=42)
     if recent < date(2026, 7, 1):
         recent = date(2026, 7, 1)
-    base = {"verb": "ListRecords", "metadataPrefix": "arXiv", "set": "physics:astro-ph", "from": recent.isoformat()}
+    base = {"verb": "ListRecords", "metadataPrefix": "arXiv", "set": subject, "from": recent.isoformat()}
     papers = {}
-    used = {paper[0].split("v")[0] for paper in PAPERS}
+    used = {paper[0].split("v")[0] for paper in PAPERS} | set(exclude)
     for _ in range(18):
         tree = ET.fromstring(fetch("https://oaipmh.arxiv.org/oai", base))
         if (error := tree.find("{*}error")) is not None:
@@ -217,7 +217,7 @@ def research_papers():
                 "Interpret one stated numerical result in its measurement context "
                 "and identify what the evidence cannot determine.",
             )
-            if len(papers) >= LIMIT:
+            if len(papers) >= limit:
                 return tuple(papers.values())
         token = tree.findtext(".//{*}resumptionToken")
         if not token:
@@ -242,7 +242,7 @@ def main():
     else:
         papers = research_papers()
         print("P1_GROUNDED_SOURCE_COUNT", args.family, len(papers), flush=True)
-        write_papers(out, refs, papers, start_rank=101)
+        write_papers(out / args.family, refs, papers, start_rank=101)
 
 
 if __name__ == "__main__":

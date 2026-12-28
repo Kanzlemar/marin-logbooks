@@ -59,6 +59,14 @@ def record(entry: dict) -> dict:
     rounds = [item for item in persisted["evidence"] if item["task_digest"] == submission.digest]
     task = submission.task
     difficulty = workpiece.difficulty
+    if difficulty is not None:
+        labels = {
+            **task.labels,
+            "taskforge.counterpart_pass_rate": str(difficulty.counterpart_pass_rate),
+            "taskforge.difficulty_band": difficulty.band.name,
+            "taskforge.difficulty_trials": str(difficulty.measured_trials),
+        }
+        task = task.model_copy(update={"labels": labels})
     if (judge := judge_spec(task.grader)) is not None:
         if not isinstance(task.grader, VerifyitGrader) or task.grader.placement is not None:
             raise ValueError(f"Expected a host judge for {workpiece.id}")

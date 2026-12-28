@@ -43,6 +43,7 @@ def groups(root, phase, families):
             samples = (root / "p1/agentic-seeds-v1" / family,)
         else:
             samples = (
+                root / "p1/chat-specialized-v1" / family,
                 root / "p1/chat-supplement-v2" / family,
                 root / "p1/chat-supplement-v1" / family,
                 root / "p1/chat-briefs-v1" / family,
@@ -71,8 +72,11 @@ def main():
     parser.add_argument("--phase", choices=("agentic", "chat"), required=True)
     parser.add_argument("--families", nargs="+")
     parser.add_argument("--prepare", action="store_true")
+    parser.add_argument("--chat-concurrency", type=int, default=12)
     parser.add_argument("--wave", help="Unique label for a subset of the phase families")
     args = parser.parse_args()
+    if args.chat_concurrency < 1:
+        parser.error("Chat concurrency must be positive")
     root = StoragePath(args.root)
     expected = AGENTIC if args.phase == "agentic" else CHAT
     families = tuple(args.families) if args.families else expected
@@ -99,6 +103,7 @@ def main():
                 False,
                 stage="p1",
                 wave=args.wave,
+                chat_concurrency=args.chat_concurrency,
             )
         )
 

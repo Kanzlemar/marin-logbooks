@@ -185,7 +185,19 @@ async def sample_sandboxes(output, stop, resume_held, cohort_name):
 
 
 async def drive(
-    root, output, groups, work, phase, prepare, resume_held, cohort_name, recovery, *, stage="p0", wave=None
+    root,
+    output,
+    groups,
+    work,
+    phase,
+    prepare,
+    resume_held,
+    cohort_name,
+    recovery,
+    *,
+    stage="p0",
+    wave=None,
+    chat_concurrency=None,
 ):
     if stage == "p0" and phase == "agentic" and not prepare and not resume_held:
         await transport(root)
@@ -246,7 +258,8 @@ async def drive(
             if image:
                 pool, concurrency = "12", "2"
             else:
-                pool, concurrency = ("72", "12") if stage == "p1" else ("48", "8")
+                width = chat_concurrency or (12 if stage == "p1" else 8)
+                pool, concurrency = str(6 * width), str(width)
             started = time.time()
             driver = await asyncio.create_subprocess_exec(
                 sys.executable,
