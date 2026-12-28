@@ -33,6 +33,7 @@ class VerifiedExport:
 
 
 VERIFIED_EXPORTS = {
+    "16cef26287dd8470c5b63056f8ca317f1a4da6094da616533b0bc34218751a8f": VerifiedExport("trace28-anchor", 32),
     "5cdea075aff9f15fa9bc6f26088088e06e1ef0b79eb27137c993f97cfadca359": VerifiedExport("trace28-rate", 32),
     "356dc872d81840adaff73515256a7f2d96763c55c2714a06f60b9b2edbb60421": VerifiedExport("trace28-search", 32),
     "4075f712b13591b0a996c934f803d2ebdbdedb97c525bce54ad9b3459c3bd70a": VerifiedExport("trace28-mixed", 32),
