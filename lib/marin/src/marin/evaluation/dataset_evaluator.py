@@ -241,7 +241,7 @@ class DatasetEvaluator:
             ),
             egress_allow=config.deployment.egress(),
             container_profile=worker_container_profile(config.deployment),
-            timeout=Duration.from_seconds(WORKER_TIMEOUT),
+            timeout=None,
             max_retries_failure=0,
             tags=job_pb2.JobTags(category=JobCategory.EVALUATION),
         )

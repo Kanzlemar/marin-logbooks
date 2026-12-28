@@ -1,0 +1,14 @@
+# Unlabeled tb2-gap Workstream 2 ablation: identical to marin-2026-12-10 tb2 in every parameter
+# (model Mochi-SFT2-step404731 at T=0.6/top_p=0.95, Terminus 2, 89x3=267 trials, 131k context,
+# 32,768 max output, concurrency 16, Daytona declarative, #10197 scoring) EXCEPT ONE variable:
+# agent_timeout_clock: tool removes total_turn_timeout and enforces each package's own
+# agent_timeout on cumulative tool/environment time (excluding model inference latency).
+evaluations:
+  tb2-tool-clock:
+    benchmark: terminal-bench-2.1
+    protocol: full-context
+    run:
+      agent_timeout_clock: tool
+      concurrency: 16
+      task_machine:
+        image_build: declarative
