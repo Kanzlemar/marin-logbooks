@@ -100,3 +100,16 @@ def test_adaptive_requests_follow_text_even_when_identifiers_suggest_different_d
     assert code["messages"][0]["role"] == "system"
     assert code["messages"][-1]["content"] == questions[-1].question
     assert "logit_bias" not in code
+
+
+def test_replication_uses_next_two_blocks_and_fresh_algorithmic_prompts():
+    source = [gsm_transfer.GsmCase(str(i), i, f"question {i}", "0") for i in range(1200)]
+    cases, problems, panel = trace_eval.replication_panel(source)
+    earlier = gsm_transfer.select_cases(source, count=512)
+    assert sorted(earlier + cases, key=lambda c: c.source_index) == gsm_transfer.select_cases(source, count=1024)
+    assert {family: sum(p.family == family for p in problems) for family in ("loop", "packing", "ordering")} == {
+        "loop": 192,
+        "packing": 192,
+        "ordering": 192,
+    }
+    assert trace_eval.prompted(panel, "checked").name == "replication-checked"

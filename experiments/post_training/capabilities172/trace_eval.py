@@ -214,6 +214,26 @@ def confirmation_panel(source: list[gsm_transfer.GsmCase]):
     return cases, problems, second
 
 
+def replication_panel(source: list[gsm_transfer.GsmCase]):
+    """Use the next two ranked blocks and independent synthetic draws, disjoint from both prior panels."""
+    first = compact_general.panel(gsm_transfer.select_cases(source), compact_general.algorithmic(), "plain")
+    _, _, second = confirmation_panel(source)
+    prior = {t.id for t in (*first.tasks, *second.tasks)}
+    cases = [c for c in gsm_transfer.select_cases(source, count=1024) if c.case_id not in prior]
+    problems = [
+        replace(p, id=f"replicate-{block}-{p.id}")
+        for block in ("a", "b")
+        for p in compact_general.algorithmic(f"trace28-replicate-{block}")
+    ]
+    panel = replace(compact_general.panel(cases, problems, "plain"), name="replication-plain")
+    tasks = (*first.tasks, *second.tasks, *panel.tasks)
+    if len(cases) != 512 or len(panel.tasks) != 1088 or len({t.id for t in tasks}) != len(tasks):
+        raise ValueError("Missing or repeated replication identifiers")
+    if len({t.messages[0]["content"] for t in tasks}) != len(tasks):
+        raise ValueError("Repeated replication questions")
+    return cases, problems, panel
+
+
 @click.command()
 @click.argument("directory", type=click.Path(path_type=Path))
 @click.option("--endpoint", required=True)
@@ -228,7 +248,7 @@ def confirmation_panel(source: list[gsm_transfer.GsmCase]):
 )
 @click.option("--gsm", type=click.Path(exists=True, path_type=Path), required=True)
 @click.option("--tokenizer", type=click.Path(exists=True, path_type=Path), required=True)
-@click.option("--split", type=click.Choice(["original", "confirmation"]), default="original")
+@click.option("--split", type=click.Choice(["original", "confirmation", "replication"]), default="original")
 @click.option("--mode", type=click.Choice(["preview", "collect", "report", "seal"]), required=True)
 @click.option("--workers", type=click.IntRange(1, 96), default=64)
 def main(
@@ -244,13 +264,15 @@ def main(
     workers: int,
 ) -> None:
     """Collect one condition and report matched cost and first-answer accuracy."""
-    if split == "confirmation":
+    if split == "replication":
+        cases, problems, original = replication_panel(evaluation.gsm_source(gsm))
+    elif split == "confirmation":
         cases, problems, original = confirmation_panel(evaluation.gsm_source(gsm))
     else:
         cases, problems = evaluation.gsm_cases(gsm), compact_general.algorithmic()
         original = compact_general.panel(cases, problems, "plain")
-    if mode == "seal" and (receipt or condition != "plain" or split != "confirmation" or baseline):
-        raise click.UsageError("Only seal the unprompted confirmation release")
+    if mode == "seal" and (receipt or condition != "plain" or split == "original" or baseline):
+        raise click.UsageError("Only seal the unprompted held-out release")
     if mode in {"collect", "report"} and not baseline:
         raise click.UsageError("Supply --baseline for a comparison")
     if baseline:
@@ -267,7 +289,10 @@ def main(
     click.echo(f"{panel.name} {len(panel.tasks)} {client._panel_identity(panel.tasks, binding, panel.budget, endpoint)}")
     cached = {}
     collect_panel = panel
-    if condition in ADAPTIVE_STYLES and split == "original":
+    has_prior = any((directory / f"general-{style}.jsonl").exists() for style in ("plain", "cue"))
+    if condition in ADAPTIVE_STYLES and split == "original" and has_prior:
+        if (directory / f"{panel.name}.jsonl").exists():
+            raise ValueError("Conflicting fresh and cached development records")
         cached, collect_panel = reuse_requests(directory, original, panel, binding, endpoint)
         click.echo(f"Reusing {len(cached)} verified requests and collecting {len(collect_panel.tasks)}")
     if mode == "preview":

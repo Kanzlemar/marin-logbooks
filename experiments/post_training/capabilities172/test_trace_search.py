@@ -30,3 +30,17 @@ def test_practice_search_against_exhaustive_candidates():
         }
         assert len(expected) == int(answer)
         assert set(re.findall(rf"\b[A-Z]{{{len(labels)}}}\b", reason)) == expected
+
+
+def test_layers_keep_the_exhaustively_checked_questions_and_totals():
+    listed = trace_search.examples(256)
+    layers = trace_search.examples(256, trace_search.Counting.LAYERS)
+    assert [(q, a) for q, _, a in listed] == [(q, a) for q, _, a in layers]
+    assert layers[::2] == listed[::2]
+
+
+def test_prefix_merging_retains_a_one_step_block_then_releases_it():
+    working, total = trace_search.prefix_layers({"A": set(), "B": set(), "C": set(), "D": {"C"}}, "A", "B")
+    assert "2: AC:1 AC!B:1 BC:1 BC!A:1 CD:1" in working
+    assert "3: ABC:2 ACD:2 ACD!B:1 BCD:2 BCD!A:1" in working
+    assert total == "6"

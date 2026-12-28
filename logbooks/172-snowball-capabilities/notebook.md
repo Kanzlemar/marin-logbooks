@@ -3515,3 +3515,16 @@ uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval 
 ```
 
 The original confirmation remains a failed result. Retire it from model selection. For a new candidate use the next two blocks in the original GSM8K ranking, 512 questions total, and 192 new questions per algorithmic family from seeds `trace28-replicate-a` and `trace28-replicate-b`. Score this 1,088-question panel once against its own release baseline. No question or identifier may overlap either previous panel. Preserve the same two threefold thresholds and require no loss overall or in GSM8K or Python. Report per-family results and jointly solved costs separately.
+
+## 2026-12-28 Count equivalent prefixes instead of listing complete orders
+
+Test whether a compact dynamic program can recover ordering accuracy. The `layers` training arm changes the worked solutions for the 256 ordering exercises in `selective`. At each depth, combine prefixes that use the same letters and impose the same one-step exclusion. This retains all information needed to choose the next letter. Sum the counts of prefixes that reach the same state.
+
+An independent enumeration checks all 256 totals. A byte comparison after removing just those reasoning fields verified that all 1,024 questions, answers, positions and the other 768 solutions match the previous training file. The release initialization, header policy, 32 updates, learning rate and frozen `checked` rule stay fixed. Preflight verified the loss masks and found 365,790 supervised tokens and a maximum sequence length of 1,181. The training file SHA-256 is `483ac88f6c16b811a8b65b75f362e1e1c7cd532f960e2313a87c13ba9805aba9`. Lint, type checks and 36 tests passed.
+
+```bash
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_sft preflight --arm layers --practice scratch/compact27/base
+bash experiments/post_training/capabilities172/run_compact.sh layers preview 483ac88f6c16b811a8b65b75f362e1e1c7cd532f960e2313a87c13ba9805aba9
+```
+
+Collect all 544 development requests afresh on the new model. Check the same quality and cost thresholds and inspect ordering accuracy before committing to replication. The new panel preview confirmed 1,088 distinct identifiers and questions with no overlap with either previous panel. No responses were collected for the preview.

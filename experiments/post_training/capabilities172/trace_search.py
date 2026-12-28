@@ -5,6 +5,8 @@
 
 import itertools
 import random
+from collections import Counter
+from enum import StrEnum
 
 Example = tuple[str, str, str]
 
@@ -49,7 +51,38 @@ def _projects(rng: random.Random, index: int) -> Example:
     return question + " Give only the integer.", "\n".join(lines), answer
 
 
-def _orders(rng: random.Random, index: int) -> Example:
+class Counting(StrEnum):
+    LIST = "list"
+    LAYERS = "layers"
+
+
+def prefix_layers(parents: dict[str, set[str]], a: str, b: str) -> tuple[str, str]:
+    """Count equivalent prefixes by their used set and any temporary exclusion."""
+    lines = [
+        "Count prefixes by sorted used set. !X blocks X on the next step only. Merge equal states by adding counts.",
+        "Needs: " + ", ".join(f"{v}<-{''.join(sorted(req))}" for v, req in parents.items() if req),
+        f"Add any unused letter with all needs met and no block. Separate {a} and {b}.",
+    ]
+    opposite = {a: b, b: a}
+    states = Counter({("", ""): 1})
+    for depth in range(1, len(parents) + 1):
+        layer: Counter[tuple[str, str]] = Counter()
+        for (used, block), count in states.items():
+            for v, required in parents.items():
+                if v in used or v == block or not required.issubset(used):
+                    continue
+                neighbor = opposite.get(v, "")
+                new_block = "" if neighbor in used else neighbor
+                layer["".join(sorted(used + v)), new_block] += count
+        states = layer
+        entries = [f"{used}{'!' + block if block else ''}:{n}" for (used, block), n in sorted(states.items())]
+        lines.append(f"{depth}: " + (" ".join(entries) or "none"))
+    answer = str(states.total())
+    lines.append(f"Total {answer}.")
+    return "\n".join(lines), answer
+
+
+def _orders(rng: random.Random, index: int, method: Counting) -> Example:
     n = rng.choice([5, 7])
     labels = sorted(rng.sample("GHJKLMNPQRSTUVWX", n))
     order = rng.sample(labels, n)
@@ -68,6 +101,10 @@ def _orders(rng: random.Random, index: int) -> Example:
             f"put {rules}. Books {a} and {b} must have a gap of at least one book. Count the valid orders."
         )
     parents = {v: {u for u, w in edges if w == v} for v in labels}
+
+    if method == Counting.LAYERS:
+        working, answer = prefix_layers(parents, a, b)
+        return question + " Give only the integer.", working, answer
 
     def visit(prefix: str) -> list[str]:
         if len(prefix) == n:
@@ -90,17 +127,26 @@ def _orders(rng: random.Random, index: int) -> Example:
     return question + " Give only the integer.", "\n".join(lines), answer
 
 
-def examples(per_family: int) -> list[Example]:
+def examples(per_family: int, method: Counting = Counting.LIST) -> list[Example]:
     """Build a balanced set with compact, independently reproducible worked solutions."""
     rng = random.Random("search28-examples")
     rows = []
     seen = set()
     for i in range(per_family):
-        for generate in (_projects, _orders):
-            while True:
-                item = generate(rng, i)
-                if item[0] not in seen and len(item[1]) <= 1300:
-                    break
-            seen.add(item[0])
-            rows.append(item)
+        project = _projects(rng, i)
+        while project[0] in seen or len(project[1]) > 1300:
+            project = _projects(rng, i)
+        seen.add(project[0])
+        rows.append(project)
+        # Apply the original length filter to the list format for both arms.
+        while True:
+            state = rng.getstate()
+            item = _orders(rng, i, Counting.LIST)
+            if item[0] not in seen and len(item[1]) <= 1300:
+                break
+        if method == Counting.LAYERS:
+            rng.setstate(state)
+            item = _orders(rng, i, method)
+        seen.add(item[0])
+        rows.append(item)
     return rows
