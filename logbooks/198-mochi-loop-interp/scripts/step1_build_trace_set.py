@@ -376,8 +376,11 @@ def scan_benchmark(
         else:
             audit_label = verdict.get("final_label") if verdict else None
             max_small_run = max_exact_periodic_run(resp_ids, max_period=1024)
-            # Pure rambling loop candidate (LLM-judged rambling_loop, no verbatim periodic repeat).
-            if audit_label == "rambling_loop" and max_small_run < 32 and len(prompt_ids) + 512 <= max_eval_len:
+            # Pure rambling loop candidate (LLM-judged rambling_loop, OR length-stopped non-verbatim fallback).
+            is_rambling = (audit_label == "rambling_loop") or (
+                not verdicts_by_uid and stop_reason == "length" and not passed and len(resp_ids) >= 4096
+            )
+            if is_rambling and max_small_run < 32 and len(prompt_ids) + 512 <= max_eval_len:
                 eval_len = min(len(prompt_ids) + len(resp_ids), max_eval_len)
                 rambling_candidates.append(
                     {
@@ -614,15 +617,23 @@ def main() -> int:
     print(f"Downloading tokenizer from {MOCHI_SFT2_HF_S3} -> {tok_dir}", file=sys.stderr, flush=True)
     tokenizer = _download_tokenizer(MOCHI_SFT2_HF_S3, tok_dir)
 
-    print(f"Loading #115 stage2 verdicts from {STAGE2_VERDICTS_S3}", file=sys.stderr, flush=True)
-    verdicts_raw = gzip.decompress(_read_s3_bytes(STAGE2_VERDICTS_S3)).decode("utf-8")
+    print(f"Checking #115 stage2 verdicts at {STAGE2_VERDICTS_S3}", file=sys.stderr, flush=True)
     verdicts_by_uid: dict[str, dict[str, Any]] = {}
-    for line in verdicts_raw.splitlines():
-        if not line.strip():
-            continue
-        obj = json.loads(line)
-        verdicts_by_uid[obj["uid"]] = obj
-    print(f"Loaded {len(verdicts_by_uid)} #115 LLM verdicts for mochi_sft2", file=sys.stderr, flush=True)
+    try:
+        verdicts_raw = gzip.decompress(_read_s3_bytes(STAGE2_VERDICTS_S3)).decode("utf-8")
+        for line in verdicts_raw.splitlines():
+            if not line.strip():
+                continue
+            obj = json.loads(line)
+            verdicts_by_uid[obj["uid"]] = obj
+        print(f"Loaded {len(verdicts_by_uid)} #115 LLM verdicts for mochi_sft2", file=sys.stderr, flush=True)
+    except FileNotFoundError:
+        print(f"Stage2 verdicts not found at {STAGE2_VERDICTS_S3}; checking parent dir...", file=sys.stderr, flush=True)
+        try:
+            fs_audit, p_audit = fs_factory.url_to_fs("s3://marin-us-east-02a/marin/experiments/mochi-loop-audit")
+            print(f"Audit dir listing: {fs_audit.ls(p_audit)[:20]}", file=sys.stderr, flush=True)
+        except Exception as exc:
+            print(f"Audit dir listing unavailable ({exc}); continuing with exact token-level detection.", file=sys.stderr, flush=True)
 
     bench_results: list[dict[str, Any]] = []
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.workers) as pool:
