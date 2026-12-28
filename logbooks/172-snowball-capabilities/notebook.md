@@ -3269,3 +3269,29 @@ The [mixed coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-trace28-train-
 bash experiments/post_training/capabilities172/serve_transfer.sh --any-region trace28-mixed scratch/trace28/mixed.manifest
 uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/mixed --endpoint ih172-trace28-mixed-any --receipt scratch/trace28/mixed.manifest --condition plain --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --baseline scratch/compact27/base ih172-compact27-base-any --mode collect
 ```
+
+## 2026-12-28 The mixed model solved 31 more questions but saved only 11 percent
+
+The [mixed checkpoint](#2026-12-28-the-mixed-checkpoint-passed-verification) solved 381 of 544 using the original prompts. It gained 36 answers and lost five against the release. Of those gains, 31 were questions on which the release reached the generation limit. The accuracy gain was 5.7 percentage points (paired 95% interval 3.7 to 7.9). All responses included reasoning. Total generation fell from 1,103,619 to 978,589 tokens with the same 52,778 input tokens. Reasoning fell 11.0% to 975,717 tokens. The mean reduction was 223 tokens per question (paired 95% interval 186 to 259). On 345 jointly correct questions, reasoning fell 25.0% from 331,241 to 248,590.
+
+| Family | Release correct | Mixed correct | Mixed reasoning | Mixed at limit |
+| --- | ---: | ---: | ---: | ---: |
+| GSM8K | 244 | 245 | 81,550 | 0 |
+| Python | 95 | 96 | 160,233 | 0 |
+| Packing | 4 | 24 | 371,143 | 71 |
+| Ordering | 7 | 16 | 362,791 | 77 |
+
+The five [demonstration turns](#2026-12-28-prior-turns-reduced-output-but-added-more-input) brought reasoning to 850,301 and total generation to 854,758, with 292,682 prompt tokens. They solved 364 (225 GSM8K, 96 Python, 23 packing and 20 ordering) with 132 unfinished. Neither policy qualifies for confirmation.
+
+## 2026-12-28 Can compact search examples address the remaining cost?
+
+Packing and ordering consumed 733,934 reasoning tokens on the unprompted mixed model. At unchanged arithmetic and Python cost, these two families must fit into 123,820 reasoning tokens combined. Replace only the 512 discrete examples in the mixed run. Teach 256 project or upgrade selection problems by tracking the best gains at increasing costs and dropping dominated states. Teach 256 book or talk order problems by enumerating valid extensions grouped by first letter. Verify each answer independently by exhaustive search. Keep solutions under 1,301 characters. Preflight verified 1,024 masks with 361,745 supervised tokens, longest input plus response 1,181 tokens. The other 512 examples retain the same content and positions. The initializer, learning rate, schedule and update count stay fixed.
+
+This deliberately trains on related search algorithms after seeing the development results. The evaluation uses different questions, labels and wording, with six objects for ordering versus five or seven in training. Even confirmation would test related problem structures. This cannot establish generalization to unfamiliar algorithms.
+
+```bash
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_sft preflight --arm search --practice scratch/compact27/base
+bash experiments/post_training/capabilities172/run_compact.sh search preview e0458a981fcb3590e553b3594ed259aa8d0fbec08171787f2ba3258daeb677eb
+```
+
+Use `submit` in place of `preview` for the batch run. Check both jobs, all 32 losses and the step-31 export as before.
