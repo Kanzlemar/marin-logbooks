@@ -443,3 +443,27 @@ uv run --no-sync python -m logbooks.182-mochi-longppl.controlled analyze \
 The analysis output has SHA256 `e5d67e9396f4d2f988c9a72bdd164a8fc0cb2be3fd5f1fe6acdb38dab0f706d6`.
 
 **397B failure.** `lp182-q397-rno-1` prepared 650 controls, 288 book trials and 189 code trials and downloaded the pinned weights. The isolated environment installed `vllm==0.34.0` with `torch==2.14.0+cpu`. Importing the vLLM CUDA extension failed with `ImportError: libcudart.so.13: cannot open shared object file` before scoring. The score prefix contained no 397B outputs. The 397B difficulty comparison and three-model common-target analysis remain unmeasured. No retry was launched. A future attempt should pin a compatible CUDA build of PyTorch and verify the vLLM import and CUDA availability before downloading weights.
+
+### Corrected CUDA worker for the 397B evaluation
+
+The original isolated install selected CPU PyTorch. For `lp182-q397-rno-2`, the scorer builds its own Python 3.12 environment with the cu130 PyTorch index, `torch==2.14.0+cu130`, upstream `vllm==0.34.0`, Marin’s CUDA 13.0 compiler bootstrap and FlashInfer Python and cubin packages at 0.7.3. A separate process imports the vLLM CUDA backend and runs a small reduction on each of eight visible devices before the parent fetches the model. The model revision, prompts, per-token scoring, graph capture and compilation settings are unchanged.
+
+The Linux x86-64 resolution selected the expected CUDA runtime. On a local ARM GB10, the same isolated setup imported vLLM and completed a GPU reduction. The eight-device check then correctly refused to continue with only one GPU visible. All 22 offline #182 tests passed. These checks leave the H100 execution and short scoring parity check to the run.
+
+From a clean checkout of this revision, with `root` pointing at the local Marin CLI checkout and `prefix` set to the same East 2A Marin store as `launch.PREFIX`, the one authorized 397B attempt uses
+
+```bash
+uv run --project "$root" --no-sync iris --cluster=marin job run --no-wait --enable-extra-resources \
+  --target-cluster cw-rno2a --tracking-category evaluation \
+  --tracking-gh-issue https://github.com/marin-community/marin-logbooks/issues/182 \
+  --description "Compare Qwen3.5 397B FP8 with Mochi on exact continuations and evidence controls" \
+  --secret-behavior isolate -e MARIN_PREFIX "$prefix" --job-name lp182-q397-rno-2 \
+  --cpu 64 --memory 1100GB --disk 1200GB --gpu H100x8 --extra gpu --timeout 21600 \
+  -e TOKENIZERS_PARALLELISM false -e PYTHONUNBUFFERED 1 -e TRITON_CACHE_DIR /tmp/lp182-triton \
+  -e TRITON_HOME /tmp/lp182-cg-triton -e HF_HOME /tmp/lp182-hf -e HF_HUB_DOWNLOAD_TIMEOUT 300 \
+  -e HF_HUB_ETAG_TIMEOUT 60 -e VLLM_WORKER_MULTIPROC_METHOD spawn \
+  -- python -m logbooks.182-mochi-longppl.large_qwen \
+  --controls "$prefix/experiments/lp182/corpus/controls-eed53ffd.jsonl.gz" --job lp182-q397-rno-2
+```
+
+Expect `lp182-q397-rno-2-{controls,b,c}.jsonl` in the original score directory. The verified 35B and Mochi files remain fixed.

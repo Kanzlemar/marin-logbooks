@@ -13,6 +13,7 @@ from pathlib import Path
 import numpy as np
 
 MAX_LEN = 262144
+TP_SIZE = 8
 
 
 def decode(output, prompt: list[int], target: list[int]) -> tuple[list[float], list[int]]:
@@ -38,13 +39,37 @@ def main():
     from vllm import LLM, SamplingParams  # noqa: PLC0415 - isolated GPU worker only
 
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("model")
-    parser.add_argument("plan", type=Path)
-    parser.add_argument("result", type=Path)
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("check")
+    score = commands.add_parser("score")
+    score.add_argument("model")
+    score.add_argument("plan", type=Path)
+    score.add_argument("result", type=Path)
     args = parser.parse_args()
+    if args.command == "check":
+        import torch  # noqa: PLC0415 - isolated GPU worker only
+        from vllm.platforms import current_platform  # noqa: PLC0415 - isolated GPU worker only
+
+        print(
+            "worker torch",
+            torch.__version__,
+            "CUDA",
+            torch.version.cuda,
+            "devices",
+            torch.cuda.device_count(),
+            flush=True,
+        )
+        if not current_platform.is_cuda() or not torch.cuda.is_available() or torch.cuda.device_count() != TP_SIZE:
+            raise RuntimeError(f"Expected {TP_SIZE} CUDA devices for Qwen scoring")
+        for rank in range(TP_SIZE):
+            if torch.ones(16, device=f"cuda:{rank}").sum().item() != 16:
+                raise RuntimeError(f"CUDA check failed on device {rank}")
+        print("verified vLLM and CUDA on all ranks", flush=True)
+        return
+
     engine = LLM(
         model=args.model,
-        tensor_parallel_size=8,
+        tensor_parallel_size=TP_SIZE,
         max_model_len=MAX_LEN,
         language_model_only=True,
         skip_tokenizer_init=True,

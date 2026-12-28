@@ -12,6 +12,13 @@ from tempfile import TemporaryDirectory
 
 import numpy as np
 from huggingface_hub import snapshot_download
+from marin.inference.vllm_release_schema import CUDA_TOOLCHAIN_VERSION_BY_BACKEND
+from marin.inference.vllm_server import (
+    _CUDA_EXEC,
+    _CUDA_NVCC_BOOTSTRAP,
+    _CUDA_TOOLCHAIN_PACKAGES,
+    _FLASHINFER_CUBIN_INDEX,
+)
 from rigging.filesystem.buckets import filesystem_for
 from transformers import PreTrainedTokenizerFast
 
@@ -23,6 +30,35 @@ REPO = "Qwen/Qwen3.5-397B-A17B-FP8"
 REVISION = "ea5b4f81096f3901c91dea97f81324302495781d"
 CHECKPOINT = f"{REPO}@{REVISION}"
 CONDITIONS = ("4k", "64k", "full")
+TORCH_BACKEND = "cu130"
+FLASHINFER_VERSION = "0.7.3"
+
+
+def worker_command(directory: Path) -> list[str]:
+    """Install an isolated CUDA worker and use Marin's nvcc setup for both invocations."""
+    python = directory / "bin" / "python"
+    subprocess.run(["uv", "venv", "--python", "3.12", str(directory)], check=True)
+    install = ["uv", "pip", "install", "--python", str(python)]
+    toolkit = CUDA_TOOLCHAIN_VERSION_BY_BACKEND[TORCH_BACKEND]
+    subprocess.run(
+        [
+            *install,
+            "--torch-backend",
+            TORCH_BACKEND,
+            f"torch==2.14.0+{TORCH_BACKEND}",
+            "vllm==0.34.0",
+            f"flashinfer-python=={FLASHINFER_VERSION}",
+            *(f"{package}=={toolkit}" for package in _CUDA_TOOLCHAIN_PACKAGES),
+        ],
+        check=True,
+    )
+    # Install kernels once before eight ranks contend for the same downloads.
+    subprocess.run(
+        [*install, "--no-deps", "--find-links", _FLASHINFER_CUBIN_INDEX, f"flashinfer-cubin=={FLASHINFER_VERSION}"],
+        check=True,
+    )
+    worker = Path(__file__).with_name("qwen_worker.py")
+    return [str(python), "-I", "-c", _CUDA_NVCC_BOOTSTRAP + _CUDA_EXEC, str(python), "-I", str(worker)]
 
 
 def prepare(path: str, tokenizer, conditions: list[str] | None) -> tuple[str, list]:
@@ -74,15 +110,16 @@ def publish(out: str, digest: str, trials: list, pairs: list) -> None:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--controls", required=True)
-    parser.add_argument("--worker-python", required=True)
     parser.add_argument("--job", required=True)
     args = parser.parse_args()
-    tokenizer = PreTrainedTokenizerFast.from_pretrained(REPO, revision=REVISION)
-    tokenizer.backend_tokenizer.normalizer = None
-    panels = {"controls": prepare(args.controls, tokenizer, None)}
-    for label, stem in PANELS.items():
-        panels[label] = prepare(f"{PREFIX}/experiments/cg169/corpus/{stem}.jsonl.gz", tokenizer, list(CONDITIONS))
     with TemporaryDirectory() as temp:
+        worker = worker_command(Path(temp) / "venv")
+        subprocess.run([*worker, "check"], check=True)
+        tokenizer = PreTrainedTokenizerFast.from_pretrained(REPO, revision=REVISION)
+        tokenizer.backend_tokenizer.normalizer = None
+        panels = {"controls": prepare(args.controls, tokenizer, None)}
+        for label, stem in PANELS.items():
+            panels[label] = prepare(f"{PREFIX}/experiments/cg169/corpus/{stem}.jsonl.gz", tokenizer, list(CONDITIONS))
         plan = Path(temp) / "inputs"
         scores = Path(temp) / "scores"
         with plan.open("x") as stream:
@@ -93,8 +130,7 @@ def main():
             REPO, revision=REVISION, allow_patterns=["*.safetensors", "*.json", "*.txt", "*.jinja"]
         )
         print("loaded snapshot", CHECKPOINT, flush=True)
-        worker = Path(__file__).with_name("qwen_worker.py")
-        process = subprocess.run([args.worker_python, "-I", worker, model, plan, scores], check=False)
+        process = subprocess.run([*worker, "score", model, plan, scores], check=False)
         if scores.exists():
             lines = scores.read_text().splitlines()
             for label, (digest, trials) in panels.items():
