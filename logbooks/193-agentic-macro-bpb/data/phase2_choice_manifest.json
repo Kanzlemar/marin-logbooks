@@ -1,0 +1,224 @@
+{
+  "contam_index": "s3://marin-us-east-02a/marin/analysis/contam_report/sft_1005_update_2026_12_08/index.npz",
+  "contam_index_digest": "47845b3fa42b12fbf25b41a565bd1af2",
+  "domains": {
+    "browsing_search": {
+      "build_seconds": 23.2,
+      "contam_evals": {},
+      "decisive_questions": 300,
+      "distractor_tier_counts": {
+        "easy_domain": 1993,
+        "hard_domain": 1200,
+        "near_miss": 581,
+        "same_trace": 726
+      },
+      "domain": "browsing_search",
+      "dropped_contam": 0,
+      "dropped_parse": 0,
+      "dropped_short": 0,
+      "mean_choices": 16.0,
+      "mean_prefix_tokens": 7282.7,
+      "nondecisive_questions": 0,
+      "passed_traces_pool": 500,
+      "split_counts_decisive": {
+        "dev": 150,
+        "held_out": 150
+      },
+      "trunc_paired_questions": 183,
+      "turn_third_counts_decisive": {
+        "early": 108,
+        "late": 86,
+        "mid": 106
+      }
+    },
+    "long_context_retrieval": {
+      "build_seconds": 5.5,
+      "contam_evals": {},
+      "decisive_questions": 300,
+      "distractor_tier_counts": {
+        "easy_domain": 2433,
+        "hard_domain": 1200,
+        "near_miss": 489,
+        "same_trace": 378
+      },
+      "domain": "long_context_retrieval",
+      "dropped_contam": 0,
+      "dropped_parse": 0,
+      "dropped_short": 161,
+      "mean_choices": 16.0,
+      "mean_prefix_tokens": 2819.3,
+      "nondecisive_questions": 0,
+      "passed_traces_pool": 500,
+      "split_counts_decisive": {
+        "dev": 150,
+        "held_out": 150
+      },
+      "trunc_paired_questions": 23,
+      "turn_third_counts_decisive": {
+        "early": 210,
+        "late": 25,
+        "mid": 65
+      }
+    },
+    "math_code": {
+      "build_seconds": 11.8,
+      "contam_evals": {
+        "olympiadbench": 6
+      },
+      "decisive_questions": 300,
+      "distractor_tier_counts": {
+        "easy_domain": 2372,
+        "hard_domain": 1200,
+        "near_miss": 646,
+        "same_trace": 312
+      },
+      "domain": "math_code",
+      "dropped_contam": 6,
+      "dropped_parse": 1,
+      "dropped_short": 0,
+      "mean_choices": 16.0,
+      "mean_prefix_tokens": 4599.7,
+      "nondecisive_questions": 2,
+      "passed_traces_pool": 500,
+      "split_counts_decisive": {
+        "dev": 150,
+        "held_out": 150
+      },
+      "trunc_paired_questions": 123,
+      "turn_third_counts_decisive": {
+        "early": 144,
+        "late": 98,
+        "mid": 58
+      }
+    },
+    "swe_repair": {
+      "build_seconds": 79.1,
+      "contam_evals": {},
+      "decisive_questions": 300,
+      "distractor_tier_counts": {
+        "easy_domain": 1236,
+        "hard_domain": 1200,
+        "near_miss": 949,
+        "same_trace": 1220
+      },
+      "domain": "swe_repair",
+      "dropped_contam": 0,
+      "dropped_parse": 1,
+      "dropped_short": 0,
+      "mean_choices": 16.0,
+      "mean_prefix_tokens": 12098.8,
+      "nondecisive_questions": 7,
+      "passed_traces_pool": 500,
+      "split_counts_decisive": {
+        "dev": 150,
+        "held_out": 150
+      },
+      "trunc_paired_questions": 281,
+      "turn_third_counts_decisive": {
+        "early": 100,
+        "late": 100,
+        "mid": 100
+      }
+    },
+    "terminal": {
+      "build_seconds": 35.8,
+      "contam_evals": {},
+      "decisive_questions": 300,
+      "distractor_tier_counts": {
+        "easy_domain": 1338,
+        "hard_domain": 1200,
+        "near_miss": 837,
+        "same_trace": 1125
+      },
+      "domain": "terminal",
+      "dropped_contam": 0,
+      "dropped_parse": 0,
+      "dropped_short": 0,
+      "mean_choices": 16.0,
+      "mean_prefix_tokens": 11209.3,
+      "nondecisive_questions": 0,
+      "passed_traces_pool": 174,
+      "split_counts_decisive": {
+        "dev": 150,
+        "held_out": 150
+      },
+      "trunc_paired_questions": 256,
+      "turn_third_counts_decisive": {
+        "early": 111,
+        "late": 103,
+        "mid": 86
+      }
+    },
+    "tool_schemas": {
+      "build_seconds": 4.4,
+      "contam_evals": {},
+      "decisive_questions": 300,
+      "distractor_tier_counts": {
+        "easy_domain": 1671,
+        "hard_domain": 1200,
+        "near_miss": 653,
+        "same_trace": 976
+      },
+      "domain": "tool_schemas",
+      "dropped_contam": 0,
+      "dropped_parse": 0,
+      "dropped_short": 0,
+      "mean_choices": 16.0,
+      "mean_prefix_tokens": 1050.0,
+      "nondecisive_questions": 0,
+      "passed_traces_pool": 500,
+      "split_counts_decisive": {
+        "dev": 150,
+        "held_out": 150
+      },
+      "trunc_paired_questions": 5,
+      "turn_third_counts_decisive": {
+        "early": 100,
+        "late": 100,
+        "mid": 100
+      }
+    }
+  },
+  "files": {
+    "choices/browsing_search.parquet": {
+      "bytes": 8611573,
+      "rows": 300,
+      "sha256": "150c354a855e1374871005692189e73bb34b9fc85af38437fed9c610b5e00b0e"
+    },
+    "choices/long_context_retrieval.parquet": {
+      "bytes": 2847298,
+      "rows": 300,
+      "sha256": "6cf6e98d2dc1c7b5d131adf485a25c17ca71e54f7cc5fe938cd3c180fc0141d9"
+    },
+    "choices/math_code.parquet": {
+      "bytes": 4941906,
+      "rows": 302,
+      "sha256": "fe4fb02c0efd4463fb3625be7e3c758387e0d8a48d5b4142fd2c9731994de624"
+    },
+    "choices/swe_repair.parquet": {
+      "bytes": 10959264,
+      "rows": 307,
+      "sha256": "3dde70a7cdf1c00151d88e8409e19043b08ba164fd6e1e6db88c1a5579f289e0"
+    },
+    "choices/terminal.parquet": {
+      "bytes": 11396973,
+      "rows": 300,
+      "sha256": "5888028b9896d99abacaf2ad09cc21546ae2bf575ad8dad00748e1db6d1b6aa7"
+    },
+    "choices/tool_schemas.parquet": {
+      "bytes": 2535096,
+      "rows": 300,
+      "sha256": "0f54d1056427e2d12051257e40fc85279c321d446811b676b17dd1144d6a3a1e"
+    }
+  },
+  "issue": "https://github.com/marin-community/marin-logbooks/issues/193",
+  "max_choice_prefix_tokens": 16384,
+  "num_distractors_target": 15,
+  "reference_policy": "unsloth/Muse-Spark-Open-816B-A42B-NVFP4",
+  "seed": 20261228,
+  "tokenizer": "marin-community/marin-tokenizer-tools@3f6879acdaf3dae7874b2d48c7d11b9d8c6faf09",
+  "total_build_seconds": 170.9,
+  "total_questions": 1809,
+  "trunc_prefix_tokens": 4096,
+  "version": "v2_phase2_choices"
+}
