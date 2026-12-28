@@ -5,6 +5,7 @@
 
 import argparse
 import json
+import os
 import subprocess
 from importlib import import_module
 from pathlib import Path
@@ -47,6 +48,7 @@ def worker_command(directory: Path) -> list[str]:
             TORCH_BACKEND,
             f"torch==2.14.0+{TORCH_BACKEND}",
             "vllm==0.34.0",
+            "ninja==1.13.2",
             f"flashinfer-python=={FLASHINFER_VERSION}",
             *(f"{package}=={toolkit}" for package in _CUDA_TOOLCHAIN_PACKAGES),
         ],
@@ -113,8 +115,11 @@ def main():
     parser.add_argument("--job", required=True)
     args = parser.parse_args()
     with TemporaryDirectory() as temp:
-        worker = worker_command(Path(temp) / "venv")
-        subprocess.run([*worker, "check"], check=True)
+        venv = Path(temp) / "venv"
+        worker = worker_command(venv)
+        # FlashInfer starts ninja by name, even when Python is invoked by absolute path.
+        env = dict(os.environ, VIRTUAL_ENV=str(venv), PATH=os.pathsep.join((str(venv / "bin"), os.environ["PATH"])))
+        subprocess.run([*worker, "check"], check=True, env=env)
         tokenizer = PreTrainedTokenizerFast.from_pretrained(REPO, revision=REVISION)
         tokenizer.backend_tokenizer.normalizer = None
         panels = {"controls": prepare(args.controls, tokenizer, None)}
@@ -130,7 +135,7 @@ def main():
             REPO, revision=REVISION, allow_patterns=["*.safetensors", "*.json", "*.txt", "*.jinja"]
         )
         print("loaded snapshot", CHECKPOINT, flush=True)
-        process = subprocess.run([*worker, "score", model, plan, scores], check=False)
+        process = subprocess.run([*worker, "score", model, plan, scores], check=False, env=env)
         if scores.exists():
             lines = scores.read_text().splitlines()
             for label, (digest, trials) in panels.items():

@@ -53,7 +53,7 @@ def main():
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     if args.command == "check":
         import torch  # noqa: PLC0415 - isolated GPU worker only
-        from qwen_fp8 import check_fp8  # noqa: PLC0415 - isolated GPU worker only
+        from qwen_fp8 import check_kernels  # noqa: PLC0415 - isolated GPU worker only
         from vllm.platforms import current_platform  # noqa: PLC0415 - isolated GPU worker only
 
         print(
@@ -71,11 +71,11 @@ def main():
             if torch.ones(16, device=f"cuda:{rank}").sum().item() != 16:
                 raise RuntimeError(f"CUDA check failed on device {rank}")
         print("verified vLLM and CUDA on all ranks", flush=True)
-        probe = multiprocessing.get_context("spawn").Process(target=check_fp8)
+        probe = multiprocessing.get_context("spawn").Process(target=check_kernels)
         probe.start()
         probe.join()
         if probe.exitcode != 0:
-            raise RuntimeError(f"FP8 conversion probe failed with exit code {probe.exitcode}")
+            raise RuntimeError(f"GPU kernel check failed with exit code {probe.exitcode}")
         return
 
     engine = LLM(

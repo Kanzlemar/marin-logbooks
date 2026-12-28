@@ -10,6 +10,7 @@ from pathlib import Path
 import torch
 import triton
 from vllm.model_executor.layers.quantization.utils.fp8_utils import requant_weight_ue8m0_inplace
+from vllm.v1.sample.ops.topk_topp_sampler import flashinfer_sample
 from vllm.v1.worker.gpu_worker import Worker
 
 
@@ -24,8 +25,8 @@ def configure_cache() -> None:
     print("FP8 worker", os.getpid(), "Triton cache", triton.knobs.cache.dir, flush=True)
 
 
-def check_fp8() -> None:
-    """Run the same compiled conversion that processes the checkpoint's block scales."""
+def check_kernels() -> None:
+    """Compile and verify FP8 weight conversion and the FlashInfer sampler used during warmup."""
     configure_cache()
     weights = torch.ones((256, 256), device="cuda", dtype=torch.float8_e4m3fn)
     scales = torch.full((2, 2), 1.5, device="cuda")
@@ -40,6 +41,15 @@ def check_fp8() -> None:
     if (scales == 1.5).any().item():
         raise RuntimeError("FP8 conversion did not update every scale")
     print("verified compiled FP8 conversion", flush=True)
+
+    logits = torch.zeros((2, 256), device="cuda")
+    logits[:, 17] = 100
+    top_k = torch.full((2,), 4, dtype=torch.int32, device="cuda")
+    top_p = torch.full((2,), 0.9, device="cuda")
+    sampled = flashinfer_sample(logits, top_k, top_p)
+    if sampled.tolist() != [17, 17]:
+        raise RuntimeError(f"Unexpected FlashInfer sampling result: {sampled}")
+    print("verified FlashInfer sampling", flush=True)
 
 
 class QwenWorker(Worker):
