@@ -201,3 +201,9 @@ with open_iris_client(config_file=config, workspace=policy) as client:
 ```
 
 The local candidate preview verified the generation file inside the transport bundle and the pinned tokenizer revision. Live loading and the scored comparison remain open.
+
+### 2026-12-28 Move the pending parity check to Reno
+
+The [East coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-parity) ran [108796990f](https://github.com/marin-community/marin-logbooks/commit/108796990f7644ca02cb075a4571299d4ab56e09). It finished caching the release after one CPU preemption. At 22:07 UTC the first worker still reported `SchedulingGated` with zero attempts at inference. No benchmark request had run.
+
+Use `federated_cluster="cw-rno2a"` in the launch specification for the parity batch and both matched screens. For parity use `name="ih172-release28-parity-reno"` and set the coordinator's cluster constraint to `batch.accelerator.target_cluster` (Reno). Preserve batch priority, the pinned campaign runtime, eight H100s and the checks above. The release preview resolved both task definitions in Reno. Before submitting, confirm that the East worker is still awaiting admission, retire that exact job tree and verify both entries are terminal. Keep the first East cache under its existing expiry policy.
