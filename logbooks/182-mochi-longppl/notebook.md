@@ -491,3 +491,95 @@ Use the [previous command](https://github.com/marin-community/marin-logbooks/blo
 The next launch prepends the environment's bin directory to `PATH`, sets `VIRTUAL_ENV` for both subprocesses and pins Ninja. Before fetching weights, the spawned probe now invokes the same top-k and top-p FlashInfer sampler used in engine initialization. From a cold local GB10 cache, Ninja compiled the kernel and both rows returned the intended token (17). The compiled FP8 probe and 22 offline tests passed.
 
 For `lp182-q397-rno-4`, use the [recorded command](https://github.com/marin-community/marin-logbooks/blob/24bd5a57e6fff1d92d81e1399e645d500ec8c0e8/logbooks/182-mochi-longppl/notebook.md#corrected-cuda-worker-for-the-397b-evaluation) with both occurrences of `lp182-q397-rno-2` replaced by `lp182-q397-rno-4`. Keep the 8 H100s in Reno, six-hour cap, tensor parallelism, CUDA graphs, scoring code and all three panels unchanged.
+
+### Qwen 397B results on the frozen panels
+
+**Mochi had the lowest full-context loss. Qwen 397B and Mochi gained about the same on tokens they both found hard at 4K.** In the three-way check, both gained more than Qwen 35B on the same tokens. Ranking the models by average gain over all bytes puts 35B first, the opposite of its position on the matched sample.
+
+The evaluation `lp182-q397-rno-4` used [revision f3d916ed](https://github.com/marin-community/marin-logbooks/blob/f3d916ed953377e69d075fb2192912d31652173a/logbooks/182-mochi-longppl/notebook.md#flashinfer-sampling-preflight) and the command in that entry. It ran for 47m28s on eight Reno H100s on 2026-12-28 UTC. CUDA, FP8 conversion and FlashInfer sampling passed. The first 16 target log probabilities agreed exactly with ordinary prompt scoring on the short probe. That check does not establish parity with a second engine at 262K. This was one scoring pass with the post-trained Qwen3.5-397B-A17B-FP8 release. The smaller Qwen is a 35B-A3B base model. Architecture, training stage, quantization, inference implementation and active parameter counts differ. These data cannot isolate a model-size effect.
+
+#### Natural continuations
+
+Gain is the reduction in loss on a fixed continuation from giving the model more history. Books (96 documents) and code (63 projects) each get half the weight. We resampled whole documents within each source 4,000 times, paired across checkpoints. Brackets show 95% intervals. Correction to the dry run above. For 397B, 157 of 159 full sequences filled 262,144 positions. Two code prompts plus targets used 262,130 and 262,142 positions. All covered the full input text.
+
+| Model | 4K BPB | 64K BPB | Full BPB | Gain from 4K | Gain from 64K |
+|---|---:|---:|---:|---:|---:|
+| Mochi endpoint | .30030 | .28657 | .27299 | .02732 | .01359 |
+| Qwen 397B | .39365 | .37199 | .35437 | .03929 | .01763 |
+| Qwen 35B | .48149 | .45081 | .43078 | .05072 | .02004 |
+
+Relative to Mochi, 397B started .09335 BPB worse at 4K and ended .08138 worse. It closed .01197 [.00896, .01528] BPB of that gap. Relative to 35B, 397B started .08784 better and ended .07641 better. Its measured gain was .01143 [.00724, .01607] BPB smaller. A higher starting loss gives a model more room to improve.
+
+**Primary pairwise test.** Of 35,204 aligned target tokens, keep those with suffix loss ≥2 nats for both models and a gap ≤.5 nat. The selection uses only suffix losses. Each row below uses its own selected tokens. Values are nats per token. Crossing means ending below 2 nats.
+
+| Suffix | Tokens / documents | 397B start → full | Mochi start → full | 397B gain | Mochi gain | Difference | Crossing 397B / Mochi |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 4K | 1,990 / 122 | 4.0468 → 3.7086 | 4.0300 → 3.6952 | .3381 | .3348 | +.0033 [−.0319, .0398] | 12.83% / 13.12% |
+| 64K | 1,886 / 115 | 4.1217 → 3.9156 | 4.1020 → 3.8890 | .2061 | .2131 | −.0070 [−.0472, .0286] | 9.00% / 9.15% |
+
+At 4K, books favored Mochi (397B minus Mochi −.0443 [−.0773, −.0115] on 1,730 tokens). Code leaned toward 397B (+.0509 [−.0115, .1137] on 260). The equal-domain estimate masks that split. Dropping the known overlapping project gave +.0010 [−.0351, .0364]. Tightening the gap to .25 gave −.0089 [−.0585, .0403] and widening to 1 gave −.0081 [−.0402, .0275]. Among all aligned tokens the 4K gap was +.0320 [.0233, .0415]. In the 4K starting loss bins, 397B gained .378 more where it started at 2–4 nats and Mochi below .5, versus .019 less where both started at 2–4. This dependence on starting loss is partly mechanical because gain includes the starting loss.
+
+**Three-way sensitivity test.** Require all three suffix losses ≥2 nats and a range ≤.5 nat, again matching whole token byte spans. This fixes the comparison set across models. Support is thin in code. Matching leaves uncertainty about the size and direction of the 397B versus Mochi difference.
+
+| Suffix | Book / code tokens | Mochi gain | 397B gain | 35B gain | 397B − Mochi | 397B − 35B |
+|---|---:|---:|---:|---:|---:|---:|
+| 4K | 682 / 89 | .2066 | .2049 | .1281 | −.0017 [−.0547, .0513] | +.0768 [.0290, .1319] |
+| 64K | 615 / 90 | .1560 | .1810 | .1113 | +.0251 [−.0171, .0677] | +.0697 [.0071, .1408] |
+
+On those 771 tokens at 4K, 397B and 35B started within .001 nat of each other. The larger model ended .0775 nat better. Widening the range to 1 nat retained 2,016 tokens and gave +.0752 [.0387, .1184] for 397B minus 35B. The 64K difference was less robust at the wider range (+.0273 [−.0079, .0655]).
+
+#### Evidence controls at 16K
+
+The 66 official MRCR answers include 22 each with 2, 4 and 8 needles. We scored answer perplexity under teacher forcing. BPB gives a common byte denominator across tokenizers. The lookup task uses 64 random 12-digit values. Each task has five conditions and 10,000 paired bootstrap draws.
+
+| Metric | Mochi | 397B | 35B |
+|---|---:|---:|---:|
+| MRCR full answer PPL | 1.0295 | 1.1629 | 1.0266 |
+| MRCR full BPB | .00861 | .04537 | .00789 |
+| MRCR 4K to full gain, BPB | .29528 | .30526 | .34406 |
+| MRCR removing the requested turn minus full, BPB | .29262 | .32442 | .33908 |
+| MRCR oracle-normalized recovery | .9816 | 1.0041 | .9866 |
+| Lookup full BPB | .05215 | .02012 | .01540 |
+| Lookup queried swap minus placebo swap, BPB | .84760 | .88868 | 1.08843 |
+
+397B assigned lower probability to the full MRCR answer than Mochi (+.03676 [.02802, .04643] BPB). Only 4% of its full-answer loss came from the final token scored via decode. Its gain advantage was uncertain (+.00999 [−.00111, .02086]). Recovery divides the removal penalty by the query-to-oracle loss difference. For 397B those were .32442 and .32309 BPB, so the ratio slightly exceeds one. It is not accuracy. All three recovered 64/64 intact and placebo lookup values and 0/64 original values under 4K, decoy or relevant swap. The 397B relevant-swap penalty exceeded Mochi’s by .04108 [.01509, .06688] BPB. A penalty on the original answer alone cannot tell us which alternative the model would generate.
+
+#### Tokenizer correction and sensitivity
+
+The earlier fingerprint check loaded both tokenizers with `PreTrainedTokenizerFast`. That is how the 397B worker loaded its tokenizer. The 35B scorer used `AutoTokenizer`, which selected `Qwen2Tokenizer`. With normalization disabled, the actual backend fingerprints begin `421ff9f3` and `9689c218` respectively. Re-encoding every prompt and target using the scorers’ respective loaders and pinned revisions reproduced both sets of token counts. The byte strings matched throughout. All natural target IDs matched, so the natural target alignments used above remain valid.
+
+As a post hoc check, omit a whole document if either Qwen tokenizer returned different IDs for any scored prompt or target. Recompute `common_draws` on the retained documents and `controlled._report` with fresh paired draws on the retained MRCR cases.
+
+- No books or random lookups differed. Three prompts in two code projects differed. Excluding both projects left 754 matched tokens at 4K. The gain differences were +.0004 [−.0618, .0590] versus Mochi and +.0857 [.0331, .1398] versus 35B. At 64K the differences were +.0278 [−.0234, .0729] and +.0787 [.0009, .1566].
+- On MRCR, 78 prompts and two distinct answers differed in tokenization across 30 cases. On the remaining 36, full loss was .04191 BPB for 397B, .00853 for Mochi and .00827 for 35B. The 397B minus Mochi difference was +.03338 [.02383, .04327] BPB.
+
+**Implication for scaling.** Keep short loss, full loss and their paired change together. Compare recipes on a fixed sample chosen independently of their full-context scores. Report matched difficulty as a diagnostic alongside unconditional BPB, with separate book and code estimates. The ranking reversal shows why a scaling curve for raw gain alone can reward weaker short-context prediction. This comparison does not validate extrapolation to a larger training run.
+
+#### Verification and reproduction
+
+Retrieved the three files from `PREFIX/experiments/lp182/scores/` using fsutil, with the original East 2A prefix from `launch.py`. Storage requires project access. Confirmed all 1,127 unique rows, checkpoint revision, finite per-token scores, sums, byte counts and corpus, prompt and target hashes against the frozen data and earlier scores.
+
+| File | Rows | SHA256 |
+|---|---:|---|
+| `lp182-q397-rno-4-controls.jsonl` | 650 | `062018d791ad7d3858e05b5ba0bab1359209683c26152ddd3b86a67392c4eb8a` |
+| `lp182-q397-rno-4-b.jsonl` | 288 | `bae75988a6232c490caf8d30a34fbec2936a522b6cbc51463ddebba4ce31abb9` |
+| `lp182-q397-rno-4-c.jsonl` | 189 | `26dacf8a16947aa128c7575aeb032049632cbcac87c53df8324566ec5b675cd0` |
+
+Use the evaluation revision and local copies of the frozen data. Set `s` to the #182 score directory, `a` to the #169 score directory, `b` and `c` to the crossbooks262 and project262 v1 compressed corpora and `controls` to the eed53ffd controls. Use the pinned tokenizers in the local Hugging Face cache.
+
+```bash
+pre=logbooks.182-mochi-longppl
+uv run --no-sync python -m "$pre.controlled" analyze --corpus "$controls" "$s"/lp182-mochi-end-1-controls.jsonl "$s"/lp182-q35-controls-rno-1.jsonl "$s"/lp182-q397-rno-4-controls.jsonl > "comparison397.json"
+uv run --no-sync python -m "$pre.difficulty" \
+  --panel book "$b" "$s"/lp182-q397-rno-4-b.jsonl "$s"/lp182-mochi-1-b.jsonl \
+  --panel code "$c" "$s"/lp182-q397-rno-4-c.jsonl "$s"/lp182-mochi-1-c.jsonl --audit-overlap > "difficulty-q397.json"
+uv run --no-sync python -m "$pre.common" \
+  --panel book "$b" "$s"/lp182-q397-rno-4-b.jsonl "$s"/lp182-mochi-1-b.jsonl "$a"/cg169-crossbooks262-q35-tok.jsonl \
+  --panel code "$c" "$s"/lp182-q397-rno-4-c.jsonl "$s"/lp182-mochi-1-c.jsonl "$a"/cg169-project262-q35-tok.jsonl > "common.json"
+```
+
+Analysis SHA256 in command order
+
+- `comparison397.json` — `6cf6fd96973c810706fe538ede03481dfedc062af9e35199021c1e4690bae67b`
+- `difficulty-q397.json` — `81919158866018d8e0c5057856b5c9c3d7585afcb29a2516b81361c613c02af7`
+- `common.json` — `fccba3ac3b220ae263ec5a1e70b8e8312a4bdebc8e8d2aedda8aad0d2d8aa5ac`
