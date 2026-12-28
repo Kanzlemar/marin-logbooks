@@ -1,12 +1,13 @@
 # Copyright The Marin Authors
 # SPDX-License-Identifier: Apache-2.0
-"""Step 4 helper: Fast in-region S3 checkpoint editor for Mochi SFT2 (BF16 schema-3).
+"""Step 4 helper: Fast, zero-torch in-region S3 checkpoint editor for Mochi SFT2 (BF16 schema-3).
 
-Performs server-side S3 CopyObject for all untouched safetensors shards (~20s for 1.07 TB),
-downloads/edits/re-uploads ONLY the few shards containing target weights:
-  - head_o_proj_scale: scale columns [h*128:(h+1)*128] of model.layers.{L}.self_attn.o_proj.weight
+Uses Marin's `rigging.filesystem.factory` (`s3fs` native server-side S3 CopyObject) for all
+untouched safetensors shards, and downloads/patches/re-uploads ONLY the few shards containing
+target weights using exact binary safetensors byte-slice patching (untouched tensors in a
+patched shard are preserved byte-for-byte verbatim):
+  - head_o_proj_scale: scale columns [h*128:(h+1)*128] of model.layers.{L}.self_attn.o_proj.weight (BF16)
   - router_bias_delta: add delta to model.layers.{L}.mlp.router.bias[e] (FP32)
-  - o_proj_dir_damp: project out rank-1 direction v from model.layers.{L}.self_attn.o_proj.weight
 
 Preserves exact HF schema-3 format so production vLLM (TP1/DP16/EP16, BF16, CUDA graphs ON)
 serves the edited checkpoint unchanged.
@@ -17,85 +18,85 @@ from __future__ import annotations
 import argparse
 import concurrent.futures
 import json
-import os
-import sys
+import struct
 import time
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
-from urllib.parse import urlparse
 
-import boto3
 import numpy as np
-import torch
-from botocore.config import Config
-from safetensors.torch import load_file, save_file
+import rigging.filesystem.factory as fs_factory
 
 
-def _parse_s3(uri: str) -> tuple[str, str]:
-    parsed = urlparse(uri)
-    if parsed.scheme != "s3":
-        raise ValueError(f"Expected s3:// URI, got {uri!r}")
-    return parsed.netloc, parsed.path.lstrip("/").rstrip("/")
+def _bf16_bytes_to_f32(buf: bytes | bytearray | memoryview, shape: tuple[int, ...]) -> np.ndarray:
+    u16 = np.frombuffer(buf, dtype=np.uint16).reshape(shape)
+    u32 = u16.astype(np.uint32) << 16
+    return u32.view(np.float32)
 
 
-def _s3_client():
-    endpoint = os.environ.get("AWS_ENDPOINT_URL_S3") or os.environ.get("AWS_ENDPOINT_URL")
-    cfg = Config(
-        s3={"addressing_style": "virtual"},
-        retries={"max_attempts": 6, "mode": "standard"},
-        max_pool_connections=32,
-        read_timeout=300,
-        connect_timeout=30,
-    )
-    return boto3.client("s3", endpoint_url=endpoint, config=cfg)
+def _f32_to_bf16_bytes(arr: np.ndarray) -> bytes:
+    """IEEE round-to-nearest-even FP32 -> BF16 (matches PyTorch .to(torch.bfloat16))."""
+    f32 = np.ascontiguousarray(arr, dtype=np.float32)
+    u32 = f32.view(np.uint32)
+    # Round-to-nearest-even bias: 0x7FFF + ((u32 >> 16) & 1)
+    rounding_bias = np.uint32(0x7FFF) + ((u32 >> np.uint32(16)) & np.uint32(1))
+    bf16 = ((u32 + rounding_bias) >> np.uint32(16)).astype(np.uint16)
+    return bf16.tobytes()
 
 
-def _list_keys(client, bucket: str, prefix: str) -> list[str]:
-    keys: list[str] = []
-    paginator = client.get_paginator("list_objects_v2")
-    for page in paginator.paginate(Bucket=bucket, Prefix=prefix + "/"):
-        for item in page.get("Contents", []):
-            rel = item["Key"][len(prefix) + 1 :]
-            if rel and not rel.endswith("/"):
-                keys.append(rel)
-    return sorted(keys)
-
-
-def _copy_object_in_bucket(client, src_bucket: str, src_key: str, dst_bucket: str, dst_key: str) -> None:
-    client.copy_object(
-        Bucket=dst_bucket,
-        Key=dst_key,
-        CopySource={"Bucket": src_bucket, "Key": src_key},
-    )
-
-
-def apply_edits_to_state(
-    state: dict[str, torch.Tensor],
+def patch_safetensors_file(
+    src_path: Path,
+    dst_path: Path,
     shard_edits: list[dict[str, Any]],
     head_dim: int = 128,
 ) -> list[dict[str, Any]]:
-    """Apply in-place edits to tensors in one shard; return audit records."""
+    """Patch target tensors in a safetensors file in-place (untouched bytes copied verbatim)."""
+    raw = bytearray(src_path.read_bytes())
+    header_len = struct.unpack("<Q", raw[:8])[0]
+    data_start = 8 + header_len
+    header = json.loads(raw[8:data_start].decode("utf-8"))
+
     audit: list[dict[str, Any]] = []
     for edit in shard_edits:
         kind = edit["kind"]
         key = edit["key"]
-        tensor = state[key]
+        if key not in header:
+            raise KeyError(f"Tensor {key!r} not in safetensors header")
+        meta = header[key]
+        dtype = meta["dtype"]
+        shape = tuple(int(x) for x in meta["shape"])
+        off0, off1 = meta["data_offsets"]
+        abs0, abs1 = data_start + off0, data_start + off1
+        view = memoryview(raw)[abs0:abs1]
+
         if kind == "head_o_proj_scale":
             h = int(edit["head"])
             scale = float(edit["scale"])
             c0, c1 = h * head_dim, (h + 1) * head_dim
-            assert tensor.ndim == 2 and tensor.shape[1] >= c1, f"{key} shape {tuple(tensor.shape)}"
-            before = tensor[:, c0:c1].float()
-            norm_before = float(before.norm().item())
-            after = (before * scale).to(tensor.dtype)
-            assert torch.isfinite(after).all(), f"Nonfinite after edit on {key}"
-            tensor[:, c0:c1] = after
-            norm_after = float(tensor[:, c0:c1].float().norm().item())
+            assert len(shape) == 2 and shape[1] >= c1, f"{key} shape {shape}"
+            if dtype == "BF16":
+                arr = _bf16_bytes_to_f32(view, shape).copy()
+            elif dtype == "F32":
+                arr = np.frombuffer(view, dtype=np.float32).reshape(shape).copy()
+            else:
+                raise ValueError(f"Unsupported dtype {dtype!r} for {key}")
+            norm_before = float(np.linalg.norm(arr[:, c0:c1]))
+            arr[:, c0:c1] *= scale
+            assert np.isfinite(arr[:, c0:c1]).all(), f"Nonfinite after edit on {key}"
+            if dtype == "BF16":
+                new_bytes = _f32_to_bf16_bytes(arr)
+                arr_rt = _bf16_bytes_to_f32(new_bytes, shape)
+                norm_after = float(np.linalg.norm(arr_rt[:, c0:c1]))
+            else:
+                new_bytes = np.ascontiguousarray(arr, dtype=np.float32).tobytes()
+                norm_after = float(np.linalg.norm(arr[:, c0:c1]))
+            assert len(new_bytes) == abs1 - abs0
+            raw[abs0:abs1] = new_bytes
             audit.append(
                 {
                     "kind": kind,
                     "key": key,
+                    "dtype": dtype,
                     "head": h,
                     "scale": scale,
                     "norm_before": round(norm_before, 4),
@@ -105,15 +106,29 @@ def apply_edits_to_state(
         elif kind == "router_bias_delta":
             e = int(edit["expert"])
             delta = float(edit["delta"])
-            assert tensor.ndim == 1 and e < tensor.shape[0], f"{key} shape {tuple(tensor.shape)}"
-            val_before = float(tensor[e].item())
-            tensor[e] = tensor[e].float() + delta
-            val_after = float(tensor[e].item())
-            assert torch.isfinite(tensor).all(), f"Nonfinite after edit on {key}"
+            assert len(shape) == 1 and e < shape[0], f"{key} shape {shape}"
+            if dtype == "F32":
+                arr = np.frombuffer(view, dtype=np.float32).reshape(shape).copy()
+            elif dtype == "BF16":
+                arr = _bf16_bytes_to_f32(view, shape).copy()
+            else:
+                raise ValueError(f"Unsupported dtype {dtype!r} for {key}")
+            val_before = float(arr[e])
+            arr[e] = val_before + delta
+            assert np.isfinite(arr).all(), f"Nonfinite after edit on {key}"
+            if dtype == "F32":
+                new_bytes = np.ascontiguousarray(arr, dtype=np.float32).tobytes()
+                val_after = float(arr[e])
+            else:
+                new_bytes = _f32_to_bf16_bytes(arr)
+                val_after = float(_bf16_bytes_to_f32(new_bytes, shape)[e])
+            assert len(new_bytes) == abs1 - abs0
+            raw[abs0:abs1] = new_bytes
             audit.append(
                 {
                     "kind": kind,
                     "key": key,
+                    "dtype": dtype,
                     "expert": e,
                     "delta": delta,
                     "val_before": round(val_before, 5),
@@ -122,6 +137,8 @@ def apply_edits_to_state(
             )
         else:
             raise ValueError(f"Unknown edit kind: {kind!r}")
+
+    dst_path.write_bytes(raw)
     return audit
 
 
@@ -139,39 +156,41 @@ def main() -> int:
     else:
         spec = json.loads(args.edit_spec_json)
 
-    src_bucket, src_prefix = _parse_s3(args.src_s3)
-    dst_bucket, dst_prefix = _parse_s3(args.dst_s3)
-    client = _s3_client()
+    src_fs, src_prefix = fs_factory.url_to_fs(args.src_s3.rstrip("/"))
+    dst_fs, dst_prefix = fs_factory.url_to_fs(args.dst_s3.rstrip("/"))
 
-    # Download config.json and model.safetensors.index.json
     work_dir = Path("/tmp/step4_edit")
     work_dir.mkdir(parents=True, exist_ok=True)
-    idx_local = work_dir / "model.safetensors.index.json"
-    cfg_local = work_dir / "config.json"
-    client.download_file(src_bucket, f"{src_prefix}/model.safetensors.index.json", str(idx_local))
-    client.download_file(src_bucket, f"{src_prefix}/config.json", str(cfg_local))
 
-    weight_map: dict[str, str] = json.loads(idx_local.read_text())["weight_map"]
-    config = json.loads(cfg_local.read_text())
+    with src_fs.open(f"{src_prefix}/model.safetensors.index.json", "rb") as f:
+        weight_map: dict[str, str] = json.loads(f.read().decode("utf-8"))["weight_map"]
+    with src_fs.open(f"{src_prefix}/config.json", "rb") as f:
+        config = json.loads(f.read().decode("utf-8"))
     head_dim = int(config.get("head_dim", 128))
 
-    # Map edits to exact tensor keys and shards
     edits_by_shard: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for item in spec.get("head_o_proj_scale", []):
         L = int(item["layer"])
         key = f"model.layers.{L}.self_attn.o_proj.weight"
         if key not in weight_map:
             raise KeyError(f"Missing key {key} in weight_map")
-        edits_by_shard[weight_map[key]].append({"kind": "head_o_proj_scale", "key": key, "head": int(item["head"]), "scale": float(item["scale"])})
+        edits_by_shard[weight_map[key]].append(
+            {"kind": "head_o_proj_scale", "key": key, "head": int(item["head"]), "scale": float(item["scale"])}
+        )
 
     for item in spec.get("router_bias_delta", []):
         L = int(item["layer"])
         key = f"model.layers.{L}.mlp.router.bias"
         if key not in weight_map:
             raise KeyError(f"Missing key {key} in weight_map")
-        edits_by_shard[weight_map[key]].append({"kind": "router_bias_delta", "key": key, "expert": int(item["expert"]), "delta": float(item["delta"])})
+        edits_by_shard[weight_map[key]].append(
+            {"kind": "router_bias_delta", "key": key, "expert": int(item["expert"]), "delta": float(item["delta"])}
+        )
 
-    all_rel_files = _list_keys(client, src_bucket, src_prefix)
+    entries = src_fs.find(src_prefix)
+    all_rel_files = sorted(
+        p[len(src_prefix) + 1 :] for p in entries if p.startswith(src_prefix + "/") and not p.endswith("/")
+    )
     touched_shards = set(edits_by_shard.keys())
     copy_files = [rel for rel in all_rel_files if rel not in touched_shards]
     print(
@@ -180,35 +199,24 @@ def main() -> int:
         flush=True,
     )
 
-    # 1. Server-side copy all untouched files in parallel
+    def _copy_one(rel: str) -> None:
+        src_fs.copy_file(f"{src_prefix}/{rel}", f"{dst_prefix}/{rel}")
+
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.copy_workers) as pool:
-        futs = [
-            pool.submit(
-                _copy_object_in_bucket,
-                client,
-                src_bucket,
-                f"{src_prefix}/{rel}",
-                dst_bucket,
-                f"{dst_prefix}/{rel}",
-            )
-            for rel in copy_files
-        ]
+        futs = [pool.submit(_copy_one, rel) for rel in copy_files]
         for fut in concurrent.futures.as_completed(futs):
             fut.result()
     print(f"[step4_edit] Server-side copied {len(copy_files)} files in {time.monotonic() - t0:.1f}s", flush=True)
 
-    # 2. Download, patch, verify, and upload ONLY touched shards
     all_audits: list[dict[str, Any]] = []
     for shard_rel in sorted(touched_shards):
         t_s = time.monotonic()
         local_shard = work_dir / Path(shard_rel).name
-        client.download_file(src_bucket, f"{src_prefix}/{shard_rel}", str(local_shard))
-        state = load_file(str(local_shard))
-        audits = apply_edits_to_state(state, edits_by_shard[shard_rel], head_dim=head_dim)
-        all_audits.extend(audits)
         out_shard = work_dir / f"patched_{Path(shard_rel).name}"
-        save_file(state, str(out_shard), metadata={"format": "pt"})
-        client.upload_file(str(out_shard), dst_bucket, f"{dst_prefix}/{shard_rel}")
+        src_fs.get_file(f"{src_prefix}/{shard_rel}", str(local_shard))
+        audits = patch_safetensors_file(local_shard, out_shard, edits_by_shard[shard_rel], head_dim=head_dim)
+        all_audits.extend(audits)
+        dst_fs.put_file(str(out_shard), f"{dst_prefix}/{shard_rel}")
         local_shard.unlink(missing_ok=True)
         out_shard.unlink(missing_ok=True)
         print(
@@ -226,7 +234,8 @@ def main() -> int:
         "elapsed_sec": round(time.monotonic() - t0, 1),
     }
     manifest_bytes = json.dumps(manifest, indent=2).encode("utf-8")
-    client.put_object(Bucket=dst_bucket, Key=f"{dst_prefix}/edit_manifest.json", Body=manifest_bytes)
+    with dst_fs.open(f"{dst_prefix}/edit_manifest.json", "wb") as f:
+        f.write(manifest_bytes)
     print("STEP4_EDIT_MANIFEST_BEGIN")
     print(manifest_bytes.decode("utf-8"))
     print("STEP4_EDIT_MANIFEST_END")

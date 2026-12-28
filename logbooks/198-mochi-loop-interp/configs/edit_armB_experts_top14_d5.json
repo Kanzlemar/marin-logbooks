@@ -1,0 +1,21 @@
+{
+  "arm_name": "armB-experts-top14-d5",
+  "description": "Shift persistent FP32 router.bias by -5.0 for all 14 ultra-specific verbatim-loop experts (ctrl < 2%, enrichment 20x-106x, 12-13/13 benchmarks; 0.076% of 18432 experts).",
+  "head_o_proj_scale": [],
+  "router_bias_delta": [
+    {"layer": 29, "expert": 342, "delta": -5.0},
+    {"layer": 31, "expert": 341, "delta": -5.0},
+    {"layer": 30, "expert": 224, "delta": -5.0},
+    {"layer": 32, "expert": 123, "delta": -5.0},
+    {"layer": 26, "expert": 111, "delta": -5.0},
+    {"layer": 31, "expert": 139, "delta": -5.0},
+    {"layer": 45, "expert": 349, "delta": -5.0},
+    {"layer": 27, "expert": 291, "delta": -5.0},
+    {"layer": 28, "expert": 138, "delta": -5.0},
+    {"layer": 31, "expert": 63, "delta": -5.0},
+    {"layer": 33, "expert": 225, "delta": -5.0},
+    {"layer": 30, "expert": 86, "delta": -5.0},
+    {"layer": 27, "expert": 244, "delta": -5.0},
+    {"layer": 34, "expert": 378, "delta": -5.0}
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "arm_name": "armA-heads-top16-s025",
+  "description": "Scale o_proj columns by 0.25 for top 16 active copying heads (3 local L46 + 13 global L27/35/39/43; excludes gated-off heads; 0.69% of 2304 heads).",
+  "head_o_proj_scale": [
+    {"layer": 46, "head": 2, "scale": 0.25},
+    {"layer": 46, "head": 1, "scale": 0.25},
+    {"layer": 46, "head": 3, "scale": 0.25},
+    {"layer": 43, "head": 9, "scale": 0.25},
+    {"layer": 43, "head": 35, "scale": 0.25},
+    {"layer": 43, "head": 13, "scale": 0.25},
+    {"layer": 43, "head": 8, "scale": 0.25},
+    {"layer": 43, "head": 14, "scale": 0.25},
+    {"layer": 39, "head": 40, "scale": 0.25},
+    {"layer": 39, "head": 47, "scale": 0.25},
+    {"layer": 35, "head": 6, "scale": 0.25},
+    {"layer": 35, "head": 2, "scale": 0.25},
+    {"layer": 35, "head": 1, "scale": 0.25},
+    {"layer": 27, "head": 38, "scale": 0.25},
+    {"layer": 27, "head": 33, "scale": 0.25},
+    {"layer": 27, "head": 32, "scale": 0.25}
+  ],
+  "router_bias_delta": []
+}
