@@ -262,3 +262,23 @@ The [Reno coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-parit
 The full response choice, including generated token IDs and finish reason, matched on **2 of 2** deterministic requests. One contained a completed reasoning span and one stopped at the one-token limit. In each window, the meter agreed with client token counts, the client-side count of reasoning tokens and the server's generation counter. The reference finished at 22:57:27 UTC and the coordinator logged `IH172_PARITY verified` at 23:01:49 UTC. These probes test instrumentation on one synthetic prompt. They do not establish accuracy, compression or coverage of tool calls.
 
 The [release screen](https://iris.oa.dev/#/job/%2Fdlwh%2Feval-20261228-231050-open-athena-Snowball-Smartie-RL-2026.10.15.32-step14-715f) uses the same [revision](https://github.com/marin-community/marin-logbooks/commit/1a3feaa5105e6dd833deac4b0da1ed3944b033f7) and the metered batch configuration above. Run `launch_group(batch, client)` in Reno at batch priority with version `ih172-release28-meter` and limit 50 per task. Restore the campaign's sampling settings. MATH500 enables thinking and zero-shot GSM8K disables it. Require complete records and independent token reconciliation for both tasks before evaluating the candidate. No benchmark result enters the release comparison at this stage.
+
+### 2026-12-28 Remove an unused credential field from local evaluation jobs
+
+The [first release screen](https://iris.oa.dev/#/job/%2Fdlwh%2Feval-20261228-231050-open-athena-Snowball-Smartie-RL-2026.10.15.32-step14-715f) failed before client admission. The pinned runner supplied the literal placeholder `local-endpoint` in `OPENAI_API_KEY`. Iris rejects nonempty credential fields in job environments. Both records show failed status, no evaluation child, no coverage, and zero prompt and generation tokens. The one-token server warmup was outside both evaluation windows. There are no first answers to replay.
+
+Remove the unused field for the local server. [Evalchemy at the campaign pin](https://github.com/marin-community/evalchemy/blob/c1d5c62cdc3939b42f64411af44fd50716b53454/pyproject.toml) uses [lm-eval v0.4.12](https://github.com/EleutherAI/lm-evaluation-harness/blob/v0.4.12/lm_eval/models/openai_completions.py), whose local chat client accepts an absent key. Neither task uses an external judge. Apply the following change to both screens in the pinned checkout after the earlier two runtime fixes.
+
+```bash
+(
+  cd "$policy"
+  file=lib/marin/src/marin/evaluation/evalchemy/runner.py
+  sed -i '/^                OPENAI_API_KEY="local-endpoint",$/d' "$file"
+  echo "64cfcb2ac3b67604e1d13410e1b49b5574598a13560bc898192aabe3656ba492  $file" | sha256sum -c -
+  unset UV_PROJECT_ENVIRONMENT VIRTUAL_ENV
+  uv run --no-sync --with pytest-xdist python -m pytest -q -n 0 tests/evaluation/test_evaluation.py \
+    -k 'test_policy_evalchemy_configs_override_model_thinking_mode or test_evalchemy_generation_budget_preserves_benchmark_protocol'
+)
+```
+
+All 17 selected tests passed. Capturing the two prepared child environments before submission and running Iris's `validate_task_credentials` on each confirmed that both passed with the field absent. The bundled source matched the digest above. The preview retained 50 items per task with thinking on for MATH500 and off for zero-shot GSM8K. Repeat only the release screen using the existing Reno command with a fresh group ID. Preserve the failed records separately.
