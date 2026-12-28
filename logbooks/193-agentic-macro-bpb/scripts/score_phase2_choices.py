@@ -35,7 +35,8 @@ from rigging.filesystem.s3_compat import configure_coreweave_s3
 from rigging.filesystem.storage_path import StoragePath, prefix_join
 
 from experiments.evaluation.fleet import MARIN_EVAL_HARDWARE
-from marin.evaluation.model_config import default_platform, load_model_config
+from marin.evaluation.hardware import default_platform
+from marin.evaluation.model_config import load_model_config
 from marin.evaluation.serving_config import inference_config_for_model
 from marin.inference.iris import remote_inference
 
@@ -74,8 +75,7 @@ def fetch_prompt_logprobs(
         "max_tokens": 1,
         "temperature": 0.0,
         "echo": True,
-        "logprobs": 1,
-        "prompt_logprobs": 1,
+        "prompt_logprobs": 0,
     }
     last_err: Exception | None = None
     for attempt in range(max_retries):

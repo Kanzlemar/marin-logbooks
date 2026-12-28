@@ -94,3 +94,17 @@ def test_scoring_rules_scale_invariance() -> None:
     raw_b = a2.score_single_question_metric(lls_b, nbytes, 0, "bits_norm_raw")
     assert abs(raw_a - raw_b) > 0.01
 
+
+def test_score_phase2_choices_imports_and_trunc_select() -> None:
+    import score_phase2_choices as s2
+
+    q = {
+        "gold_index": 2,
+        "choice_tiers": ["easy_domain", "near_miss", "gold", "same_trace", "hard_domain", "near_miss", "easy_domain"],
+        "choice_tier_ranks": [0, 0, 0, 0, 0, 1, 1],
+    }
+    idxs = s2.select_trunc_indices(q, k_trunc=6)
+    assert len(idxs) == 6
+    assert 2 in idxs
+
+
