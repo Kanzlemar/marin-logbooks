@@ -40,7 +40,9 @@ END_THINK_ID = 128003
 # The same ordinary token opened 4,589 of 4,592 practice samples. A
 # logit bias affects every occurrence, including any in the visible answer.
 COMMON_OPENING_ID = 1687
-FREQUENCY_PENALTIES = {"frequency": 0.03, "frequency6": 0.06}
+FREQUENCY_PENALTIES = {"frequency": 0.03, "frequency6": 0.06, "units": 0.06}
+UNITS = """For word problems, identify the requested quantity, track units in each calculation and
+check the result against the facts before answering. Keep your working concise and follow the requested format."""
 TOKEN_BIASES = {"close4": (END_THINK_ID, 4.0), "opening": (COMMON_OPENING_ID, -12.0)}
 ACCURATE = """Prioritize accuracy. Take enough time in your scratchpad to solve the problem completely.
 For calculations, write out every intermediate result. For programs, evaluate every condition before updating
@@ -104,7 +106,9 @@ def prompted(plain: evaluation.Panel, condition: str) -> evaluation.Panel:
     if condition == "plain":
         return plain
     if condition in FREQUENCY_PENALTIES:
-        tasks = tuple(client.FrequencyTask(t.id, t.messages, FREQUENCY_PENALTIES[condition]) for t in plain.tasks)
+        cue = ({"role": "system", "content": UNITS},) if condition == "units" else ()
+        penalty = FREQUENCY_PENALTIES[condition]
+        tasks = tuple(client.FrequencyTask(t.id, (*cue, *t.messages), penalty) for t in plain.tasks)
         return replace(plain, name=f"{plain.name.removesuffix('plain')}{condition}", tasks=tasks)
     if condition in TOKEN_BIASES:
         token_id, bias = TOKEN_BIASES[condition]

@@ -3425,3 +3425,9 @@ With `--condition frequency`, the model used 3.39× fewer reasoning tokens and s
 For plain decoding, jointly solved reasoning fell from 295,057 to 162,359 over 328 questions. With `--condition accurate` it fell from 301,293 to 176,965 over 331 questions. Prompt cost was 52,778 tokens except for the accuracy prompt, which used 101,194. Keep confirmation sealed.
 
 Test one stronger frequency penalty of 0.06 (`--condition frequency6`) to check sensitivity. Report empty answers as well as cutoffs. Keep thinking on with the full cap and the original user messages.
+
+## 2026-12-28 A stronger frequency penalty still missed three arithmetic answers
+
+The 0.06 penalty solved 365 of 544 questions (241 GSM8K, 96 Python, 26 packing, two ordering). It used 247,362 reasoning tokens (4.43× shorter) and 250,254 total generated tokens on unchanged inputs. On 334 jointly solved questions the change was 306,908 to 162,252 reasoning tokens (1.89×). Three ordering replies hit the cap. Six more ordering replies and two packing replies stopped without an answer. All 544 contained reasoning, including one ordering trace with a nested opening marker. The generation total includes all tokens regardless of parsing.
+
+Both frequency settings solved 241 of 256 GSM8K questions. With the stronger penalty there is room for another 118,241 reasoning tokens. Test one shared instruction about checking the requested quantity, units and the result in word problems (`--condition units`). Use the same system prompt and 0.06 frequency penalty on the entire panel.
