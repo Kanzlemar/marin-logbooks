@@ -7,6 +7,7 @@ import argparse
 import json
 import random
 import re
+import time
 from dataclasses import replace
 
 from decon_variants import reference_rows
@@ -93,9 +94,16 @@ def attach(name):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("families", nargs="+", choices=tuple(FORMATS))
+    parser.add_argument("--wait-for-manifests", action="store_true")
     args = parser.parse_args()
-    for name in args.families:
-        attach(name)
+    pending = list(dict.fromkeys(args.families))
+    while pending:
+        ready = [name for name in pending if not args.wait_for_manifests or (OUTPUT / name / "sample.json").exists()]
+        for name in ready:
+            attach(name)
+            pending.remove(name)
+        if pending:
+            time.sleep(45)
 
 
 if __name__ == "__main__":
