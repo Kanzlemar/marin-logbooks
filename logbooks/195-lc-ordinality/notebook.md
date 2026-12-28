@@ -28,7 +28,73 @@ Program plan ([marin-logbooks#195](https://github.com/marin-community/marin-logb
 
 - Branched `codex/195-lc-ordinality` from Marin `39d199dee5c95ce1a1ca558f998199ce68385d6c`.
 - Located December-policy (`marin-2026-12-10`) MRCR candidate runs for Snowball v0.1 (`marin-snowball-67b-a2b-v0.1`) and Snowball v0.2 (`snowball-arm-a-doom-rlvr-step40`, plus any newer `v0.2` directory in `s3://marin-us-east-02a/marin/evals/`).
-- Prepared `logbooks/195-lc-ordinality/scripts/step1_snowball_mrcr.py` to run as an interactive in-region CPU job on `cw-us-east-02a`:
-  - Inspects `record.json` across candidate Snowball December MRCR runs and selects the canonical succeeded v0.1 and v0.2 runs.
-  - Runs the same per-bin, per-needle, per-ordinal, and all-turn failure-class matching analysis used for Mochi, writing bounded per-row extracts to `s3://marin-us-east-02a/marin/evals/_analysis/lc-ordinality/`.
-  - Inspects `s3://marin-us-east-02a/marin/lcemix/mix/2026.12.23-r4/` (`data-262k.json`, `SUMMARY.md`, and representative cache layouts) to plan Step 2 haystack sampling.
+- Prepared `logbooks/195-lc-ordinality/scripts/step1_snowball_mrcr.py` to run as an interactive in-region CPU job on `cw-us-east-02a` (`/benfeuer/lc-ordinality-step1-mrcr`, commit `89e8d63f020b`).
+
+### 2026-12-28 — Step 1 results: Snowball v0.1, v0.2, and v0.2-SFT December MRCR analysis
+
+Job: `/benfeuer/lc-ordinality-step1-mrcr` (interactive CPU on `cw-us-east-02a`, succeeded in 10m10s, source `89e8d63f020b`).
+Artifact: `s3://marin-us-east-02a/marin/evals/_analysis/lc-ordinality/snowball_mrcr_per_row.parquet` ([Filer](https://filer.marina.oa.dev/#s3%3A%2F%2Fmarin-us-east-02a%2Fmarin%2Fevals%2F_analysis%2Flc-ordinality%2Fsnowball_mrcr_per_row.parquet)), 3,588 rows (3 × 1,196 eligible ≤64K MRCR rows; 1,204 >64K excluded by cohort `group_filter`, identical across models).
+
+Runs analyzed:
+- **Snowball v0.1**: `policy-marin-2026-12-10-marin-snowball-67b-a2b-v0.1-mrcr-cd6fafad69269b1c93c5e452970dad32-f6e7bcf5432c-a1` (`open-athena/Marin-Snowball-67B-A2B-v0.1`, DP4, 131K)
+- **Snowball v0.2**: `policy-marin-2026-12-10-snowball-arm-a-doom-rlvr-step40-mrcr-48d741562fa61c1439e204038cf25693-f9f27e6461a3-a1` (`open-athena/snowball-arm-a-doom-rlvr-step40`, v0.2 anchor, DP4, 131K)
+- **Snowball v0.2 SFT** (reference): `policy-marin-2026-12-10-snowball-67b-a2b-packed-sft-262k-2026-12-17-mrcr-75e8d8dabfa57879c88779882c63794a-8bae30cc6832-a1` (`packed-snowball-262k-16node/2026.12.17.2/hf/step-654`, DP4, 131K)
+
+Validation: 0 candidate-count mismatches across all 3,588 rows; reconstructed similarity reproduces recorded `accuracy` within 0.02 on 99.6% (v0.1), 94.8% (v0.2), and 99.5% (v0.2-SFT); `has_think=0.0000`; `max_tokens=4096` on every row.
+
+#### Overall and by bin × needle count
+
+| Model | Overall | 8K | 16K | 32K | 64K | 2n | 4n | 8n | Prefix hit | Length stops |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Snowball v0.1 | 0.2135 | 0.236 | 0.215 | 0.216 | 0.185 | 0.346 | 0.179 | 0.117 | 0.9774 | 4 |
+| Snowball v0.2 | 0.2842 | 0.319 | 0.316 | 0.324 | 0.176 | 0.464 | 0.241 | 0.150 | 0.9490 | 38 |
+| Snowball v0.2 SFT | 0.2926 | 0.316 | 0.298 | 0.316 | 0.239 | 0.478 | 0.255 | 0.146 | 0.9833 | 21 |
+
+#### Mean MRCR score (≥0.9 rate) by requested ordinal
+
+**Snowball v0.1:**
+
+| Needles | 1st | 2nd | 3rd | 4th | 5th | 6th | 7th | 8th |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2 | .235 (.151) | **.458 (.386)** | | | | | | |
+| 4 | .095 (.021) | .108 (.019) | .168 (.066) | **.362 (.272)** | | | | |
+| 8 | .097 (.020) | .083 (.022) | .080 (.000) | .078 (.000) | .118 (.037) | .097 (.019) | .148 (.061) | **.223 (.132)** |
+
+**Snowball v0.2:**
+
+| Needles | 1st | 2nd | 3rd | 4th | 5th | 6th | 7th | 8th |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2 | .254 (.161) | **.675 (.614)** | | | | | | |
+| 4 | .146 (.041) | .123 (.019) | .211 (.104) | **.509 (.457)** | | | | |
+| 8 | .073 (.000) | .102 (.022) | .072 (.000) | .090 (.000) | .103 (.019) | .114 (.019) | .176 (.082) | **.451 (.358)** |
+
+**Snowball v0.2 SFT:**
+
+| Needles | 1st | 2nd | 3rd | 4th | 5th | 6th | 7th | 8th |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 2 | .247 (.161) | **.712 (.660)** | | | | | | |
+| 4 | .140 (.031) | .189 (.095) | .202 (.094) | **.513 (.413)** | | | | |
+| 8 | .084 (.000) | .130 (.044) | .098 (.020) | .069 (.000) | .103 (.037) | .085 (.019) | .149 (.041) | **.435 (.377)** |
+
+#### Failure breakdown (score ≤ 0.5) and recency collapse
+
+| Failure class | Snowball v0.1 (1000/1196) | Snowball v0.2 (920/1196) | Snowball v0.2 SFT (902/1196) |
+| --- | ---: | ---: | ---: |
+| Wrong ordinal (verbatim ≥0.85) | 395 (39.5%) | 449 (48.8%) | 543 (60.2%) |
+| Partial other turn (0.40–0.85) | 276 (27.6%) | 202 (22.0%) | 153 (17.0%) |
+| Partial right instance (0.40–0.85) | 237 (23.7%) | 171 (18.6%) | 137 (15.2%) |
+| Nonce missing | 27 (2.7%) | 61 (6.6%) | 20 (2.2%) |
+| Regenerated / hallucinated | 43 (4.3%) | 28 (3.0%) | 18 (2.0%) |
+| Wrong request type (≥0.85) | 19 (1.9%) | 8 (0.9%) | 20 (2.2%) |
+| Truncated | 2 (0.2%) | 1 (0.1%) | 11 (1.2%) |
+
+Among `wrong_ordinal` failures, share picking the **last** matching needle (mean selected 1-indexed position):
+- Snowball v0.1: 2n **80.6%** (1.81), 4n **76.0%** (3.58), 8n **59.8%** (7.08)
+- Snowball v0.2: 2n **87.8%** (1.88), 4n **72.7%** (3.49), 8n **69.1%** (7.09)
+- Snowball v0.2 SFT: 2n **82.8%** (1.83), 4n **74.9%** (3.52), 8n **67.0%** (7.24)
+
+#### Interpretation & `#162` haystack probe
+
+1. Snowball v0.1 and v0.2 exhibit the exact same recency-collapse ordinal-binding failure as Mochi, and even more severely on early ordinals (v0.2 scores 0.0% ≥0.9 on 1st/3rd/4th of 8 needles, vs 35.8% on 8th of 8).
+2. Existing v0.2 RL did not improve ordinal binding over v0.2 SFT (0.2926 → 0.2842), and v0.2 also shows a 64K drop (0.324 at 32K → 0.176 at 64K), supporting the two-target test (`#162` LCE r4 checkpoint + v0.2/v0.25).
+3. `#162` `2026.12.23-r4` (`s3://marin-us-east-02a/marin/lcemix/mix/2026.12.23-r4/data-262k.json`) exposes 164 Levanter `flat_cache` components under `s3://marin-us-east-02a/marin/lcemix/caches-r4/2026.12.23/` spanning prose (`a/`), single-file code (`b1/`), cross-repo contexts (`crossrepo/`), and replay (`d/`), tokenized with the manifest's tokenizer. Next: inspect the `flat_cache` reader and build the Step 2 ordinal-binding dataset generator in-region.
