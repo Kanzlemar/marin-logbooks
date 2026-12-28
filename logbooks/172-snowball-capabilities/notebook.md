@@ -3553,3 +3553,19 @@ Although 85 of the 96 ordering responses contained six numbered rows and a total
 Removing the penalty on integer tasks changed packing from 15 to eight correct with 62 cutoffs, while ordering went from two to four correct with one cutoff. The model used 264,112 tokens on packing and 16,590 on ordering. The separate code instruction reached 96 of 96 at 133,237 tokens. The units instruction with a 0.06 penalty reached 242 of 256. Overall `tables` reached 350 of 544 with 494,949 reasoning tokens and 498,114 generated. The 338 jointly solved problems used 202,812 versus 312,514 reasoning tokens. All responses contained reasoning. The offline report matched exactly.
 
 For the next development measurement (`bounds`), give integer questions an instruction to find a feasible solution and check bounds or to split a count on the first choice. Use a 0.03 penalty and the existing calculation cue. Ask for an independent arithmetic check on prose. Reuse all 96 identical code requests from `tables` after checking their source panel, model, endpoint and budget.
+
+## 2026-12-28 Teach the model to find a feasible solution before checking bounds
+
+The `bounds` prompt solved 345 of 544 (244 GSM8K, 96 Python, three packing, two ordering). It used 449,101 reasoning tokens and 483,194 generated tokens. It hit 44 cutoffs and produced one other empty answer. Replaying the 96 identical code requests and 448 fresh requests reproduced the report. This condition misses both cost thresholds and overall accuracy.
+
+For a controlled comparison, keep the code instruction from `tables`, use the original calculation cue with a 0.06 penalty on integer requests, and leave prose unprompted. This `economy` rule on `layers` reuses 544 verified requests with no new calls. It solves 356 (243, 96, 15, two) with 310,097 reasoning tokens and 313,132 generated tokens. It still misses the arithmetic threshold. Initial offline replay attempted to construct an empty request panel. The reporter now uses the validated cache directly when every request matches.
+
+Test training on the new search method under this same rule. The `ratio` arm replaces only the 256 packing solutions from `layers`. Rank options by gain per unit cost, take a feasible subset and use fractional bounds to eliminate branches that cannot improve it. All 256 results matched exhaustive maximization. The first feasible solution can be suboptimal, so a regression test requires the search to improve on it. No solver runs during inference.
+
+All questions, positions, answers and other worked solutions matched exactly. Preflight verified 1,024 sequences and 340,494 supervised tokens. The longest sequence used 1,181 tokens. The SHA-256 is `948a7a282948fec016527e93dcda755e23b395623bf549f09234848689b13c38`. Lint, type checks and 38 tests passed. Keep the 32 updates and other training settings fixed. Evaluate the new checkpoint on development before inspecting any replication results.
+
+```bash
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_eval scratch/trace28/layers --endpoint ih172-trace28-layers-any --receipt scratch/trace28/layers.manifest --condition economy --gsm scratch/gsm/main/test-00000-of-00001.parquet --tokenizer scratch/tokenizer/tokenizer.json --baseline scratch/compact27/base ih172-compact27-base-any --mode report
+uv run --no-sync python -m experiments.post_training.capabilities172.trace_sft preflight --arm ratio --practice scratch/compact27/base
+bash experiments/post_training/capabilities172/run_compact.sh ratio preview 948a7a282948fec016527e93dcda755e23b395623bf549f09234848689b13c38
+```

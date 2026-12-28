@@ -7,6 +7,7 @@ import itertools
 import random
 from collections import Counter
 from enum import StrEnum
+from fractions import Fraction
 
 Example = tuple[str, str, str]
 
@@ -21,7 +22,59 @@ def _frontier(states: list[tuple[int, int]], cost: int, gain: int, budget: int) 
     return best
 
 
-def _projects(rng: random.Random, index: int) -> Example:
+class Packing(StrEnum):
+    FRONTIER = "frontier"
+    RATIO = "ratio"
+
+
+def bounded_projects(projects: list[tuple[int, int]], budget: int) -> tuple[str, str]:
+    """Seed the incumbent with a feasible solution, then certify or improve it by fractional bounds."""
+    ranked = sorted(projects, key=lambda pair: Fraction(pair[1], pair[0]), reverse=True)
+    lines = ["Rank by gain/cost: " + ", ".join(f"{g}/{c}={g/c:.2f}" for c, g in ranked)]
+    chosen = []
+    remaining = budget
+    for cost, gain in ranked:
+        if cost <= remaining:
+            chosen.append((cost, gain))
+            remaining -= cost
+    best = sum(g for _, g in chosen)
+
+    def sums(items: list[tuple[int, int]]) -> str:
+        costs = "+".join(str(c) for c, _ in items) or "0"
+        gains = "+".join(str(g) for _, g in items) or "0"
+        return f"cost {costs}={sum(c for c, _ in items)}, gain {gains}={sum(g for _, g in items)}"
+
+    lines.append(f"Take what fits within {budget}: {sums(chosen)}.")
+    lines.append("Check by branching in rank order (1 take, 0 skip). Bound by filling fractionally and rounding down.")
+
+    def check(start: int, room: int, score: int, path: str) -> None:
+        nonlocal best, chosen
+        if score > best:
+            best = score
+            chosen = [pair for pair, flag in zip(ranked[:start], path, strict=True) if flag == "1"]
+            lines.append(f"{path} improves to {best}.")
+        upper = score
+        space = room
+        for cost, gain in ranked[start:]:
+            if cost > space:
+                upper += space * gain // cost
+                break
+            space -= cost
+            upper += gain
+        if upper <= best:
+            lines.append(f"{path or 'All'} <= {upper}")
+            return
+        cost, gain = ranked[start]
+        if cost <= room:
+            check(start + 1, room - cost, score + gain, path + "1")
+        check(start + 1, room, score, path + "0")
+
+    check(0, budget, 0, "")
+    lines.append(f"Best: {sums(chosen)}.")
+    return "\n".join(lines), str(best)
+
+
+def _projects(rng: random.Random, index: int, method: Packing) -> Example:
     n = rng.choice([5, 7, 9])
     costs = rng.sample(range(2, 20), n)
     gains = rng.sample(range(4, 52), n)
@@ -37,6 +90,9 @@ def _projects(rng: random.Random, index: int) -> Example:
             f"With a budget of {budget} credits, select any subset of these indivisible upgrades "
             f"given as (price, benefit): {projects}. Find the maximum total benefit."
         )
+    if method == Packing.RATIO:
+        working, answer = bounded_projects(projects, budget)
+        return question + " Give only the integer.", working, answer
     lines = [
         "Keep only nondominated (cost,gain) pairs. Start at (0,0). For each option, merge the old "
         f"list with its shifted copy up to cost {budget}. Drop any gain already reached at lower or equal cost."
@@ -127,15 +183,20 @@ def _orders(rng: random.Random, index: int, method: Counting) -> Example:
     return question + " Give only the integer.", "\n".join(lines), answer
 
 
-def examples(per_family: int, method: Counting = Counting.LIST) -> list[Example]:
+def examples(per_family: int, method: Counting = Counting.LIST, packing: Packing = Packing.FRONTIER) -> list[Example]:
     """Build a balanced set with compact, independently reproducible worked solutions."""
     rng = random.Random("search28-examples")
     rows = []
     seen = set()
     for i in range(per_family):
-        project = _projects(rng, i)
-        while project[0] in seen or len(project[1]) > 1300:
-            project = _projects(rng, i)
+        while True:
+            state = rng.getstate()
+            project = _projects(rng, i, Packing.FRONTIER)
+            if project[0] not in seen and len(project[1]) <= 1300:
+                break
+        if packing == Packing.RATIO:
+            rng.setstate(state)
+            project = _projects(rng, i, packing)
         seen.add(project[0])
         rows.append(project)
         # Apply the original length filter to the list format for both arms.

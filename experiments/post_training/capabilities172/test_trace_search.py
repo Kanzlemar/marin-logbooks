@@ -44,3 +44,18 @@ def test_prefix_merging_retains_a_one_step_block_then_releases_it():
     assert "2: AC:1 AC!B:1 BC:1 BC!A:1 CD:1" in working
     assert "3: ABC:2 ACD:2 ACD!B:1 BCD:2 BCD!A:1" in working
     assert total == "6"
+
+
+def test_branching_beats_greedy_and_matches_exhaustive_totals():
+    working, total = trace_search.bounded_projects([(10, 60), (20, 100), (30, 120)], 50)
+    assert "gain 60+100=160" in working
+    assert "gain 100+120=220" in working
+    assert total == "220"
+    baseline = trace_search.examples(256, trace_search.Counting.LAYERS)
+    ratio = trace_search.examples(256, trace_search.Counting.LAYERS, trace_search.Packing.RATIO)
+    assert baseline[1::2] == ratio[1::2]
+    for (question, _, answer), (original, _, _) in zip(ratio[::2], baseline[::2], strict=True):
+        assert question == original
+        options = ast.literal_eval(re.findall(r"\[.*?\]", question)[0])
+        budget = int(re.findall(r"\d+", question)[0])
+        assert compact_general.best_value(options, budget) == int(answer)

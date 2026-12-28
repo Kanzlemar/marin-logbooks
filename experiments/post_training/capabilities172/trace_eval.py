@@ -69,6 +69,7 @@ ADAPTIVE_STYLES = {
     "adaptive": {"plain": "plain", "cue": "cue", "accurate": "accurate"},
     "checked": {"plain": "plain", "cue": "cue", "accurate": "code_check"},
     "bounds": {"plain": "verify", "cue": "bound", "accurate": "columns"},
+    "economy": {"plain": "plain", "cue": "cue", "accurate": "columns"},
     "tables": {"plain": "units", "cue": "repeat", "accurate": "columns"},
 }
 BOUND = """For maximization, sort by value per unit cost. First get a feasible total by adding items in
@@ -307,7 +308,12 @@ def main(
     click.echo(f"{panel.name} {len(panel.tasks)} {client._panel_identity(panel.tasks, binding, panel.budget, endpoint)}")
     cached = {}
     collect_panel = panel
-    prior = {"adaptive": ("plain", "cue"), "checked": ("plain", "cue"), "bounds": ("tables",)}
+    prior = {
+        "adaptive": ("plain", "cue"),
+        "checked": ("plain", "cue"),
+        "bounds": ("tables",),
+        "economy": ("checked", "tables"),
+    }
     sources = prior.get(condition, ())
     if split == "original" and any((directory / f"general-{style}.jsonl").exists() for style in sources):
         if (directory / f"{panel.name}.jsonl").exists():
@@ -316,14 +322,14 @@ def main(
         click.echo(f"Reusing {len(cached)} verified requests and collecting {len(collect_panel.tasks)}")
     if mode == "preview":
         return
-    if mode in {"collect", "seal"}:
+    if mode in {"collect", "seal"} and collect_panel.tasks:
         directory.mkdir(mode=0o700, parents=True, exist_ok=True)
         asyncio.run(
             evaluation.run(
                 [collect_panel], binding, endpoint, directory, workers, reasoning=client.ReasoningStorage.PRIVATE
             )
         )
-    rows = cached | compact.complete(directory, collect_panel, binding, endpoint)
+    rows = cached | compact.complete(directory, collect_panel, binding, endpoint) if collect_panel.tasks else cached
     if set(rows) != {t.id for t in panel.tasks}:
         raise ValueError("Missing or unexpected adaptive requests")
     if mode == "seal":

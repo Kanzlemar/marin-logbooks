@@ -34,6 +34,7 @@ MIX_VERSIONS = {
     "anchor": "2026.12.28.5",
     "selective": "2026.12.28.6",
     "layers": "2026.12.28.7",
+    "ratio": "2026.12.28.8",
 }
 WORKING_HEADER = "We compute:\n"
 
@@ -71,13 +72,15 @@ def mixed_documents(source: str, arm: str) -> bytes:
     synthetic = trace_code.worked_programs(MIX_SIZE // 4)
     if arm == "mixed":
         synthetic.extend(trace_discrete.examples(MIX_SIZE // 2))
+    elif arm == "ratio":
+        synthetic.extend(trace_search.examples(MIX_SIZE // 4, trace_search.Counting.LAYERS, trace_search.Packing.RATIO))
     elif arm == "layers":
         synthetic.extend(trace_search.examples(MIX_SIZE // 4, trace_search.Counting.LAYERS))
     elif arm in {"search", "rate", "anchor", "selective"}:
         synthetic.extend(trace_search.examples(MIX_SIZE // 4))
     else:
         raise ValueError(f"Unknown mixed recipe: {arm}")
-    if arm in {"selective", "layers"}:
+    if arm in {"selective", "layers", "ratio"}:
         synthetic = [(q, WORKING_HEADER + working, answer) for q, working, answer in synthetic]
     examples.extend(synthetic)
     if len({q for q, _, _ in examples}) != MIX_SIZE:
@@ -122,7 +125,7 @@ def mixed_preset(digest: str, arm: str) -> SFTPreset[SFTSpec]:
         version=version,
         seq_len=2048,
         updates=MIX_SIZE // compact_sft.BATCH,
-        learning_rate=2.5e-6 if arm in {"rate", "anchor", "selective", "layers"} else 1.25e-6,
+        learning_rate=2.5e-6 if arm in {"rate", "anchor", "selective", "layers", "ratio"} else 1.25e-6,
     )
 
 
