@@ -1734,11 +1734,10 @@ def _compile_word_patterns(terms: tuple[str, ...], case_sensitive: bool) -> list
     return [(t, re.compile(rf"(?<![A-Za-z0-9_]){re.escape(t)}(?![A-Za-z0-9_])", flags)) for t in sorted(terms, key=len, reverse=True)]
 
 
-STATE_PATS = _compile_word_patterns(UNAMBIGUOUS_US_STATES, case_sensitive=True)
-STATE_PATS_CI = _compile_word_patterns(UNAMBIGUOUS_US_STATES, case_sensitive=False)
-STATE_SUBSTR_RE = re.compile(
-    r"(?i)(?:" + "|".join(re.escape(s) for s in sorted(UNAMBIGUOUS_US_STATES, key=len, reverse=True)) + r")"
-)
+_STATES_ALT = "|".join(re.escape(s) for s in sorted(UNAMBIGUOUS_US_STATES, key=len, reverse=True))
+STATE_RE_CS = re.compile(rf"(?<![A-Za-z0-9_])({_STATES_ALT})(?![A-Za-z0-9_])")
+STATE_RE_CI = re.compile(rf"(?<![A-Za-z0-9_])({_STATES_ALT})(?![A-Za-z0-9_])", re.IGNORECASE)
+STATE_SUBSTR_RE = re.compile(rf"(?i)(?:{_STATES_ALT})")
 
 
 def generate_mined_prose_task(
@@ -1749,7 +1748,7 @@ def generate_mined_prose_task(
     fmt: str,
 ) -> dict[str, Any] | None:
     """Mine strictly unambiguous natural prose instances (US states, Month YYYY dates, ISO dates)."""
-    if not (8 <= len(paragraphs) <= 150):
+    if not (8 <= len(paragraphs) <= 180):
         return None
 
     miners = ["us_states", "month_year", "iso_date"]
@@ -1764,9 +1763,9 @@ def generate_mined_prose_task(
             matched: list[str] = []
             ambig = False
             for para in paragraphs:
-                hits_cs = [name for name, pat in STATE_PATS if pat.search(para)]
-                hits_ci = [name for name, pat in STATE_PATS_CI if pat.search(para)]
-                if set(hits_cs) != set(hits_ci):
+                hits_cs = list(dict.fromkeys(m.group(1) for m in STATE_RE_CS.finditer(para)))
+                hits_ci = list(dict.fromkeys(m.group(1).casefold() for m in STATE_RE_CI.finditer(para)))
+                if len(hits_cs) != len(hits_ci):
                     ambig = True
                     break
                 # Also reject if a state string appears inside a longer word (e.g. Californian / Virginian).
@@ -2398,8 +2397,11 @@ def build_split(
                 }
             )
             lane_built += 1
-            if len(rows) % 1000 == 0:
-                print(f"[BUILD {split_name}] {len(rows)}/{target_count} rows built (lane={lane} {lane_built}/{lane_target})")
+            if len(rows) % 500 == 0 or (lane == "mined_prose" and lane_built % 200 == 0):
+                print(
+                    f"[BUILD {split_name}] {len(rows)}/{target_count} rows built "
+                    f"(lane={lane} {lane_built}/{lane_target} in {lane_attempts} attempts)"
+                )
         print(f"[BUILD {split_name}] lane={lane}: {lane_built}/{lane_target} in {lane_attempts} attempts")
 
     rng.shuffle(rows)
