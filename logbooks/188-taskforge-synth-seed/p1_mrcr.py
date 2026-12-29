@@ -113,7 +113,7 @@ def main():
         "mrcr",
         records(qualified_seed_rows(args.seed_manifest, "mrcr"), tokenizer),
         "Use the exact supplied prior turns and the supplied final request. Use Verifyit exact equality for the "
-        "recorded nonce and target passage, which must be the authored oracle reply. Boundary whitespace may be trimmed. "
+        "recorded nonce and target passage as the authored oracle reply. Boundary whitespace may be trimmed. "
         "A different needle with the correct nonce, the correct needle without the nonce, and a nonce or template "
         "without the passage must score zero.",
         output=args.output,
