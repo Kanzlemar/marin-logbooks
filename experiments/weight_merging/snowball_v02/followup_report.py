@@ -29,7 +29,9 @@ from experiments.weight_merging.snowball_v02.report import (
     verified_score,
 )
 
-LEAN_TRIALS = {"minif2f-compiler-avg8": 244 * 8, "proofnet-verified-compiler-avg8": 365 * 8, "minif2f-avg8": 244 * 8}
+PROOFNET_FAMILY = "proofnet-verified-compiler-avg8"
+PROOFNET_SCREEN = prefix_join(LEAN_RECORDS, "proofnet-screen-20261229.json")
+LEAN_TRIALS = {"minif2f-compiler-avg8": 244 * 8, PROOFNET_FAMILY: 365 * 8, "minif2f-avg8": 244 * 8}
 EXPECTED = {**EXPECTED_TRIALS, **LEAN_TRIALS}
 HEADINGS = {
     "genomeqa": "GenomeQA",
@@ -66,6 +68,20 @@ def sealed_runs(runs: RunIndex) -> RunIndex:
     return sealed
 
 
+def proofnet_skips() -> dict:
+    """Read the recorded ProofNet exclusions from the December 29 miniF2F screen."""
+    path = StoragePath(PROOFNET_SCREEN)
+    if not path.exists():
+        return {}
+    skips = json.loads(path.read_text())["skips"]
+    if set(skips) - {"lean-ties", "lean-serial-iso"}:
+        raise ValueError("Unexpected arm in the ProofNet screen")
+    for variant, decision in skips.items():
+        if decision["one_reply"][1] > 0 or decision["compiler"][1] > 0 or decision["paired_trials"] < 1:
+            raise ValueError(f"The ProofNet screen does not justify skipping {variant}")
+    return skips
+
+
 @cache
 def control_score(family: str, location: RunLocation) -> tuple[Trials, Estimate]:
     return verified_score(*location, family, EXPECTED[family])
@@ -79,7 +95,12 @@ def candidate_score(
     return score, bootstrap(trials, control_score(family, baseline)[0]) if baseline else None
 
 
-def table(index: dict[str, RunIndex], variants: tuple[str, ...], targets: tuple[str, ...]) -> tuple[list[str], bool]:
+def table(
+    index: dict[str, RunIndex],
+    variants: tuple[str, ...],
+    targets: tuple[str, ...],
+    skipped: dict | None = None,
+) -> tuple[list[str], bool]:
     families = (*targets, *(family for family in EXPECTED_TRIALS if family not in targets))
     headings = ("Variant", "Changed fraction", *(HEADINGS[family] for family in families))
     rows = ["| " + " | ".join(headings) + " |", "|---|" + "---:|" * (len(headings) - 1)]
@@ -93,6 +114,17 @@ def table(index: dict[str, RunIndex], variants: tuple[str, ...], targets: tuple[
         scores = []
         deltas = {}
         for family in families:
+            if family == PROOFNET_FAMILY and skipped is not None and variant in skipped:
+                decision = skipped[variant]
+                one, one_low, one_high = decision["one_reply"]
+                comp, comp_low, comp_high = decision["compiler"]
+                provisional = ", provisional" if decision["provisional"] else ""
+                scores.append(
+                    "Skipped per user ruling 12-29, no significant miniF2F gain"
+                    f"<br>One reply Δ {one:+.2f} [{one_low:+.2f}, {one_high:+.2f}] pp"
+                    f"<br>Compiler Δ {comp:+.2f} [{comp_low:+.2f}, {comp_high:+.2f}] pp{provisional}"
+                )
+                continue
             location = index[variant].get(family)
             if location is None:
                 complete = False
@@ -129,12 +161,12 @@ def table(index: dict[str, RunIndex], variants: tuple[str, ...], targets: tuple[
     return [recommendation, "", *rows, ""], complete
 
 
-def render(index: dict[str, RunIndex], sealed: dict[str, RunIndex]) -> tuple[str, bool]:
+def render(index: dict[str, RunIndex], sealed: dict[str, RunIndex], skipped: dict | None = None) -> tuple[str, bool]:
     divergence = json.loads(StoragePath(DIVERGENCE).read_text())
     knowledge = tuple(variant for variant in FOLLOWUP_VARIANTS if variant.startswith("m1-"))
     lean = tuple(variant for variant in FOLLOWUP_VARIANTS if variant.startswith("lean-"))
     knowledge_table, knowledge_complete = table(sealed, knowledge, ("genomeqa", "gpqa-diamond"))
-    lean_table, lean_complete = table(sealed, lean, tuple(LEAN_TRIALS))
+    lean_table, lean_complete = table(sealed, lean, tuple(LEAN_TRIALS), skipped)
     lines = [
         "## Follow-up merge families",
         "",
@@ -180,9 +212,10 @@ def main() -> None:
     while True:
         index = {variant: run_index(variant) for variant in ("control", *FOLLOWUP_VARIANTS)}
         sealed = {variant: sealed_runs(runs) for variant, runs in index.items()}
-        snapshot = (index, sealed)
+        skipped = proofnet_skips()
+        snapshot = (index, sealed, skipped)
         if snapshot != previous:
-            report, complete = render(index, sealed)
+            report, complete = render(index, sealed, skipped)
             output.write_text(report)
             if complete:
                 for line in report.splitlines():

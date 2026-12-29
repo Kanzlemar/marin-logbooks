@@ -220,3 +220,7 @@ On 2026-12-28, the eight negative knowledge checkpoints and the M1 serial first-
 - [Published retention classifications](https://github.com/marin-community/marin-logbooks/issues/191#issuecomment-8148876590)
 - Inventory `s3://marin-rno2a/marin/checkpoints/snowball/v02-merge-20261226/provenance/retire-knowledge-20261228/inventory.json` [Filer](https://filer.marina.oa.dev/#s3%3A%2F%2Fmarin-rno2a%2Fmarin%2Fcheckpoints%2Fsnowball%2Fv02-merge-20261226%2Fprovenance%2Fretire-knowledge-20261228%2Finventory.json)
 - Receipt `s3://marin-rno2a/marin/checkpoints/snowball/v02-merge-20261226/provenance/retire-knowledge-20261228/receipt.json` [Filer](https://filer.marina.oa.dev/#s3%3A%2F%2Fmarin-rno2a%2Fmarin%2Fcheckpoints%2Fsnowball%2Fv02-merge-20261226%2Fprovenance%2Fretire-knowledge-20261228%2Freceipt.json)
+
+## ProofNet screening decisions
+
+- Screen and paired miniF2F intervals `s3://marin-rno2a/marin/experiments/snowball-v02-merge-20261226/lean-evals/proofnet-screen-20261229.json` [Filer](https://filer.marina.oa.dev/#s3%3A%2F%2Fmarin-rno2a%2Fmarin%2Fexperiments%2Fsnowball-v02-merge-20261226%2Flean-evals%2Fproofnet-screen-20261229.json)

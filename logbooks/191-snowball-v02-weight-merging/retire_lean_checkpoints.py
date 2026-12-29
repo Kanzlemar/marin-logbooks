@@ -12,11 +12,13 @@ from retire_knowledge_checkpoints import ROOT, snapshot
 from rigging.filesystem.buckets import filesystem_for
 from rigging.filesystem.storage_path import StoragePath
 
+from experiments.weight_merging.snowball_v02.followup_report import EXPECTED, PROOFNET_FAMILY, proofnet_skips
+
 AUDIT = f"{ROOT}/provenance/retire-lean-20261228"
 ISSUE_COMMENT_PATTERN = r"https://github\.com/marin-community/marin-logbooks/issues/191#issuecomment-[1-9]\d*"
 
 
-def published_targets(classifications: dict) -> tuple[str, ...]:
+def published_targets(classifications: dict, skipped: dict) -> tuple[str, ...]:
     if set(classifications) != set(VARIANTS):
         raise ValueError("Expected a classification for all nine Lean variants")
     targets = []
@@ -24,7 +26,8 @@ def published_targets(classifications: dict) -> tuple[str, ...]:
         entry = classifications[variant]
         total, wins = entry["delta_pp"], entry["wins"]
         expected = "negative" if total < 0 else "neutral" if wins == 0 and total < 1 else "keep"
-        if entry["classification"] != expected or len(entry["benchmark_deltas"]) != 7:
+        required = set(EXPECTED) - ({PROOFNET_FAMILY} if variant in skipped else set())
+        if entry["classification"] != expected or set(entry["benchmark_deltas"]) != required:
             raise ValueError(f"Invalid retirement classification: {variant}")
         if expected != "keep":
             targets.append(variant)
@@ -42,7 +45,10 @@ def main() -> None:
     if not re.fullmatch(ISSUE_COMMENT_PATTERN, args.published_classification):
         raise ValueError("Provide the published #191 classification comment URL")
     classification = json.loads(StoragePath(OUTPUT).read_text())
-    targets = published_targets(classification["variants"])
+    skipped = proofnet_skips()
+    if classification["proofnet_skips"] != skipped:
+        raise ValueError("The ProofNet screening decisions changed after classification")
+    targets = published_targets(classification["variants"], skipped)
     if tuple(args.variants) != targets:
         raise ValueError("Requested prefixes differ from the sealed and published retirement list")
 

@@ -9,7 +9,14 @@ from math import fsum
 from rigging.filesystem.s3_compat import configure_coreweave_s3
 from rigging.filesystem.storage_path import StoragePath
 
-from experiments.weight_merging.snowball_v02.followup_report import EXPECTED, candidate_score, run_index, sealed_runs
+from experiments.weight_merging.snowball_v02.followup_report import (
+    EXPECTED,
+    PROOFNET_FAMILY,
+    candidate_score,
+    proofnet_skips,
+    run_index,
+    sealed_runs,
+)
 from experiments.weight_merging.snowball_v02.lean_merge import RECIPES
 from experiments.weight_merging.snowball_v02.merge import ROOT
 
@@ -25,15 +32,17 @@ OUTPUT = f"{ROOT}/provenance/lean-retirement-classification.json"
 
 def main() -> None:
     configure_coreweave_s3()
+    skipped = proofnet_skips()
     runs = {variant: sealed_runs(run_index(variant)) for variant in ("control", *VARIANTS)}
-    if any(set(index) != set(EXPECTED) for index in runs.values()):
-        missing = {variant: sorted(set(EXPECTED) - index.keys()) for variant, index in runs.items()}
-        raise ValueError(f"All seven matched families must seal before classifying: {missing}")
+    required = {variant: set(EXPECTED) - ({PROOFNET_FAMILY} if variant in skipped else set()) for variant in runs}
+    missing = {variant: sorted(required[variant] - index.keys()) for variant, index in runs.items()}
+    if any(missing.values()):
+        raise ValueError(f"The requested matched families must seal before classifying: {missing}")
 
     variants = {}
     for variant in VARIANTS:
         deltas = {}
-        for family in EXPECTED:
+        for family in sorted(required[variant]):
             _, paired = candidate_score(family, runs[variant][family], runs["control"][family])
             if paired is None:
                 raise ValueError(f"No paired estimate for {variant}/{family}")
@@ -48,7 +57,7 @@ def main() -> None:
             "benchmark_deltas": deltas,
         }
         candidate_score.cache_clear()
-    output = {"variants": variants, "runs": runs}
+    output = {"variants": variants, "runs": runs, "proofnet_skips": skipped}
     StoragePath(OUTPUT).write_text(json.dumps(output, indent=2) + "\n")
     for variant, entry in variants.items():
         print(f"LEAN_RETENTION {variant} {entry['delta_pp']:+.8f} {entry['wins']} {entry['classification']}", flush=True)
