@@ -165,17 +165,17 @@ ProofNet eligibility requires a paired 95% interval strictly above zero on at le
 
 ## ProofNet throughput after the December 29 handoff
 
-All retained ProofNet cells resumed their original archives in Reno. Each uses 48 concurrent trials and two H100×8 inference replicas with identical serving settings. The before window spans roughly one hour. The after window starts from the first archive sample at concurrency 48. Linear ETAs use the observed rate for the remaining grades.
+All retained ProofNet cells resumed their original archives in Reno with 48 concurrent trials and two H100×8 inference replicas using identical serving settings. The before window spans roughly one hour. The 07:56 Eastern after sample covers 51–71 minutes per run, beginning with the first archive sample at concurrency 48. Linear ETAs use the observed rate for the remaining grades.
 
 | ProofNet arm | Before grades/h | After grades/h | After window | Graded | ETA from after rate |
 |---|---:|---:|---:|---:|---:|
-| control | 18 | 49 | 34 min | 863/2,920 | 42.1 h |
-| lean-025 | 32 | 12 | 30 min | 1,077/2,920 | 152.2 h |
-| lean-050 | 41 | 34 | 30 min | 1,121/2,920 | 52.5 h |
-| lean-100 | 40 | 70 | 49 min | 1,461/2,920 | 20.7 h |
-| lean-routed | 31 | 63 | 34 min | 876/2,920 | 32.6 h |
-| lean-adaptive-100 | 48 | 40 | 30 min | 1,134/2,920 | 44.3 h |
-| lean-adaptive-125 | 44 | 56 | 30 min | 1,144/2,920 | 31.4 h |
-| lean-adaptive-08 | 30 | 30 | 30 min | 795/2,920 | 70.2 h |
+| control | 18 | 47 | 56 min | 879/2,920 | 43.1 h |
+| lean-025 | 32 | 25 | 51 min | 1,092/2,920 | 74.1 h |
+| lean-050 | 41 | 35 | 51 min | 1,134/2,920 | 50.7 h |
+| lean-100 | 40 | 59 | 71 min | 1,473/2,920 | 24.4 h |
+| lean-routed | 31 | 46 | 56 min | 883/2,920 | 44.0 h |
+| lean-adaptive-100 | 48 | 54 | 51 min | 1,160/2,920 | 32.6 h |
+| lean-adaptive-125 | 44 | 62 | 51 min | 1,169/2,920 | 28.1 h |
+| lean-adaptive-08 | 30 | 35 | 51 min | 810/2,920 | 59.8 h |
 
-Control, Lean 1.00, routed, and Adaptive-1.25 graded faster in this sample. Adaptive-08 held its prior rate. Lean 0.25 graded six trials in 30 minutes. Its replicas averaged 98.8% and 100% GPU SM utilization during a five-second probe, and its evaluator used two CPU cores and 21 GiB of 160 GiB without throttling. That arm needs a longer measurement window for a steady-state ETA.
+Six of eight retained cells graded faster in the after sample. The longest projected runtime fell from about 115 hours at the before rates to 74 hours. Lean 0.25’s first 30-minute window contained six completions; it added 15 over the next 21 minutes. Both replicas had at least 98.8% GPU SM utilization in a five-second probe, and the evaluator used two CPU cores and 21 GiB of 160 GiB without throttling. The rates can change as the run moves through the remaining trials.
