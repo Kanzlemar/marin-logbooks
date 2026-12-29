@@ -30,7 +30,7 @@ import os
 import sys
 import time
 from collections import Counter, defaultdict
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -185,6 +185,64 @@ def _check_near_power_cap(length: int) -> str | None:
     return None
 
 
+def _analyze_one_doc(args: tuple[np.ndarray, np.ndarray | None, bool]) -> dict[str, Any]:
+    ids, mask, is_chat = args
+    n = int(ids.size)
+    if n == 0:
+        return {"empty": True}
+
+    exact_h = hashlib.blake2b(ids.tobytes(), digest_size=16).digest()
+    pref_h = hashlib.blake2b(ids[: min(128, n)].tobytes(), digest_size=16).digest()
+    sig = _minhash_signature(ids)
+
+    last_tok = int(ids[-1])
+    missing_eot = int(last_tok not in (EOT_ID, EOS_ID))
+    unclosed_think = int(int(np.sum(ids == START_THINK_ID)) > int(np.sum(ids == END_THINK_ID)))
+    cap_lbl = _check_near_power_cap(n)
+
+    m_full = detect_strict_loop(ids, max_period=4096, min_repeats=3.0, min_run_tokens=64)
+    full_hit = m_full is not None
+    full_run = int(m_full.run_len) if m_full is not None else 0
+    full_tail = int(m_full.reaches_end) if m_full is not None else 0
+    full_period = int(m_full.period) if m_full is not None else 0
+
+    asst_tokens = 0
+    asst_hit = False
+    asst_run = 0
+    asst_tail = 0
+    asst_period = 0
+    if is_chat:
+        asst = _extract_assistant_tokens(ids, mask)
+        asst_tokens = int(asst.size)
+        if asst_tokens >= 65:
+            m_asst = detect_strict_loop(asst, max_period=4096, min_repeats=3.0, min_run_tokens=64)
+            if m_asst is not None:
+                asst_hit = True
+                asst_run = int(m_asst.run_len)
+                asst_tail = int(m_asst.reaches_end)
+                asst_period = int(m_asst.period)
+
+    return {
+        "empty": False,
+        "n": n,
+        "exact_h": exact_h,
+        "pref_h": pref_h,
+        "sig": sig,
+        "missing_eot": missing_eot,
+        "unclosed_think": unclosed_think,
+        "cap_lbl": cap_lbl,
+        "full_hit": full_hit,
+        "full_run": full_run,
+        "full_tail": full_tail,
+        "full_period": full_period,
+        "asst_tokens": asst_tokens,
+        "asst_hit": asst_hit,
+        "asst_run": asst_run,
+        "asst_tail": asst_tail,
+        "asst_period": asst_period,
+    }
+
+
 def scan_cache(
     name: str,
     cache_dir: str,
@@ -192,6 +250,7 @@ def scan_cache(
     max_docs: int,
     seed: int = 42,
     is_chat: bool = True,
+    pool: ProcessPoolExecutor | None = None,
 ) -> dict[str, Any]:
     t0 = time.monotonic()
     ledger = CacheLedger.load(cache_dir)
@@ -212,20 +271,25 @@ def scan_cache(
         indices = sorted(rng.choice(total_rows, size=max_docs, replace=False).tolist())
 
     # Batch-read sampled rows in chunks of 128
-    docs: list[tuple[np.ndarray, np.ndarray | None]] = []
+    docs: list[tuple[np.ndarray, np.ndarray | None, bool]] = []
     chunk = 128
     for i in range(0, len(indices), chunk):
         batch = cache.get_batch_sync(indices[i : i + chunk])
         for row in batch:
             ids = np.asarray(row["input_ids"], dtype=np.int64)
             mask = np.asarray(row["assistant_masks"], dtype=np.int32) if has_asst_mask else None
-            docs.append((ids, mask))
+            docs.append((ids, mask, is_chat))
 
     n_docs = len(docs)
-    lengths = np.asarray([int(ids.size) for ids, _ in docs], dtype=np.int64)
+    lengths = np.asarray([int(ids.size) for ids, _, _ in docs], dtype=np.int64)
     sampled_tokens = int(lengths.sum())
 
-    # Metrics
+    if pool is not None:
+        doc_stats = list(pool.map(_analyze_one_doc, docs, chunksize=16))
+    else:
+        doc_stats = [_analyze_one_doc(d) for d in docs]
+
+    # Aggregate metrics
     full_strict = 0
     full_tail = 0
     full_p_le64 = 0
@@ -253,29 +317,19 @@ def scan_cache(
     prefix128_hashes: Counter[bytes] = Counter()
     sigs: list[np.ndarray | None] = []
 
-    for ids, mask in docs:
-        n = int(ids.size)
-        if n == 0:
+    for st in doc_stats:
+        if st["empty"]:
             sigs.append(None)
             continue
+        n = st["n"]
+        exact_hashes[st["exact_h"]] += 1
+        prefix128_hashes[st["pref_h"]] += 1
+        sigs.append(st["sig"])
 
-        # Dedup hashes
-        exact_hashes[hashlib.blake2b(ids.tobytes(), digest_size=16).digest()] += 1
-        pref = ids[: min(128, n)]
-        prefix128_hashes[hashlib.blake2b(pref.tobytes(), digest_size=16).digest()] += 1
-        sigs.append(_minhash_signature(ids))
-
-        # Truncation checks
-        last_tok = int(ids[-1])
-        if last_tok not in (EOT_ID, EOS_ID):
-            missing_eot += 1
-        n_st = int(np.sum(ids == START_THINK_ID))
-        n_et = int(np.sum(ids == END_THINK_ID))
-        if n_st > n_et:
-            unclosed_think += 1
-        cap_lbl = _check_near_power_cap(n)
-        if cap_lbl is not None:
-            at_power_cap[cap_lbl] += 1
+        missing_eot += st["missing_eot"]
+        unclosed_think += st["unclosed_think"]
+        if st["cap_lbl"] is not None:
+            at_power_cap[st["cap_lbl"]] += 1
         if n >= 16384:
             ge_16k += 1
         if n >= 32768:
@@ -283,38 +337,32 @@ def scan_cache(
         if n >= 65536:
             ge_64k += 1
 
-        # Exact #198 strict loop detector on full document
-        m_full = detect_strict_loop(ids, max_period=4096, min_repeats=3.0, min_run_tokens=64)
-        if m_full is not None:
+        if st["full_hit"]:
             full_strict += 1
-            full_loop_tokens += int(m_full.run_len)
+            full_loop_tokens += st["full_run"]
             full_loop_doc_tokens += n
-            if m_full.reaches_end:
-                full_tail += 1
-            if m_full.period <= 64:
+            full_tail += st["full_tail"]
+            p = st["full_period"]
+            if p <= 64:
                 full_p_le64 += 1
-            elif m_full.period <= 2048:
+            elif p <= 2048:
                 full_p_65_2048 += 1
             else:
                 full_p_gt2048 += 1
 
-        # Exact #198 strict loop detector on assistant-only tokens (for chat stores)
         if is_chat:
-            asst = _extract_assistant_tokens(ids, mask)
-            asst_tokens_total += int(asst.size)
-            if asst.size >= 65:
-                m_asst = detect_strict_loop(asst, max_period=4096, min_repeats=3.0, min_run_tokens=64)
-                if m_asst is not None:
-                    asst_strict += 1
-                    asst_loop_tokens += int(m_asst.run_len)
-                    if m_asst.reaches_end:
-                        asst_tail += 1
-                    if m_asst.period <= 64:
-                        asst_p_le64 += 1
-                    elif m_asst.period <= 2048:
-                        asst_p_65_2048 += 1
-                    else:
-                        asst_p_gt2048 += 1
+            asst_tokens_total += st["asst_tokens"]
+            if st["asst_hit"]:
+                asst_strict += 1
+                asst_loop_tokens += st["asst_run"]
+                asst_tail += st["asst_tail"]
+                p = st["asst_period"]
+                if p <= 64:
+                    asst_p_le64 += 1
+                elif p <= 2048:
+                    asst_p_65_2048 += 1
+                else:
+                    asst_p_gt2048 += 1
 
     exact_dup_docs = sum(c for c in exact_hashes.values() if c > 1)
     exact_excess_docs = sum(c - 1 for c in exact_hashes.values() if c > 1)
@@ -401,54 +449,51 @@ def main() -> int:
     print(f"[sft2] Scanning {len(sft2_components)} components (up to {args.sft2_docs_per_source} docs each)...", flush=True)
 
     sft2_results: list[dict[str, Any]] = []
-    for comp_name in sorted(sft2_components):
-        comp = sft2_components[comp_name]
-        cache_dir = comp["cache_dir"]
-        is_chat = comp.get("format", {}).get("type", "text") != "text"
-        weight = float(sft2_weights.get(comp_name, 0.0))
-        res = scan_cache(
-            comp_name,
-            cache_dir,
-            max_docs=args.sft2_docs_per_source,
-            is_chat=is_chat,
-        )
-        res["mix_weight"] = round(weight, 5)
-        res["effective_epochs"] = round(SFT2_TOTAL_TRAIN_TOKENS * weight / max(1, res["total_tokens"]), 3)
-        sft2_results.append(res)
+    with ProcessPoolExecutor(max_workers=24) as ppool:
+        for comp_name in sorted(sft2_components):
+            comp = sft2_components[comp_name]
+            cache_dir = comp["cache_dir"]
+            is_chat = comp.get("format", {}).get("type", "text") != "text"
+            weight = float(sft2_weights.get(comp_name, 0.0))
+            res = scan_cache(
+                comp_name,
+                cache_dir,
+                max_docs=args.sft2_docs_per_source,
+                is_chat=is_chat,
+                pool=ppool,
+            )
+            res["mix_weight"] = round(weight, 5)
+            res["effective_epochs"] = round(SFT2_TOTAL_TRAIN_TOKENS * weight / max(1, res["total_tokens"]), 3)
+            sft2_results.append(res)
+            print(
+                f"  [sft2] {comp_name:36s} | w={weight*100:5.2f}% ep={res['effective_epochs']:4.2f}x | "
+                f"rows={res['total_rows']:7d} fields={res['fields']} | "
+                f"full_loop={res['full_strict_loop_frac']*100:5.2f}% (tail={res['full_tail_loop_frac']*100:4.2f}%) "
+                f"asst_loop={(res['asst_strict_loop_frac'] or 0)*100:5.2f}% | "
+                f"no_eot={res['missing_eot_eos_frac']*100:4.2f}% unclosed_think={res['unclosed_think_frac']*100:4.2f}% | "
+                f"near_dup={res['near_dup_minhash80_frac']*100:5.2f}% pref128_dup={res['prefix128_dup_doc_frac']*100:5.2f}%",
+                flush=True,
+            )
+
+        # 2. Scan SFT1 stores (top N by packed_sequences, covering ~80% of all SFT1 tokens + family aggregation)
+        sft1_raw = json.loads(SFT1_STORES_JSON.read_text())["stores"]
+        total_sft1_packed = sum(int(v["packed_sequences"]) for v in sft1_raw.values())
+        ranked_sft1 = sorted(sft1_raw.items(), key=lambda kv: -int(kv[1]["packed_sequences"]))
+        selected_sft1 = ranked_sft1[: args.sft1_top_stores]
+        covered_packed = sum(int(v["packed_sequences"]) for _, v in selected_sft1)
         print(
-            f"  [sft2] {comp_name:36s} | w={weight*100:5.2f}% ep={res['effective_epochs']:4.2f}x | "
-            f"rows={res['total_rows']:7d} fields={res['fields']} | "
-            f"full_loop={res['full_strict_loop_frac']*100:5.2f}% (tail={res['full_tail_loop_frac']*100:4.2f}%) "
-            f"asst_loop={(res['asst_strict_loop_frac'] or 0)*100:5.2f}% | "
-            f"no_eot={res['missing_eot_eos_frac']*100:4.2f}% unclosed_think={res['unclosed_think_frac']*100:4.2f}% | "
-            f"near_dup={res['near_dup_minhash80_frac']*100:5.2f}% pref128_dup={res['prefix128_dup_doc_frac']*100:5.2f}%",
+            f"\n[sft1] Scanning top {len(selected_sft1)}/{len(sft1_raw)} stores "
+            f"({covered_packed}/{total_sft1_packed} = {covered_packed/total_sft1_packed*100:.1f}% of SFT1 packed seqs)...",
             flush=True,
         )
 
-    # 2. Scan SFT1 stores (top N by packed_sequences, covering ~80% of all SFT1 tokens + family aggregation)
-    sft1_raw = json.loads(SFT1_STORES_JSON.read_text())["stores"]
-    total_sft1_packed = sum(int(v["packed_sequences"]) for v in sft1_raw.values())
-    ranked_sft1 = sorted(sft1_raw.items(), key=lambda kv: -int(kv[1]["packed_sequences"]))
-    selected_sft1 = ranked_sft1[: args.sft1_top_stores]
-    covered_packed = sum(int(v["packed_sequences"]) for _, v in selected_sft1)
-    print(
-        f"\n[sft1] Scanning top {len(selected_sft1)}/{len(sft1_raw)} stores "
-        f"({covered_packed}/{total_sft1_packed} = {covered_packed/total_sft1_packed*100:.1f}% of SFT1 packed seqs)...",
-        flush=True,
-    )
-
-    def _scan_one_sft1(item: tuple[str, dict[str, Any]]) -> dict[str, Any]:
-        sname, srec = item
-        cdir = srec["cache_path"].rstrip("/") + "/train"
-        res = scan_cache(sname, cdir, max_docs=args.sft1_docs_per_store, is_chat=True)
-        res["packed_sequences"] = int(srec["packed_sequences"])
-        res["sft1_packed_share"] = round(int(srec["packed_sequences"]) / total_sft1_packed, 5)
-        res["family"] = _sft1_family(sname)
-        return res
-
-    sft1_results: list[dict[str, Any]] = []
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        for res in pool.map(_scan_one_sft1, selected_sft1):
+        sft1_results: list[dict[str, Any]] = []
+        for sname, srec in selected_sft1:
+            cdir = srec["cache_path"].rstrip("/") + "/train"
+            res = scan_cache(sname, cdir, max_docs=args.sft1_docs_per_store, is_chat=True, pool=ppool)
+            res["packed_sequences"] = int(srec["packed_sequences"])
+            res["sft1_packed_share"] = round(int(srec["packed_sequences"]) / total_sft1_packed, 5)
+            res["family"] = _sft1_family(sname)
             sft1_results.append(res)
             print(
                 f"  [sft1] {res['name'][:44]:44s} | share={res['sft1_packed_share']*100:5.2f}% "
