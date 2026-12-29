@@ -56,3 +56,13 @@ Use the private task-set definition and lock from the Marin checkout. Replace `-
 The initial [measurement code](https://github.com/marin-community/marin-logbooks/blob/104fce5f7bbe906a8d756a1a29a6c42b1e2e0eae/experiments/post_training/festival/measure.py) scored 3/212. Library passed 1/4 and board passed 2/4. Playlist and all five festival groups scored zero. The 196 length stops, three turn-limit stops and 13 normal stops make this a poor basis for choosing a training recipe.
 
 The checkpoint names token 128001 as EOS. Its chat template uses 128009 to end tool turns. The original launch used vLLM generation defaults. Match the Snowball agentic recipe's explicit stop IDs and use the tokenizer's built-in non-thinking mode for both sides of the paired comparison. These two changes together test a serving configuration. Their individual effects cannot be separated. Keep the same tasks, limits and grader. Record aggregate tool calls and generated tokens without retaining model text.
+
+### 2026-12-29 14:34 UTC — Remove unused credential requirements
+
+The first coordinator attempt ended during secret fetching before any training workers started. The only configured external integration was W&B. Keep console and native SkyRL records, select credentials from the configured loggers, and repeat the 40-H100 batch plan. This also avoids a tracker dependency for future local-only runs. Native launch composition and both credential tests passed. The script below uses the same locked selection as above.
+
+```bash
+uv run python -m experiments.post_training.snowball_rl \
+    --preset train-medium-workflows --tasks festival --draft none \
+    --priority batch --version 2026.12.29 --run --wait
+```

@@ -768,7 +768,9 @@ def run_step(
     """Bind an RL specification to its declared execution resources."""
     layout = preset.recipe.layout
     config = yaml.safe_load(spec.config_yaml)
-    required_env = ("WANDB_API_KEY", "WANDB_ENTITY") if wandb_entity else ("WANDB_API_KEY",)
+    required_env: tuple[str, ...] = ()
+    if "wandb" in config["trainer"]["logger"]:
+        required_env = ("WANDB_API_KEY", "WANDB_ENTITY") if wandb_entity else ("WANDB_API_KEY",)
     if preset.output_ttl_days is not None:
         required_env += ("MARIN_PREFIX",)
     task_sessions = config.get("environment", {}).get("task_sessions", {})

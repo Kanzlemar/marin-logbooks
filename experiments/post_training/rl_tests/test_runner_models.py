@@ -104,6 +104,14 @@ def plan(table, name, *options, **kwargs):
     return cli(table, name, "--plan", *options, **kwargs)
 
 
+def test_workflow_pilot_needs_no_external_tracker_or_machine_secrets(selection):
+    preset = SNOWBALL.by_name["train-medium-workflows"]
+    spec = rl_compose.run_spec(preset, name="workflow-pilot", tasks=selection, draft="none")
+    execution = skyrl_execution(rl_compose.run_step(preset, spec, wandb_entity="marin-community"))
+    assert execution is not None
+    assert not execution.required_env_vars
+
+
 def test_agentic_plan_binds_native_tasks(selection, tmp_path, monkeypatch):
     preset = SNOWBALL.by_name["train-medium-agentic"]
     monkeypatch.delenv("WANDB_ENTITY", raising=False)

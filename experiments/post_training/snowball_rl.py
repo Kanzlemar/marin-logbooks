@@ -520,6 +520,7 @@ _TRAIN_MEDIUM_WORKFLOWS = replace(
         config=_REPORTING_P40.config.merge(_CPU_OPTIMIZER_OFFLOAD).merge(
             RecipePatch(
                 context_budget=_TRAIN_MEDIUM_TOOLS.recipe.config.context_budget,
+                trainer=sections.Trainer(logger=("console", "records")),
                 generator=sections.Generator(
                     chat_template_kwargs={"enable_thinking": False},
                     sampling_params=sections.SamplingParams(stop_token_ids=STOP_TOKEN_IDS, skip_special_tokens=False),
