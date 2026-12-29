@@ -11,7 +11,7 @@ related_issues:
 research_branch: "codex/198-mochi-loop-interp"
 marin_base_revision: "878c0e8b513c08656fdacd57c54f5861cdd81f61"
 archive_template_revision: "23ecd7f3cd45df92a30a56446cfbdc0d654d3467"
-status: active
+status: completed
 ---
 
 # Find and dampen Mochi SFT2's internal strict-loop mechanism
@@ -119,9 +119,120 @@ status: active
        - *Strict vs. rambling (both stuck in `<think>` to length cap):* `pre_far` `L43 = 0.5571`, `pre_256` `L46 = 0.8018`, `onset_1st` **`L35 = 0.9607 [0.887, 1.0]`**, `in_loop` **`L35 = 1.0000 [1.0, 1.0]`**.
 - Decision and next action: Step 4 — run paired causal generation interventions on production BF16 vLLM (`TP1/DP16/EP16`, `FULL_AND_PIECEWISE` CUDA graphs, `cw-us-east-08a`, `BATCH`, `limit=80`, `seed=0`) across 4 programmatically-graded December-policy benchmarks (`genomeqa`, `arc-agi-2`, `ifbench`, `gpqa-diamond`):
   - **Arm 0 (Baseline Control):** Unmodified Mochi SFT2 (`step-404731`) — launched (`/benfeuer/loopinterp-eval-arm0-baseline`).
-  - **Arm A (Head `o_proj` dampening):** Scale `o_proj` columns by `0.25` on the 16 active copying heads (`edit_armA_heads_top16_s025.json`) — patching (`/benfeuer/loopinterp-step4-patch-armA-v2`).
-  - **Arm B (`router.bias` expert dampening):** Shift persistent FP32 `router.bias` by `-5.0` on the 14 ultra-specific verbatim-loop experts (`edit_armB_experts_top14_d5.json`) — patching (`/benfeuer/loopinterp-step4-patch-armB-v2`).
+  - **Arm A (Head `o_proj` dampening):** Scale `o_proj` columns by `0.25` on the 16 active copying heads (`edit_armA_heads_top16_s025.json`) — patching (`/benfeuer/loopinterp-step4-patch-armA-v3`).
+  - **Arm B (`router.bias` expert dampening):** Shift persistent FP32 `router.bias` by `-5.0` on the 14 ultra-specific verbatim-loop experts (`edit_armB_experts_top14_d5.json`) — patching (`/benfeuer/loopinterp-step4-patch-armB-v3`).
+
+### 2026-12-29 02:10 UTC - Step 4a: Arm A backfire, Arm B null, and OV push-pull circuit discovery
+
+- Question or hypothesis and reason for trying it: Test whether statically dampening the top-16 raw loop-attention heads (Arm A) or disabling the top-14 20×–106× loop-specific MoE experts (Arm B) suppresses strict loops under production BF16 CUDA-graph serving (`TP=1, DP=16, EP=16`). When early Arm A results showed a sharp *increase* in strict loops (`genomeqa` `76.25% -> 96.25%` with `74/77` short-period `P <= 64` dinucleotide stutters), inspect the OV circuit sign (`W_U W_O W_V W_E`) of all 1,152 heads in layers 24–47 to determine whether raw loop-attention ranking mixed positive copying heads with negative copy-suppression ("anti-copy brake") heads.
+- Published source revision: `e2f45611ae1f7d6f65250c0fedfcb71b117ed742` (`codex/198-mochi-loop-interp`)
+- Command or material configuration:
+  - Checkpoint patcher (`scripts/step4_edit_checkpoint.py`): pure-Python in-region `s3fs.cp_file` + exact byte-slice safetensors BF16/F32 patcher (~4m15s per arm on 4-vCPU jobs `/benfeuer/loopinterp-step4-patch-arm{A-v3,B-v3,C,D}`). Earlier attempts failed on missing `boto3` (`v1`) and `copy_file` vs `cp_file` (`v2`).
+  - Eval harness (`scripts/launch_step4_eval.py`): wraps Marin's `build_evaluation_batch` + `run_evaluation_group` on `cw-us-east-08a` (`BATCH`), production config `configs/Mochi-SFT2-step404731.yaml` (`FULL_AND_PIECEWISE` CUDA graphs ON, `splitting_ops` including `vllm::grug_moe_short_conv`, NCCL symm mem), December policy `marin_2026_12_10`, `--evals genomeqa,arc-agi-2,ifbench,gpqa-diamond --limit 80 --seed 0 --max-concurrent 4` = **560 paired trials per arm** (`80 genomeqa + 160 arc-agi-2 + 80 ifbench + 240 gpqa-diamond`).
+  - OV sign audits: `/benfeuer/loopinterp-step4-ov-sign` (`scripts/step4_check_ov_sign.py`) on Arm A's 16 heads and `/benfeuer/loopinterp-step4-ov-scan-24-47` (`scripts/step4_scan_ov_24_47.py`) across all 1,152 heads in layers 24–47, measuring unembedding-projected OV token-copy margin (`ov_margin`), exact top-1 copy rate (`top1`), exact bottom-1 anti-copy rate (`bot1`), and `signed_eff = did_copy * out_norm * ov_margin`. Committed output: `logbooks/198-mochi-loop-interp/step4_ov_scan.json`.
+- Result, including failure or restart:
+  1. **Arm A backfired because raw attention mass is unsigned:** Among Arm A's 16 dampened heads, **`L46H01`** (#2 by unsigned `eff`, `out_norm = 9.19`) and global **`L35H01`** (`>2k = 0.219`, `tr(W_V W_O) = -5.274`) have **negative OV copying sign** — they attend to the repeated token at `offset = P - 1` specifically to *suppress* copying it. Scaling them down by `0.25×` removed the model's anti-copy brakes and drove `genomeqa` into immediate short-period `GTGTGT.../CGCGCG...` collapse.
+  2. **Mochi's strict-loop circuit is a localized OV push-pull system centered in Layer 46 KV-group 0 (`L46H00–03`) plus global layers `L35` and `L43`:**
+
+| Role | Head | Type | `did_copy` | `>2k` | `gate` (`Δgate`) | `out_norm` | `ov_margin` | `ov_top1` | `ov_bot1` | `signed_eff` |
+|---|---|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| **+ Gas pedal (#1)** | `L46H02` | Local SW2048 | `+0.496` | `0.000` | `1.67` (**`+0.34`**) | `13.45` | `+0.1057` | **59.4%** | 0.4% | **`+0.7054`** |
+| **+ Gas pedal (#2)** | `L46H03` | Local SW2048 | `+0.210` | `0.000` | `1.34` (`+0.06`) | `7.42` | `+0.1143` | **37.7%** | 0.0% | **`+0.1778`** |
+| **+ Global gas (#3)** | `L43H00` | Global no-RoPE | `+0.048` | `+0.083` | `0.73` (`-0.05`) | `2.54` | `+0.0794` | **27.5%** | 1.6% | **`+0.0097`** |
+| **− Anti-copy brake (#1)** | `L46H01` | Local SW2048 | `+0.269` | `0.000` | `1.52` (`+0.19`) | `9.19` | `-0.0178` | 7.2% | **15.8%** | **`-0.0440`** |
+| **− Strongest anti-copy OV** | `L46H00` | Local SW2048 | `+0.113` | `0.000` | `0.83` (**`-0.30`**) | `3.25` | **`-0.1165`** | 0.0% | **65.0%** | **`-0.0426`** |
+| **− Global brake (#3)** | `L35H01` | Global no-RoPE | `+0.176` | `+0.219` | `0.69` (`+0.04`) | `1.22` | `-0.0313` | 0.0% | 6.1% | **`-0.0067`** |
+| *Other neg-OV brakes (closed)* | `L45H27` | Local SW2048 | `+0.008` | `0.000` | `0.97` (**`-0.35`**) | `1.66` | `-0.0843` | 0.0% | 33.4% | `-0.0012` |
+| *Other neg-OV brakes (closed)* | `L40H27` | Local SW2048 | `+0.007` | `0.000` | `0.82` (**`-0.24`**) | `1.38` | `-0.0755` | 0.0% | 43.9% | `-0.0007` |
+| *Other neg-OV brakes (closed)* | `L46H12` | Local SW2048 | `+0.011` | `0.000` | `0.85` (**`-0.46`**) | `3.96` | `-0.0169` | 0.0% | 1.6% | `-0.0007` |
+
+  3. **Gate-asymmetry mechanism:** ~94% of the positive direct-logit copying drive across all 1,152 heads in layers 24–47 sits in just two local heads (`L46H02` and `L46H03`). Directly beside them in the exact same KV group (`L46H00`, `L46H01`) sit the primary copy-suppression brakes (`L46H00` puts the attended token at **rank 151,936 / bottom-1** of the vocabulary on **65.0%** of tokens). During strict loops, Mochi's own per-head `attn_gate` **opens** on the copying gas pedal (`L46H02`: `+0.34`) while **closing** across virtually every strong negative-OV brake head (`L46H00`: `-0.30`, `L45H27`: `-0.35`, `L40H27`: `-0.24`, `L46H12`: `-0.46`, `L38H16`: `-0.19`).
+- Decision and next action: Launch two surgical OV-signed intervention arms on the exact same 560-trial paired evaluation suite:
+  - **Arm C (`armC-brake-boost`, `0.13%` of heads, ZERO copying heads dampened):** Boost only the 3 OV-negative brakes (`L46H00 × 2.0`, `L46H01 × 1.5`, `L35H01 × 2.0`; `configs/edit_armC_brake_boost.json`).
+  - **Arm D (`armD-pushpull-L46`, `0.26%` of heads):** Combine Arm C's 3-head brake boost with `0.5×` dampening on the 3 OV-positive gas pedals (`L46H02 × 0.5`, `L46H03 × 0.5`, `L43H00 × 0.5`; `configs/edit_armD_pushpull_L46.json`).
+
+### 2026-12-29 05:39 UTC - Step 4b & Step 5 complete: 100%-sealed 5-arm causal matrix (2,800 trials) and causal vs. correlated synthesis
+
+- Question or hypothesis and reason for trying it: Seal all 20 arm × benchmark cells (5 arms × 560 paired trials = 2,800 production evaluations), compute exact paired McNemar statistics across official scores, token-level strict loops, `#115` lexical strict loops, length stops, non-strict length stops (rambling proxy), restart-phrase density, and period buckets, and determine whether static OV-signed surgery removes strict loops without hurting normal benchmark scores (or whether a conditional gate is needed).
+- Command or material configuration:
+  - All 5 evaluation trees sealed 100% (`succeeded` across all 4 benchmarks each, 0 preemptions):
+    - Arm 0: `/benfeuer/loopinterp-eval-arm0-baseline`
+    - Arm A: `/benfeuer/loopinterp-eval-armA-heads-top16-s025`
+    - Arm B: `/benfeuer/loopinterp-eval-armB-experts-top14-d5`
+    - Arm C: `/benfeuer/loopinterp-eval-armC-brake-boost`
+    - Arm D: `/benfeuer/loopinterp-eval-armD-pushpull-L46`
+  - Final strict-sealed scorer: `/benfeuer/loopinterp-step4-final-score` (succeeded 6m49s, `scripts/step4_score_loops.py` without `--allow-incomplete`, verifying every `record.json` is sealed). Output: `s3://marin-us-east-08a/marin/experiments/mochi-loop-interp/evals/v1/step4_final_scores.json` ([Filer](https://filer.marina.oa.dev/#s3%3A%2F%2Fmarin-us-east-08a%2Fmarin%2Fexperiments%2Fmochi-loop-interp%2Fevals%2Fv1%2Fstep4_final_scores.json)), committed locally at `logbooks/198-mochi-loop-interp/step4_final_scores.json`.
+  - Attempted `#115` R9+G1 LLM judge validator (`/benfeuer/loopinterp-step4-r9-judge`, `scripts/step4_r9_judge.py`): failed at pod init (`Init:Error fetch-secrets`) because `secret/tasks/users/me/together` is not populated in OpenBao. Deterministic 100%-census `#115` lexical strict (`cheap_strict_115`, which agreed with the R9+G1 subtype judge at 92%–94% on Mochi SFT2 in `#115`), non-strict length-stop rate, and restart-phrase density (`restart_per_1k_tok`) were computed across all 2,800 sealed trials instead.
+  - Temporary checkpoint cleanup: `/benfeuer/loopinterp-step4-cleanup` (`scripts/step4_cleanup_checkpoints.py --execute`) purged the temporary `.safetensors` shards (~4.28 TB across Arms A–D) while preserving `edit_manifest.json`, `config.json`, `model.safetensors.index.json`, all 20 sealed `evals/v1/` FineStore archives, and all Step 1–3 artifacts.
+- External inputs and artifact references:
+  - Eval FineStore root: `s3://marin-us-east-08a/marin/experiments/mochi-loop-interp/evals/v1/` ([Filer](https://filer.marina.oa.dev/#s3%3A%2F%2Fmarin-us-east-08a%2Fmarin%2Fexperiments%2Fmochi-loop-interp%2Fevals%2Fv1))
+  - Final sealed JSON: `logbooks/198-mochi-loop-interp/step4_final_scores.json`
+- Result, including failure or restart:
+
+#### 1. Sealed 4-Benchmark Macro Results (560 Paired Trials per Arm, 2,800 Total)
+
+| Arm | Edited Components | Macro Primary Score | Macro Trial Score | Macro Exact Strict | Macro Runaway Strict | Macro `#115` Cheap Strict | Macro Length-Stop | Macro Non-Strict Len | Macro Restarts/1k | Paired Micro Score Δ (`W/L`, *p*) | Paired `#115` Strict `1→0` vs `0→1` (*p*) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|
+| **Arm 0: Baseline** | None (`step-404731`) | **42.81%** | **42.03%** | 47.45% | **43.23%** | **45.05%** | **44.12%** | 0.16% | 1.84 | — | — |
+| **Arm A: Unsigned Heads** | 16 heads (`0.69%`) `o_proj × 0.25` | **33.39%** (−9.42pp) | **33.39%** (−8.64pp) | 60.62% | **60.00%** (+16.77pp) | **61.09%** (+16.04pp) | **60.36%** | 0.00% | 1.93 | **−7.68pp** (`18W/61L`, *p* = 1.3e−6) | `19` vs `109` (*p* = 1.6e−16) — **BACKFIRED** |
+| **Arm B: Loop Experts** | 14 experts (`0.076%`) `router.bias − 5.0` | **42.68%** (−0.13pp) | **41.51%** (−0.52pp) | 46.77% | **42.55%** (−0.68pp) | **43.49%** (−1.56pp) | **43.96%** | 0.31% | 1.81 | **+0.36pp** (`42W/40L`, *p* = 0.91) | `76` vs `64` (*p* = 0.35) — **NULL** |
+| **Arm C: Pure Brake Boost** | **3** OV-neg brakes (`0.13%`), 0 gas cuts | **51.76%** (**+8.95pp**) | **50.52%** (**+8.49pp**) | 33.02% | **24.90%** (**−18.33pp**) | **25.78%** (**−19.27pp**) | **27.45%** | 0.62% | **1.74** | **+7.14pp** (`60W/20L`, *p* = 8.6e−6) | `132` vs `32` (*p* = 1.3e−15) |
+| **Arm D: OV Push-Pull** | **6** heads (`0.26%`): 3 `+` × 0.5, 3 `−` × 1.5–2 | **53.38%** (**+10.57pp**) | **52.29%** (**+10.26pp**) | 30.89% | **22.14%** (**−21.09pp**) | **23.80%** (**−21.25pp**) | **24.74%** | 0.94% | **1.81** | **+8.93pp** (`70W/20L`, *p* = 1.1e−7) | `131` vs `23` (*p* = 1.5e−19) |
+
+*(Macro Primary Score averages each benchmark's official Marin primary metric: `genomeqa_macro`, `arc-agi-2` pass-level `accuracy`, `ifbench` `strict_prompt_accuracy`, and `gpqa-diamond` `accuracy`. Runaway Strict = exact token-level strict loop that also hits length cap or `#115` cheap strict, separating genuine runaway loops from benign repeated ASCII grid rows on `arc-agi-2`.)*
+
+#### 2. Per-Benchmark Breakdown (100% Sealed, `n = 80 / 160 / 80 / 240`)
+
+| Benchmark | Arm | Official Primary | Mean Trial | Exact Strict | Runaway Strict | `#115` Cheap | Length-Stop | Non-Strict Len | Mean Tok (p50) | `P<=64` / `65–2k` / `>2k` | Paired vs Arm 0 (`Δscore`, `W/L`, `recov`, `collat`, `s→ramb`) |
+|---|---|---:|---:|---:|---:|---:|---:|---:|---:|---|---|
+| **`genomeqa`** (`n=80`) | Arm 0 | 16.25% | 16.25% | 76.25% | 76.25% | 78.75% | 78.75% | 0.00% | 53,103 (65,536) | `15 / 44 / 2` | — |
+| | Arm A | 3.75% | 3.75% | 96.25% | 96.25% | 96.25% | 96.25% | 0.00% | 63,150 (65,536) | `74 / 3 / 0` | −12.50pp (`1W/11L`, *p*=6.4e−3), `recov 1/61`, `collat 11/13` |
+| | Arm B | 16.25% | 16.25% | 77.50% | 77.50% | 78.75% | 78.75% | 0.00% | 52,779 (65,536) | `16 / 45 / 1` | +0.00pp (`8W/8L`, *p*=1.00), `s→c 12 vs c→s 13` |
+| | **Arm C** | **40.00%** | **40.00%** | **41.25%** | **41.25%** | **45.00%** | **43.75%** | 0.00% | 32,429 (11,886) | `10 / 18 / 5` | **+23.75pp** (`23W/4L`, *p*=3.1e−4), `recov 22/61`, `collat 4/13`, `0` ramb |
+| | **Arm D** | **43.75%** | **43.75%** | **38.75%** | **38.75%** | **40.00%** | **38.75%** | 0.00% | 30,360 (11,937) | `2 / 19 / 10` | **+27.50pp** (`24W/2L`, *p*=1.1e−5), `recov 21/61`, `collat 2/13`, `0` ramb |
+| **`gpqa-diamond`** (`n=240`) | Arm 0 | 72.50% | 72.50% | 20.42% | 20.42% | 20.83% | 20.83% | 0.00% | 30,840 (2,812) | `1 / 33 / 15` | — |
+| | Arm A | 65.42% | 65.42% | 32.50% | 32.50% | 32.50% | 32.08% | 0.00% | 44,354 (3,027) | `5 / 66 / 7` | −7.08pp (`12W/29L`, *p*=1.2e−2), `collat 29/174` |
+| | Arm B | 74.17% | 74.17% | 19.58% | 19.58% | 19.58% | 19.58% | 0.00% | 30,474 (3,633) | `1 / 38 / 8` | +1.67pp (`19W/15L`, *p*=0.61), `s→c 22 vs c→s 20` |
+| | **Arm C** | **79.58%** | **79.58%** | **10.83%** | **10.83%** | **11.25%** | **11.67%** | 0.00% | 21,215 (3,857) | `1 / 16 / 9` | **+7.08pp** (`22W/5L`, *p*=1.5e−3), `recov 20/49`, `collat 5/174`, `0` ramb |
+| | **Arm D** | **82.92%** | **82.92%** | **9.17%** | **9.17%** | **10.83%** | **10.83%** | 0.00% | 20,385 (3,176) | `0 / 8 / 14` | **+10.42pp** (`31W/6L`, *p*=4.1e−5), `recov 22/49`, `collat 6/174`, `0` ramb |
+| **`ifbench`** (`n=80`) | Arm 0 | 73.75% | 73.75% | 11.25% | 11.25% | 11.25% | 11.25% | 0.00% | 18,520 (3,133) | `2 / 7 / 0` | — |
+| | Arm A | 63.75% | 63.75% | 17.50% | 17.50% | 21.25% | 18.75% | 0.00% | 27,596 (3,768) | `1 / 11 / 2` | −10.00pp (`4W/12L`, *p*=0.077), `collat 12/59` |
+| | Arm B | 68.75% | 68.75% | 11.25% | 11.25% | 12.50% | 12.50% | 1.25% | 19,956 (2,931) | `1 / 8 / 0` | −5.00pp (`7W/11L`, *p*=0.48), `s→c 8 vs c→s 8` |
+| | **Arm C** | **75.00%** | **75.00%** | **5.00%** | **5.00%** | **6.25%** | **6.25%** | 0.00% | 11,583 (3,273) | `0 / 2 / 2` | **+1.25pp** (`8W/7L`, *p*=1.00), `recov 6/9`, `collat 7/59`, `0` ramb |
+| | **Arm D** | **76.25%** | **76.25%** | **3.75%** | **3.75%** | **5.00%** | **7.50%** | 2.50% | 13,582 (3,243) | `1 / 2 / 0` | **+2.50pp** (`10W/8L`, *p*=0.81), `recov 6/9`, `collat 8/59`, `0` ramb |
+| **`arc-agi-2`** (`n=160`) | Arm 0 | 8.72% | 5.62% | 81.88% | 65.00% | 69.38% | 65.62% | 0.62% | 99,327 (122,516) | `32 / 62 / 37` | — |
+| | Arm A | 0.62% | 0.62% | 96.25% | 93.75% | 94.38% | 94.38% | 0.00% | 118,759 (124,862) | `32 / 100 / 22` | −5.00pp (`1W/9L`, *p*=2.1e−2), `cheap 4 vs 44` (*p*=1.5e−9) |
+| | Arm B | 11.53% | 6.88% | 78.75% | 61.88% | 63.12% | 65.00% | 0.00% | 97,720 (122,450) | `22 / 67 / 37` | +1.25pp (`8W/6L`, *p*=0.79), `cheap 34 vs 24` (*p*=0.24) |
+| | **Arm C** | **12.46%** | **7.50%** | **75.00%** | **42.50%** | **40.62%** | **48.12%** | 2.50% | 87,231 (105,685) | `43 / 34 / 43` | **+1.88pp** (`7W/4L`, *p*=0.55), `cheap 63 vs 17` (*p*=2.3e−7), `3` ramb |
+| | **Arm D** | **10.59%** | **6.25%** | **71.88%** | **36.88%** | **39.38%** | **41.88%** | 1.25% | 82,123 (76,292) | `48 / 33 / 34` | **+0.62pp** (`5W/4L`, *p*=1.00), `cheap 62 vs 14` (*p*=2.3e−8), `0` ramb |
+
+#### 3. Causal vs. Correlated Synthesis
+
+1. **CAUSAL — Layer 46 KV-group-0 OV Push-Pull Quartet (`L46H00–03`) + Global `L35H01` & `L43H00` (`0.13%–0.26%` of 2,304 heads):**
+   - **Boosting just 3 OV-negative anti-copy brake heads (`Arm C`, 0.13% of heads, zero copying heads dampened)** cuts macro runaway strict loops by **42.4%** (`43.23% -> 24.90%`, `#115` cheap strict `132 -> 0` vs `32`, *p* = 1.3e−15), cuts length stops from `44.12% -> 27.45%`, and raises 4-benchmark macro primary score by **+8.95pp** (`42.81% -> 51.76%`, paired micro `+7.14pp`, `60W/20L`, *p* = 8.6e−6).
+   - **Adding `0.5×` dampening on the 3 OV-positive copying gas pedals (`Arm D`, 0.26% of heads)** pushes macro runaway strict loops down by **48.8%** (`43.23% -> 22.14%`, `#115` cheap strict `131` vs `23`, *p* = 1.5e−19), raises 4-benchmark macro primary score by **+10.57pp** (`42.81% -> 53.38%`, paired micro `+8.93pp`, `70W/20L`, *p* = 1.1e−7), improves **every single benchmark** (`genomeqa` `16.25% -> 43.75%`, `gpqa-diamond` `72.50% -> 82.92%`, `ifbench` `73.75% -> 76.25%`, `arc-agi-2` `8.72% -> 10.59%`), recovers **50/250** baseline strict-loop failures into clean correct answers, incurs minimal collateral damage (`20/252 = 7.9%` overall; `6/174 = 3.4%` on `gpqa-diamond`), and produces **`0/250`** strict-to-non-strict length-stop conversions with slightly lower restart-phrase density (`1.84 -> 1.81` per 1k tokens).
+   - **Local `SW=2048` vs. Global `P > 2048` architectural signature:** Across all 560 trials, Arm D slashed medium-period `P = 65..2048` loops by **58%** (`146 -> 62`; `gpqa-diamond` `33 -> 8`, `genomeqa` `44 -> 19`, `arc-agi-2` `62 -> 33`), whereas ultra-long-period `P > 2048` loops outside Layer 46's 2,048-token sliding window remained unchanged (`54 -> 58`, and rose `2 -> 10` on `genomeqa` as short/medium loops were blocked). Global no-RoPE brakes (`L35H00`, `L43H03`) and global gas pedals (`L35H02`, `L39H01`, `L43H00`) are the clean next target for the residual `P > 2048` tail.
+2. **CORRELATED BUT CAUSALLY NULL — Top 14 Ultra-Specific (`20×–106×`) Verbatim-Loop MoE Experts (`Arm B`):**
+   - Despite activating at 20×–106× baseline frequency across 12–13/13 benchmarks (`L29E342` `41.6×`, `L31E341` `64.5×`, `L33E225` `106.1×`, `L45E349` `31.8×`), completely suppressing all 14 via persistent FP32 `router.bias -= 5.0` produced **zero causal effect**: macro score `42.81% -> 42.68%` (paired `+0.36pp`, `42W/40L`, *p* = 0.91), strict loops `47.45% -> 46.77%` (`66` vs `60`, *p* = 0.66), `#115` cheap strict `45.05% -> 43.49%` (`76` vs `64`, *p* = 0.35). Those experts are **downstream passengers** responding to the already-repeating residual stream, not causal drivers.
+3. **CORRELATED & DEAD — Grug `attn_gate`-Silenced Induction Heads:**
+   - Top raw attention-mass induction heads (`L19H01/06`, `L07H11/13`, `L11H11`, `L06H37`, `L21H13/14`) are already shut off by Mochi's per-head `attn_gate` (`gate = 0.004–0.17`, `out_norm = 0.001–0.031`).
+4. **NEGATIVE RESULT / ANTI-PATTERN — Unsigned Attention-Mass Dampening (`Arm A`):**
+   - Scaling down top loop-attending heads without checking OV sign (`Arm A`) backfired dramatically (`−9.42pp` macro primary, `18W/61L`, *p* = 1.3e−6; runaway strict `43.23% -> 60.00%`, `#115` cheap strict `19` vs `109`, *p* = 1.6e−16) because it crippled negative-OV copy-suppression brakes (`L46H01`, `L35H01`).
+5. **HIGHLY PREDICTIVE PRE-ONSET REPRESENTATION — Linear Residual Probes (Step 3):**
+   - Confounder-audited linear probes on Mochi's own deep residual stream (`L43–L45`) predict strict-loop onset 128–256 tokens in advance on unseen benchmarks with `AUC = 0.938–0.983` (both in `<think>`) and `0.972–1.000` even before the prototype block begins (where next-token entropy is `0.520` chance), with `pre_far` at exact `0.522` chance.
+6. **Why conditional intervention was not required here:**
+   - The original plan called for conditional intervention *if static edits hurt normal scores*. Because static 6-head OV push-pull (`Arm D`) and 3-head brake boost (`Arm C`) **improved scores on all 4 benchmarks** — including low-loop benchmarks (`gpqa-diamond` `+10.42pp`, `ifbench` `+2.50pp`) — while keeping production vLLM BF16 `FULL_AND_PIECEWISE` CUDA graphs 100% unmodified at zero runtime overhead, a conditional gate is unnecessary to preserve baseline capability.
+- Limitations & open follow-ups:
+  - **23-benchmark generalization check:** Evaluated 4 programmatically-graded benchmarks (`560` trials/arm = `2,800` total); full 23-benchmark December policy (including coding/agentic families and LLM-judged benchmarks) should be run before promoting Arm D/C into a default checkpoint.
+  - **LLM judge validation:** OpenBao `secret/tasks/users/me/together` was unavailable in-cluster for the `#115` R9+G1 `GLM-5.3-Flash` judge; paraphrased-rambling absence is established via 100%-census non-strict length-stop rate (`0/250` conversions on Arm D) and `#115` restart-phrase density (`1.84 -> 1.81`/1k tok), not direct R9+G1 verdicts.
+  - **Residual `P > 2048` tail & RL/SFT origin:** Testing a second-generation global-layer brake boost (`L35H00/01`, `L43H03`) alongside `L46H00–03` could address the remaining `P > 2048` loops; inspecting `attn_gate` weights across SFT1, SFT2, and Big Mochi RL-200 can reveal whether RL naturally learns to reopen `L46H00` and dampen `L46H02`.
 
 ## Final decision
 
-- Pending.
+- **Selected finding & intervention:** Mochi SFT2's strict verbatim loops are causally driven by an **OV push-pull attention circuit in Layer 46 KV-group 0 (`L46H02/03` positive copying gas pedals vs. `L46H00/01` negative anti-copy brakes) plus global `L35H01` and `L43H00`**, compounded by Mochi's own per-head `attn_gate` closing on anti-copy brakes (`-0.19` to `-0.46`) while opening on `L46H02` (`+0.34`) during loops.
+- **Best static checkpoint surgery (zero runtime cost, CUDA graphs ON):** **Arm D (6-head OV-signed push-pull, `0.26%` of heads: `L46H02/03, L43H00 × 0.5`; `L46H00, L35H01 × 2.0`; `L46H01 × 1.5`)** cuts macro runaway strict loops nearly in half (`43.23% -> 22.14%`, `#115` cheap strict `45.05% -> 23.80%`, McNemar *p* = 1.5e−19), cuts length stops `44.12% -> 24.74%`, produces **`0/250`** strict-to-non-strict length-stop conversions, and boosts 4-benchmark macro official primary score by **`+10.57pp`** (`42.81% -> 53.38%`, paired micro `+8.93pp`, `70W/20L`, *p* = 1.1e−7) with gains on every benchmark (`genomeqa +27.50pp`, `gpqa-diamond +10.42pp`, `ifbench +2.50pp`, `arc-agi-2 +1.87pp` primary). **Arm C (3-head pure brake boost, `0.13%` of heads, zero gas cuts)** achieves ~85% of the gain (`+8.95pp` macro primary, `#115` cheap strict `-19.27pp`, *p* = 1.3e−15), proving brake restoration alone is causally sufficient.
+- **Rejected alternatives:**
+  - *Disabling the 14 20×–106× loop-specific MoE experts (`Arm B`):* Causally null (`+0.36pp`, *p* = 0.91; strict `66` vs `60`, *p* = 0.66) — correlated downstream passengers.
+  - *Unsigned dampening of top-16 loop-attention heads (`Arm A`):* Severely harmful (`−9.42pp` macro primary; runaway strict `+16.77pp`, *p* = 1.6e−16) — cuts anti-copy brakes alongside copying heads.
+  - *Conditional runtime intervention:* Deferred as unnecessary to protect baseline scores, since static OV-signed edits improved scores on all 4 benchmarks.
+- **Marin contribution PRs:** None yet (research program complete; ready for full 23-benchmark validation or weight-surgery / training-time `attn_gate` regularization follow-up if promoted).

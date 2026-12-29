@@ -220,15 +220,19 @@ def _score_one_run(records_prefix: str, run_id: str, benchmark: str, tokenizer: 
     n = len(trials)
     lens = np.asarray([t["resp_len"] for t in trials], dtype=np.float64) if n else np.zeros(1)
     buckets = Counter(t["period_bucket"] for t in trials if t["strict"])
+    runaway_strict_count = sum(1 for t in trials if t["strict"] and (t["length_stop"] or t["cheap_strict_115"]))
+    prim_metric = str(bench_score.protocol.primary_metric) if bench_score else ""
+    prim_score = float(bench_score.metrics.get(prim_metric, 0.0)) if (bench_score and prim_metric) else 0.0
     return {
         "run_id": run_id,
         "benchmark": benchmark,
         "status": status,
-        "primary_metric": str(getattr(bench_score, "primary_metric", "")) if bench_score else "",
-        "primary_score": round(float(getattr(bench_score, "primary_value", 0.0)), 5) if bench_score else 0.0,
+        "primary_metric": prim_metric,
+        "primary_score": round(prim_score, 5),
         "n_scored": n,
         "mean_trial_score": round(float(np.mean([t["score"] for t in trials])), 5) if n else 0.0,
         "strict_rate": round(float(np.mean([t["strict"] for t in trials])), 5) if n else 0.0,
+        "runaway_strict_rate": round(runaway_strict_count / n, 5) if n else 0.0,
         "cheap_strict_115_rate": round(float(np.mean([t["cheap_strict_115"] for t in trials])), 5) if n else 0.0,
         "restart_per_1k_mean": round(float(np.mean([t["restart_per_1k_tok"] for t in trials])), 3) if n else 0.0,
         "length_stop_rate": round(float(np.mean([t["length_stop"] for t in trials])), 5) if n else 0.0,
@@ -266,9 +270,14 @@ def _paired_comparison(base_trials: list[dict[str, Any]], treat_trials: list[dic
         1 for k in keys if (not b_map[k]["strict"]) and b_map[k]["score"] >= 0.5 and t_map[k]["score"] < 0.5
     )
 
-    # Exact binomial two-sided McNemar test on strict-loop discordances
+    # Exact binomial two-sided McNemar test on strict-loop and #115 cheap-strict discordances
     n_disc = strict_to_clean + clean_to_strict
     mcnemar_strict_p = float(stats.binomtest(strict_to_clean, n_disc, 0.5).pvalue) if n_disc > 0 else 1.0
+
+    cheap_to_clean = sum(1 for k in keys if b_map[k]["cheap_strict_115"] and not t_map[k]["cheap_strict_115"])
+    clean_to_cheap = sum(1 for k in keys if (not b_map[k]["cheap_strict_115"]) and t_map[k]["cheap_strict_115"])
+    n_cdisc = cheap_to_clean + clean_to_cheap
+    mcnemar_cheap_p = float(stats.binomtest(cheap_to_clean, n_cdisc, 0.5).pvalue) if n_cdisc > 0 else 1.0
 
     wins = int((score_diffs > 0.5).sum())
     losses = int((score_diffs < -0.5).sum())
@@ -279,11 +288,14 @@ def _paired_comparison(base_trials: list[dict[str, Any]], treat_trials: list[dic
         "delta_score": round(float(score_diffs.mean()), 5),
         "score_wins": wins,
         "score_losses": losses,
-        "mcnemar_score_p": round(mcnemar_score_p, 5),
+        "mcnemar_score_p": float(f"{mcnemar_score_p:.3e}"),
         "strict_to_clean": strict_to_clean,
         "clean_to_strict": clean_to_strict,
+        "mcnemar_strict_p": float(f"{mcnemar_strict_p:.3e}"),
+        "cheap115_to_clean": cheap_to_clean,
+        "clean_to_cheap115": clean_to_cheap,
+        "mcnemar_cheap115_p": float(f"{mcnemar_cheap_p:.3e}"),
         "strict_to_nonstrict_len_rambling_proxy": strict_to_nonstrict_len,
-        "mcnemar_strict_p": round(mcnemar_strict_p, 5),
         "n_base_strict": n_base_strict,
         "strict_recovered_correct": strict_recovered_correct,
         "n_base_clean_correct": n_base_clean_correct,
@@ -317,11 +329,15 @@ def main() -> int:
             per_bench[bench] = res
         macro_score = float(np.mean([per_bench[b]["mean_trial_score"] for b in benches]))
         macro_strict = float(np.mean([per_bench[b]["strict_rate"] for b in benches]))
+        macro_runaway_strict = float(np.mean([per_bench[b]["runaway_strict_rate"] for b in benches]))
+        macro_cheap_115 = float(np.mean([per_bench[b]["cheap_strict_115_rate"] for b in benches]))
         macro_len = float(np.mean([per_bench[b]["length_stop_rate"] for b in benches]))
         macro_ramb = float(np.mean([per_bench[b]["non_strict_length_stop_rate"] for b in benches]))
         results_by_arm[arm] = {
             "macro_score": round(macro_score, 5),
             "macro_strict_rate": round(macro_strict, 5),
+            "macro_runaway_strict_rate": round(macro_runaway_strict, 5),
+            "macro_cheap_strict_115_rate": round(macro_cheap_115, 5),
             "macro_length_stop_rate": round(macro_len, 5),
             "macro_non_strict_length_stop_rate": round(macro_ramb, 5),
             "per_benchmark": per_bench,
