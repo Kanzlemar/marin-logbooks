@@ -38,19 +38,19 @@ def measurements(attempts: Path, logs: Path, split: str):
         if "BELAY199 " not in row["data"]:
             continue
         event = json.loads(row["data"].split("BELAY199 ", 1)[1])
-        job = row["key"].rsplit("/", 1)[0]
-        events.setdefault(job, []).append(event)
+        events.setdefault(row["key"], []).append(event)
     measured = {}
     for row in read_jsonl(attempts):
         job = row["job_id"]
         if row["state"] != "TASK_STATE_SUCCEEDED" or f"-{split}-" not in job:
             continue
-        assert row["attempt_id"] == row["exit_code"] == 0 and row["cluster"] == "cw-us-east-08a"
+        assert row["exit_code"] == 0 and row["cluster"] == "cw-us-east-08a"
         assert row["task_id"] == job + "/0"
         seconds = (
             datetime.fromisoformat(row["finished_at"]) - datetime.fromisoformat(row["started_at"])
         ).total_seconds()
-        records = events[job]
+        # Each preempted attempt starts its own step sequence at zero.
+        records = events[f"{row['task_id']}:{row['attempt_id']}"]
         (start,) = [r for r in records if r["event"] == "start"]
         (ready,) = [r for r in records if r["event"] == "ready"]
         (done,) = [r for r in records if r["event"] == "complete"]

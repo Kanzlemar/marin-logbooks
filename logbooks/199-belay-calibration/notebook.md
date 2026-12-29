@@ -64,3 +64,9 @@ Compare each extension’s median time divided by that recipe’s own D1280 4K m
 At 65,536 tokens compare EP4 against EP2 with a data axis of two. Keep D1024, CP1, four GB200s, 1,048,576 tokens per update and seed 101 fixed. For each architecture use the original EP4 median as the prediction for both layouts. Score the signed error against steps 6–37. The EP4 repeat controls for run variation. This tests whether changing the execution layout requires a fresh timing measurement.
 
 Use the previous command with splits `ep4` and `ep2` at 65536. After update 18 synchronously save all optimizer and model arrays to a temporary task-local directory, reload and compare each shard, remove the directory and continue with the restored state. Time local save and restore separately from verification and optimizer steps. This measures a warm local read with the process alive. Remote storage and cold startup require separate tests. Retain no checkpoints.
+
+### 2026-12-29 06:54 UTC — Separate scheduler attempts
+
+Join the terminal task record to the exact Finelog task and attempt. A batch preemption can leave a partial sequence starting at zero before Iris places the same job again. Score a single successful attempt only. Charge all attempts with start and end times to study overhead. No model, forecast or launch setting changes.
+
+Use `uv run python -m logbooks.199-belay-calibration.layout attempts.jsonl logs.jsonl` to check saved state verification, the 19 resumed updates and the layout forecast errors.
