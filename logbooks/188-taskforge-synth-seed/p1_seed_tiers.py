@@ -5,7 +5,7 @@
 
 import re
 
-INELIGIBLE = re.compile(r"\b(?:textbook|cn[_ -]?k12|gsm(?:8k)?|amc(?:8|10|12)?)\b", re.I)
+INELIGIBLE = re.compile(r"\b(?:synthetic|textbook|cn[_ -]?k12|gsm(?:8k)?|amc(?:8|10|12)?)\b", re.I)
 SHORTLIST = re.compile(r"\bshortlist\b", re.I)
 NATIONAL = re.compile(r"\b(?:national|usamo|usajmo|bmo|cmo)\b", re.I)
 OLYMPIAD = re.compile(r"\b(?:olympiads?|imo|apmo|egmo|rmo)\b", re.I)

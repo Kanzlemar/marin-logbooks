@@ -16,7 +16,7 @@ from tempfile import TemporaryDirectory
 from iris.client.client import iris_ctx
 from iris.cluster.client.job_info import get_job_info
 from iris.resources.state import JobState
-from p1_quality import AUTHORING_CHECKS, DOCUMENT_ONLY
+from p1_quality import AUTHORING_CHECKS, DOCUMENT_ONLY, quality_profile
 from pydantic import TypeAdapter
 from rigging.filesystem.storage_path import StoragePath
 from rigging.secrets import get_secret
@@ -244,6 +244,8 @@ async def drive(
             )
         if quality_checks:
             policy["quality.require_canonical_reply"] = True
+            policy["quality.profile"] = quality_profile(family).value
+            policy["quality.enforce"] = True
             policy["quality.document_only"] = family in DOCUMENT_ONLY
             if family in {"longbench-v2", "mrcr"}:
                 policy["quality.context_min_tokens"] = 32_768

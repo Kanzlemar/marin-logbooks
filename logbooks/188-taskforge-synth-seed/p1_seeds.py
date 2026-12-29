@@ -67,6 +67,7 @@ def authoring_record(row: dict) -> dict:
         "license": row["license"],
         "license_receipt": row["license_receipt"],
         "category": row["category"],
+        "template_key": row.get("template_key", ""),
         "sft_overlap": row.get("sft_overlap"),
         "seed_qualification": row["seed_qualification"],
         "screen": row["text"],

@@ -4,6 +4,7 @@
 """Write and screen a P1 family from original or licensed source records."""
 
 import json
+from collections import Counter
 from dataclasses import replace
 from random import Random
 
@@ -19,6 +20,7 @@ from taskforge.model.proposal import Grounding, parse, render
 REFERENCES = ROOT / "t6/writer-references-v1"
 OUTPUT = ROOT / "p1/chat-specialized-v1"
 TARGET = 50
+TEMPLATE_CAP = 2
 MC_OPTION_COUNTS = {
     "genomeqa": 4,
     "gpqa-diamond": 4,
@@ -81,6 +83,8 @@ def admit(
         sample = {"rank": rank, "proposal": str(path)}
         if "seed_qualification" in record:
             sample.update(seed_id=record["seed_id"], seed_qualification=record["seed_qualification"])
+        if template := record.get("template_key"):
+            sample["template_key"] = template
         samples.append(sample)
         seeds.append({"id": header.id, "family": name, "repair": False, "repository": None, "text": record["screen"]})
     (root / "seed-screen-input.json").write_text(json.dumps(seeds))
@@ -90,8 +94,20 @@ def admit(
         retrieval(str(root), str(refs))
     else:
         flags = {seed["id"] for row, seed in zip(samples, seeds, strict=True) if row["seed_id"] not in screened}
-    selected = [row for row, seed in zip(samples, seeds, strict=True) if seed["id"] not in flags][:TARGET]
+    selected = []
+    templates = Counter()
+    for row, seed in zip(samples, seeds, strict=True):
+        template = row.get("template_key")
+        if seed["id"] in flags or (template and templates[template] >= TEMPLATE_CAP):
+            continue
+        selected.append(row)
+        if template:
+            templates[template] += 1
+        if len(selected) == TARGET:
+            break
     print("P1_SPECIALIZED_ADMISSION", name, len(selected), "flags", len(flags), flush=True)
     if len(selected) != TARGET:
         raise ValueError(f"{name} has {len(selected)} clean inputs; need {TARGET}")
-    (root / "sample.json").write_text(json.dumps({"sample": selected}))
+    (root / "sample.json").write_text(
+        json.dumps({"sample": selected, "template_cap": TEMPLATE_CAP, "template_counts": templates})
+    )

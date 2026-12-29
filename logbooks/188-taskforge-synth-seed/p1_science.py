@@ -16,10 +16,15 @@ SPECS = {
         "as an option. Honor the prescribed answer position and make option lengths comparable."
     ),
     "physics-verified": (
-        "Write a multipart physics problem using the supplied paper's method or result. Assign one named field to "
+        "Write a multipart physics problem from the supplied topic. State the setup and givens. The solver must "
+        "choose or derive the governing relations, and a later part must use an earlier derived result. "
+        "Any qualitative field must follow from reasoning about the stated setup. Do not ask for a conclusion given "
+        "in the excerpt or one recoverable only from the paper. Assign one named field to "
         "each answer and state its required units and formatting. Validate the canonical response independently. "
         "Grade the corresponding submitted field under its own tolerance or physical rubric. Never search the whole "
-        "reply for a possible target number. A response that supplies a list of guesses must earn zero."
+        "reply for a possible target number. A response that supplies a list of guesses must earn zero. "
+        "Use a declared JudgeSpec for substantive qualitative grading. A negated correct claim must lose credit, "
+        "even when it repeats relevant terms."
     ),
     "frontierscience-olympiad": (
         "Write a competition-level calculation that requires a derivation or nontrivial combination of constraints. "

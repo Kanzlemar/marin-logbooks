@@ -7,8 +7,9 @@ from collections.abc import Sequence
 from random import Random
 
 from taskcompendium.models import TaskSpec
-from taskforge.model.quality import QualityFinding
-from taskforge.stages.quality import read_choices, visible_checks, visible_text, words as normalized_words
+from taskforge.model.quality import QualityFinding, QualityProfile
+from taskforge.stages.quality import read_choices, visible_checks, visible_text
+from taskforge.stages.quality import words as normalized_words
 
 DOCUMENT_ONLY = frozenset({"facts-grounding-v2", "longbench-v2"})
 MIN_RESTATEMENT_WORDS = 7
@@ -25,10 +26,30 @@ AUTHORING_CHECKS = (
 )
 
 
+def quality_profile(family: str) -> QualityProfile:
+    return {
+        "imo-answerbench": QualityProfile.CLOSED_FORM,
+        "imo-proofbench": QualityProfile.PROOF,
+        "physics-verified": QualityProfile.PHYSICS,
+    }.get(family, QualityProfile.DEFAULT)
+
+
 def prompt_findings(task: TaskSpec, family: str) -> tuple[QualityFinding, ...]:
     """Use the same mechanical cue checks as Taskforge Validate."""
-    checks = visible_checks(task, visible_text(task), document_only=family in DOCUMENT_ONLY)
+    checks = visible_checks(
+        task, visible_text(task), document_only=family in DOCUMENT_ONLY, profile=quality_profile(family)
+    )
     return tuple(finding for check in checks for finding in check.findings)
+
+
+WITHIN_FAMILY_FAMILIES = frozenset({"imo-answerbench", "imo-proofbench", "physics-verified"})
+
+
+def verify_export_entries(entries: list[dict], receipt: dict) -> None:
+    selected = [row for row in entries if row["family"] in WITHIN_FAMILY_FAMILIES]
+    actual = {row["workpiece"]: row["final_digest"] for row in selected}
+    if len(actual) != len(selected) or any(receipt["retained"].get(path) != digest for path, digest in actual.items()):
+        raise ValueError("Export includes unscreened, duplicate or over-cap task versions")
 
 
 def restates_source(option: str, excerpt: str) -> bool:

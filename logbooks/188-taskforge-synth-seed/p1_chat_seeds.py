@@ -4,22 +4,31 @@
 """Render repairs from reviewed source records in the benchmark's own strata."""
 
 import argparse
+import json
 
+from p1_seed_tiers import source_tier
 from p1_seeds import REPAIR_OUTPUT, authoring_record, qualified_seed_rows
 from p1_specialized import admit
 from rigging.filesystem.storage_path import StoragePath
+from taskcompendium.grader import verifyit_package
+from taskforge.stages.quality_contract import canonical_proof_spec
 
 AUTHOR_REQUESTS = {
     "imo-answerbench": (
         "Use the attached competition problem as seed evidence for the skill only. Create an independent "
         "olympiad-level problem with distinct mathematical content and independently derive its exact answer. "
+        "Use VerifyIt MathSpec for closed-form answers. Use a declared VerifyIt JudgeSpec only when MathSpec cannot "
+        "express the answer. Do not use an authored script, keyword scoring or a network fallback. "
+        "Avoid textbook results, named exercises and cosmetic changes to standard problems. "
         "Keep a worked derivation in the private oracle resources. If the solver is asked for a final expression "
         "only, keep the derivation separate from the canonical reply and use the exact reply for the positive check."
     ),
     "imo-proofbench": (
         "Use the attached proof problem to identify a proof technique and level. Construct an independent "
-        "claim and prove it. The request must not prescribe the key identity or proof steps. A hosted JudgeSpec "
-        "must assess correctness and necessity of steps using a complete private proof. Avoid keyword grading."
+        "claim and prove it yourself. State exactly that claim in the solver prompt and ask for its proof. Do not "
+        "show the seed problem, transfer the authoring request to the solver, reveal the key technique, or ask "
+        "for a textbook result or a cosmetic variant. Use the supplied canonical JudgeSpec, replacing only its "
+        "question, reference proof and optional criteria with item-specific evidence."
     ),
     "multichallenge": (
         "Use the attached real dialogue to identify a recurring decision or constraint. Build a fresh "
@@ -38,9 +47,18 @@ AUTHOR_REQUESTS = {
 }
 
 
-def records(rows):
+def records(rows, family):
     for row in rows:
-        yield {**authoring_record(row), "source_prompt": row["text"]}
+        record = {**authoring_record(row), "source_prompt": row["text"]}
+        if family in {"imo-answerbench", "imo-proofbench"}:
+            tier = source_tier(row["source"])
+            if tier is None or tier != row["source_tier"]:
+                raise ValueError("Math repair seed lacks an eligible, pinned source tier")
+            record["source_tier"] = tier
+        if family == "imo-proofbench":
+            grader = verifyit_package(canonical_proof_spec("[exact claim]", "[complete proof]")).grader
+            record["proof_grader_template"] = json.loads(grader.model_dump_json())
+        yield record
 
 
 def main():
@@ -51,7 +69,7 @@ def main():
     args = parser.parse_args()
     admit(
         args.family,
-        records(qualified_seed_rows(args.seed_manifest, args.family)),
+        records(qualified_seed_rows(args.seed_manifest, args.family), args.family),
         AUTHOR_REQUESTS[args.family],
         output=args.output,
     )

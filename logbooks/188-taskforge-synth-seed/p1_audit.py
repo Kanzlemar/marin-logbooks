@@ -103,6 +103,11 @@ def apply_replays(receipts, original):
     return accepted, effective
 
 
+def too_easy_signal(bands: dict[str, int]) -> bool:
+    measured = sum(bands.get(name, 0) for name in ("TOO_EASY", "IN_BAND", "TOO_HARD"))
+    return 2 * bands.get("TOO_EASY", 0) > measured
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", required=True)
@@ -182,6 +187,9 @@ def main():
             "outcomes": outcomes,
             "outcomes_by_family": outcomes_by_family,
             "accepted_difficulty_by_family": accepted_difficulty,
+            "seed_selection_alarm_by_family": {
+                family: too_easy_signal(bands) for family, bands in accepted_difficulty.items()
+            },
         }
         release = [entry for pairs in accepted.values() for _, entry in pairs]
         if len(release) != outcomes["accepted"]:

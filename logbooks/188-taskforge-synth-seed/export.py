@@ -12,7 +12,7 @@ from itertools import batched
 import pyarrow as pa
 import pyarrow.parquet as pq
 from overlap import FIRST_PARTY_LICENSE, repair_license, repair_overlap
-from p1_quality import choice_findings, prompt_findings
+from p1_quality import WITHIN_FAMILY_FAMILIES, choice_findings, prompt_findings, quality_profile, verify_export_entries
 from rigging.filesystem.atomic import atomic_rename
 from rigging.filesystem.storage_path import StoragePath
 from taskcompendium.grading import answer_submission
@@ -31,6 +31,7 @@ from taskcompendium.runtime.resources import inline_resource, resource_bytes
 from taskforge.model.content_hash import digest
 from taskforge.model.controls import ControlKind
 from taskforge.model.workpiece import WORKPIECE, Terminal, Workpiece
+from taskforge.stages.quality_contract import grader_contract_findings
 from taskforge.stages.rules import passed
 
 from experiments.post_training.task_curation.datasets.taskforge import (
@@ -154,6 +155,13 @@ def record(entry: dict, *, promote_oracle: bool = False) -> dict:
     evidence = [item for item in workpiece.evidence if item.task_digest == submission.digest]
     if not evidence or not evidence[-1].controls or not all(control.met for control in evidence[-1].controls):
         raise ValueError(f"Missing passing control evidence for {workpiece.id}")
+    if entry["family"] in WITHIN_FAMILY_FAMILIES:
+        if findings := grader_contract_findings(submission.task, quality_profile(entry["family"]), enforce_scripts=True):
+            raise ValueError(f"Export contains an invalid grader contract: {findings}")
+        location = entry.get("within_family_receipt")
+        if not location:
+            raise ValueError("Export requires a digest-bound within-family screen")
+        verify_export_entries([entry], json.loads(StoragePath(location).read_bytes()))
     if entry["l2_verdict"] not in ADMITTED_L2:
         raise ValueError(f"Missing independent L2 verdict for {workpiece.id}")
     roles = entry["roles"]

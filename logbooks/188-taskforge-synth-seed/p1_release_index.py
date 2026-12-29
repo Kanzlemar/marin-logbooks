@@ -10,6 +10,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 import pyarrow.parquet as pq
+from p1_quality import WITHIN_FAMILY_FAMILIES, verify_export_entries
 from rigging.filesystem.buckets import filesystem_for
 from rigging.filesystem.storage_path import StoragePath
 from taskcompendium.models import TaskSpec
@@ -54,6 +55,7 @@ def main():
     parser.add_argument("--pdb-catalog", type=Path, help="Atlas catalog snapshot, required when exporting PDBThink")
     parser.add_argument("--judge-preflight", type=StoragePath, help="Judge export compatibility for this accepted index")
     parser.add_argument("--stage-before-l1", action="store_true", help="Stage L2 candidates while L1 is still running")
+    parser.add_argument("--within-family", type=StoragePath, help="Generated-task semantic overlap receipt")
     args = parser.parse_args()
     runs = StoragePath(args.runs)
     decon = runs / "pre-release/decon"
@@ -79,10 +81,16 @@ def main():
         for path, finding in unsupported.items():
             if submitted.get(path) != finding["final_digest"]:
                 raise ValueError(f"Judge preflight finding does not match its submission: {path}")
+    screened = any(entry["family"] in WITHIN_FAMILY_FAMILIES for entry in entries)
+    if screened and args.within_family is None:
+        parser.error("Math and Physics releases require a within-family screen")
+    overlap = read(args.within_family) if args.within_family is not None else {}
     eligible, attrition = [], Counter()
     for entry in entries:
         path = entry["workpiece"]
-        if path in l1_flags:
+        if entry["family"] in WITHIN_FAMILY_FAMILIES and path in overlap["withheld"]:
+            attrition["overlap_within_family"] += 1
+        elif path in l1_flags:
             attrition["l1"] += 1
         elif l2[path]["verdict"] != "INDEPENDENT":
             attrition[l2[path]["verdict"]] += 1
@@ -90,6 +98,8 @@ def main():
             attrition[unsupported[path]["reason"]] += 1
         else:
             eligible.append(entry)
+    if screened:
+        verify_export_entries(eligible, overlap)
     repair_seed = {}
     for entry in eligible:
         if entry["family"] == "pdbthink":
@@ -156,6 +166,8 @@ def main():
                 upstream.update({field: evidence[field] for field in fields if field in evidence})
                 upstream["source_receipt"] = str(resources / name)
         family = entry["family"]
+        if family in WITHIN_FAMILY_FAMILIES:
+            extra["within_family_receipt"] = str(args.within_family)
         cohorts[family, mode, author].append(
             {
                 "workpiece": path,
