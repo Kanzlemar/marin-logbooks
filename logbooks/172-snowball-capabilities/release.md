@@ -204,13 +204,13 @@ The local candidate preview verified the generation file inside the transport bu
 
 ### 2026-12-28 Move the pending parity check to Reno
 
-The [East coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-parity) ran [108796990f](https://github.com/marin-community/marin-logbooks/commit/108796990f7644ca02cb075a4571299d4ab56e09). It finished caching the release after one CPU preemption. At 22:07 UTC the first worker still reported `SchedulingGated` with zero attempts at inference. No benchmark request had run.
+The East coordinator ran [108796990f](https://github.com/marin-community/marin-logbooks/commit/108796990f7644ca02cb075a4571299d4ab56e09). It finished caching the release after one CPU preemption. At 22:07 UTC the first worker still reported `SchedulingGated` with zero attempts at inference. No benchmark request had run.
 
 Use `federated_cluster="cw-rno2a"` in the launch specification for the parity batch and both matched screens. For parity use `name="ih172-release28-parity-reno"` and set the coordinator's cluster constraint to `batch.accelerator.target_cluster` (Reno). Preserve batch priority, the pinned campaign runtime, eight H100s and the checks above. The release preview resolved both task definitions in Reno. Before submitting, confirm that the East worker is still awaiting admission, retire that exact job tree and verify both entries are terminal. Keep the first East cache under its existing expiry policy.
 
 ### 2026-12-28 Restore the storage credential path for the release loader
 
-The [first Reno coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-parity-reno) used [42a4e906](https://github.com/marin-community/marin-logbooks/commit/42a4e9069907cc6b7211bcde1ab4fc66a86bc277). The release cache finished with 39 weight shards. The first worker selected the pinned GPU wheel. Both worker attempts failed in RunAI while reading object storage, before registering an endpoint. Neither the observer nor any benchmark ran.
+The first Reno coordinator used [42a4e906](https://github.com/marin-community/marin-logbooks/commit/42a4e9069907cc6b7211bcde1ab4fc66a86bc277). The release cache finished with 39 weight shards. The first worker selected the pinned GPU wheel. Both worker attempts failed in RunAI while reading object storage, before registering an endpoint. Neither the observer nor any benchmark ran.
 
 The failure matches [Marin #13142](https://github.com/marin-community/marin/pull/13142). The pinned RunAI 0.16.1 native loader cannot use the credential process now mounted by Iris. Apply just the upstream boto3 environment default to the pinned campaign checkout, leaving the loader, model, GPU topology, compilation and sampling unchanged. Use that same transport for both sides of parity and both scored models. This diagnosis still needs a live load.
 
@@ -230,7 +230,7 @@ Both tests passed. The launch preview verified the file hash inside the Iris wor
 
 ### 2026-12-28 Defer the dashboard tool catalog until use
 
-The [Reno run with the credential fix](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-parity-reno-boto) used [87f0596e](https://github.com/marin-community/marin-logbooks/commit/87f0596e4f778a9dfe13a72075cd52fa7cf246ba). All eight ranks loaded the release weights on both attempts. Both then failed during dashboard startup with a DNS error fetching ShellSim's package catalog. Neither attempt registered an endpoint. No parity or benchmark responses were collected.
+The Reno run with the credential fix used [87f0596e](https://github.com/marin-community/marin-logbooks/commit/87f0596e4f778a9dfe13a72075cd52fa7cf246ba). All eight ranks loaded the release weights on both attempts. Both then failed during dashboard startup with a DNS error fetching ShellSim's package catalog. Neither attempt registered an endpoint. No parity or benchmark responses were collected.
 
 Apply the three runtime files from [Marin #10351](https://github.com/marin-community/marin/pull/10351) on top of the credential fix. This moves the optional dashboard tool download to the first tool invocation. The synthetic parity requests and two screening tasks use no dashboard tools. Keep the model, serving geometry, sampling and evaluation code unchanged. Use the same runtime on both sides. The new parity job name is `ih172-release28-parity-reno-lazy`.
 
@@ -257,15 +257,15 @@ An installed package named `tests` masked the local test helper during initial c
 
 ### 2026-12-28 Live parity passed on both probes
 
-The [Reno coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-parity-reno-lazy) ran the [archived parity check](https://github.com/marin-community/marin-logbooks/blob/1a3feaa5105e6dd833deac4b0da1ed3944b033f7/experiments/post_training/capabilities172/release_parity.py) with both transport fixes above. It exited successfully, with zero failures and zero preemptions. Both workers selected the same `01911be34fac` wheel, registered an endpoint and returned HTTP 200 for both requests. Iris marks the workers killed because the coordinator closes each server after its two requests.
+The Reno coordinator ran the [archived parity check](https://github.com/marin-community/marin-logbooks/blob/1a3feaa5105e6dd833deac4b0da1ed3944b033f7/experiments/post_training/capabilities172/release_parity.py) with both transport fixes above. It exited successfully, with zero failures and zero preemptions. Both workers selected the same `01911be34fac` wheel, registered an endpoint and returned HTTP 200 for both requests. Iris marks the workers killed because the coordinator closes each server after its two requests.
 
 The full response choice, including generated token IDs and finish reason, matched on **2 of 2** deterministic requests. One contained a completed reasoning span and one stopped at the one-token limit. In each window, the meter agreed with client token counts, the client-side count of reasoning tokens and the server's generation counter. The reference finished at 22:57:27 UTC and the coordinator logged `IH172_PARITY verified` at 23:01:49 UTC. These probes test instrumentation on one synthetic prompt. They do not establish accuracy, compression or coverage of tool calls.
 
-The [release screen](https://iris.oa.dev/#/job/%2Fdlwh%2Feval-20261228-231050-open-athena-Snowball-Smartie-RL-2026.10.15.32-step14-715f) uses the same [revision](https://github.com/marin-community/marin-logbooks/commit/1a3feaa5105e6dd833deac4b0da1ed3944b033f7) and the metered batch configuration above. Run `launch_group(batch, client)` in Reno at batch priority with version `ih172-release28-meter` and limit 50 per task. Restore the campaign's sampling settings. MATH500 enables thinking and zero-shot GSM8K disables it. Require complete records and independent token reconciliation for both tasks before evaluating the candidate. No benchmark result enters the release comparison at this stage.
+The release screen uses the same [revision](https://github.com/marin-community/marin-logbooks/commit/1a3feaa5105e6dd833deac4b0da1ed3944b033f7) and the metered batch configuration above. Run `launch_group(batch, client)` in Reno at batch priority with version `ih172-release28-meter` and limit 50 per task. Restore the campaign's sampling settings. MATH500 enables thinking and zero-shot GSM8K disables it. Require complete records and independent token reconciliation for both tasks before evaluating the candidate. No benchmark result enters the release comparison at this stage.
 
 ### 2026-12-28 Remove an unused credential field from local evaluation jobs
 
-The [first release screen](https://iris.oa.dev/#/job/%2Fdlwh%2Feval-20261228-231050-open-athena-Snowball-Smartie-RL-2026.10.15.32-step14-715f) failed before client admission. The pinned runner supplied the literal placeholder `local-endpoint` in `OPENAI_API_KEY`. Iris rejects nonempty credential fields in job environments. Both records show failed status, no evaluation child, no coverage, and zero prompt and generation tokens. The one-token server warmup was outside both evaluation windows. There are no first answers to replay.
+The first release screen failed before client admission. The pinned runner supplied the literal placeholder `local-endpoint` in `OPENAI_API_KEY`. Iris rejects nonempty credential fields in job environments. Both records show failed status, no evaluation child, no coverage, and zero prompt and generation tokens. The one-token server warmup was outside both evaluation windows. There are no first answers to replay.
 
 Remove the unused field for the local server. [Evalchemy at the campaign pin](https://github.com/marin-community/evalchemy/blob/c1d5c62cdc3939b42f64411af44fd50716b53454/pyproject.toml) uses [lm-eval v0.4.12](https://github.com/EleutherAI/lm-evaluation-harness/blob/v0.4.12/lm_eval/models/openai_completions.py), whose local chat client accepts an absent key. Neither task uses an external judge. Apply the following change to both screens in the pinned checkout after the earlier two runtime fixes.
 
@@ -285,7 +285,7 @@ All 17 selected tests passed. Capturing the two prepared child environments befo
 
 ### 2026-12-28 Use the direct Reno endpoint for both screening runs
 
-The [second release screen](https://iris.oa.dev/#/job/%2Fdlwh%2Feval-20261228-232433-open-athena-Snowball-Smartie-RL-2026.10.15.32-step14-6e83) also stopped before client admission. Iris rejected `EVALCHEMY_CLIENT_CONFIG`. The live runner inserts a signed capability URL into this JSON field. The first offline check used a local address and missed that step. Both saved records report zero prompt and generation tokens, empty coverage and no client job. No benchmark answers were collected.
+The second release screen also stopped before client admission. Iris rejected `EVALCHEMY_CLIENT_CONFIG`. The live runner inserts a signed capability URL into this JSON field. The first offline check used a local address and missed that step. Both saved records report zero prompt and generation tokens, empty coverage and no client job. No benchmark answers were collected.
 
 Use the existing direct serving path within Reno, as in the parity check. Leave Iris credential validation enabled. Allow the batch to specify the same optional origin that the pinned inference configuration accepts.
 
@@ -314,7 +314,7 @@ All 19 selected routing, placement, thinking and budget tests passed. The offlin
 
 ### 2026-12-28 Recover the first release screen from the completed clients
 
-Both clients in the [direct Reno screen](https://iris.oa.dev/#/job/%2Fdlwh%2Feval-20261228-233451-open-athena-Snowball-Smartie-RL-2026.10.15.32-step14-b6bc) succeeded on attempt zero. The coordinator failed at artifact validation for both tasks. The serving worker stayed on attempt zero through the final scrape and stopped on cleanup. Keep the original records marked `artifact_failed`. Recover the scores from the first answers without sending another inference request.
+Both clients in the direct Reno screen succeeded on attempt zero. The coordinator failed at artifact validation for both tasks. The serving worker stayed on attempt zero through the final scrape and stopped on cleanup. Keep the original records marked `artifact_failed`. Recover the scores from the first answers without sending another inference request.
 
 | Release screen | Scored | Correct | Generated tokens | Reasoning tokens |
 | --- | ---: | ---: | ---: | ---: |
@@ -375,7 +375,7 @@ Use the direct Reno batch configuration above, 50 items per task, the step-31 pa
 
 ### 2026-12-29 The packing checkpoint lost 11 answers and saved 39% of generation
 
-Stop this checkpoint at the two-task screen. Both [Reno clients](https://iris.oa.dev/#/job/%2Fdlwh%2Feval-20261228-235705-ih172-release28-ratio-2003) succeeded on the first attempt, and both candidate records have 50 scored requests with no infrastructure errors. The coordinator was still running at the job-list snapshot. The following comparison uses the completed client records and the recovered release grades above.
+Stop this checkpoint at the two-task screen. Both Reno clients succeeded on the first attempt, and both candidate records have 50 scored requests with no infrastructure errors. The coordinator was still running at the job-list snapshot. The following comparison uses the completed client records and the recovered release grades above.
 
 | Task | Release correct | Candidate correct | Both correct | Lost | Gained | Neither | Release generated | Candidate generated |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -404,7 +404,7 @@ Compare every training question to all 500 MATH500 and 1,319 GSM8K test question
 
 ### 2026-12-29 Freeze a worked-solution checkpoint and a private practice panel
 
-The [packing coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Feval-20261228-235705-ih172-release28-ratio-2003) and both clients finished successfully. The worker stopped during coordinator cleanup. The paired counts above stand. Keep this checkpoint out of the full suite.
+The packing coordinator and both clients finished successfully. The worker stopped during coordinator cleanup. The paired counts above stand. Keep this checkpoint out of the full suite.
 
 The next hypothesis is that worked mathematical derivations can reduce long answers while retaining intermediate steps that the packing mixture omitted. This trial also halves the peak learning rate to 1.25e-6 to limit changes to the release. The combination tests a candidate recipe. It cannot isolate the effect of the data from the learning rate.
 
@@ -449,7 +449,7 @@ Verify all trainer tasks, all 32 finite losses and the step-31 export before eva
 
 ### 2026-12-29 Practice protocol before seeing candidate grades
 
-The [worked-solution trainer](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-worked-aac19b41a9c5%2Frun_levanter_train_lm-3614f978) started all four tasks on the first attempt. The coordinator and cache builder were running at the same check. No checkpoint has qualified for evaluation yet.
+The worked-solution trainer started all four tasks on the first attempt. The coordinator and cache builder were running at the same check. No checkpoint has qualified for evaluation yet.
 
 Freeze [collection](../../experiments/post_training/capabilities172/release_practice.py) and [paired reporting](../../experiments/post_training/capabilities172/practice_report.py) before inference. Use the 256-item panel identified above. These are held-out questions from the training splits for development. The new screen cannot measure the blog rank.
 
@@ -467,13 +467,13 @@ uv run --no-sync python -m experiments.post_training.capabilities172.practice_re
 
 ### 2026-12-29 The worked checkpoint passed export checks
 
-The [training coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-worked-aac19b41a9c5) and [four trainer tasks](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-worked-aac19b41a9c5%2Frun_levanter_train_lm-3614f978) succeeded in Reno with zero failures and zero preemptions. Finelog recorded finite losses for all 32 steps in one execution. Loss went from 0.704165 at step 0 to 0.496965 at step 31. The step-31 export matched the release architecture and tensor names. All 79 indexed shards were present and nonempty, totaling 268,315,593,568 bytes. The private manifest has SHA-256 `1d77d6818e7146165acfaa17df56cfafc4a821880aeab4a25c029a845ad1546a`. These checks establish structural completeness. Accuracy and token savings remain unmeasured.
+The training coordinator and four trainer tasks succeeded in Reno with zero failures and zero preemptions. Finelog recorded finite losses for all 32 steps in one execution. Loss went from 0.704165 at step 0 to 0.496965 at step 31. The step-31 export matched the release architecture and tensor names. All 79 indexed shards were present and nonempty, totaling 268,315,593,568 bytes. The private manifest has SHA-256 `1d77d6818e7146165acfaa17df56cfafc4a821880aeab4a25c029a845ad1546a`. These checks establish structural completeness. Accuracy and token savings remain unmeasured.
 
-The [release baseline](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-practice-release-e433717881) entered the Reno batch queue for the frozen 256-question practice screen. The first local launch stopped before submission because the launcher cleared the storage prefix before computing the destination. Resolve the private destination before clearing evaluation environment variables. Both arms use the [archived protocol](https://github.com/marin-community/marin-logbooks/blob/6419898e9f4fe5f76df3bb3a98b5c25b1f3bc257/logbooks/172-snowball-capabilities/release.md#2026-12-29-practice-protocol-before-seeing-candidate-grades). Verify all baseline replies and token counts before submitting the candidate.
+The release baseline entered the Reno batch queue for the frozen 256-question practice screen. The first local launch stopped before submission because the launcher cleared the storage prefix before computing the destination. Resolve the private destination before clearing evaluation environment variables. Both arms use the [archived protocol](https://github.com/marin-community/marin-logbooks/blob/6419898e9f4fe5f76df3bb3a98b5c25b1f3bc257/logbooks/172-snowball-capabilities/release.md#2026-12-29-practice-protocol-before-seeing-candidate-grades). Verify all baseline replies and token counts before submitting the candidate.
 
 ### 2026-12-29 Release practice baseline
 
-The [release coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-practice-release-e433717881) completed both groups before the serving worker stopped. All 256 saved first replies matched the model, request hashes and claims. Both groups reconciled with the worker counters. No answer was empty, cut off or malformed.
+The release coordinator completed both groups before the serving worker stopped. All 256 saved first replies matched the model, request hashes and claims. Both groups reconciled with the worker counters. No answer was empty, cut off or malformed.
 
 | Practice group | Correct | Generated tokens | Reasoning tokens |
 | --- | ---: | ---: | ---: |
@@ -481,11 +481,11 @@ The [release coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-pr
 | GSM8K without thinking | 116/128 | 26,736 | 0 |
 | Combined | 244/256 | 122,102 | 92,114 |
 
-The [worked checkpoint](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-practice-worked-e433717881) entered the Reno batch queue after baseline verification. On this panel, a threefold reduction would allow at most 40,700 generated tokens and 30,704 reasoning tokens. Algebra has no room for accuracy gains here. Report any algebra losses separately from GSM8K gains. The release decision still requires the 23-task comparison.
+The worked checkpoint entered the Reno batch queue after baseline verification. On this panel, a threefold reduction would allow at most 40,700 generated tokens and 30,704 reasoning tokens. Algebra has no room for accuracy gains here. Report any algebra losses separately from GSM8K gains. The release decision still requires the 23-task comparison.
 
 ### 2026-12-29 The worked checkpoint lost 48 correct answers
 
-Keep this checkpoint out of the release suite. The [worked coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-practice-worked-e433717881) finished both groups. The inference child stopped during cleanup. Both models returned 256 first replies with matching request hashes and prompt lengths. Generated counts reconciled against the native server counters, including failures. No reply hit the token limit. The [frozen grader](https://github.com/marin-community/marin-logbooks/blob/6419898e9f4fe5f76df3bb3a98b5c25b1f3bc257/experiments/post_training/capabilities172/practice_report.py) gave these paired results.
+Keep this checkpoint out of the release suite. The worked coordinator finished both groups. The inference child stopped during cleanup. Both models returned 256 first replies with matching request hashes and prompt lengths. Generated counts reconciled against the native server counters, including failures. No reply hit the token limit. The [frozen grader](https://github.com/marin-community/marin-logbooks/blob/6419898e9f4fe5f76df3bb3a98b5c25b1f3bc257/experiments/post_training/capabilities172/practice_report.py) gave these paired results.
 
 | Group | Correct, release → worked | Gains | Losses | Generated, release → worked | Reasoning, release → worked |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -507,7 +507,7 @@ Before training, reconcile both counter windows and check model, seed and reques
 
 ### 2026-12-29 Freeze the direct solution audit
 
-The [Reno sampling job](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-teacher-37d589026f) uses [the archived sampler](https://github.com/marin-community/marin-logbooks/blob/49de7b95820025c6dab97d38ee63007fd8a8588d/experiments/post_training/capabilities172/release_practice.py) and the release revision from the practice comparison. The worker was warming up at the first check. The private store contained the start record and no sample claims or replies.
+The Reno sampling job uses [the archived sampler](https://github.com/marin-community/marin-logbooks/blob/49de7b95820025c6dab97d38ee63007fd8a8588d/experiments/post_training/capabilities172/release_practice.py) and the release revision from the practice comparison. The worker was warming up at the first check. The private store contained the start record and no sample claims or replies.
 
 The [offline audit](../../experiments/post_training/capabilities172/release_direct.py) requires the verified capture receipt before reading solutions. To reproduce the receipt after coordinator success, verify the start record against the submitted job and model. Match each claim and reply against the question index, model and hash of the exact teacher request. Reconcile each group's usage with its before and after counters using `verify_counts`. Hash the bytes of each of the 768 claim and reply pairs plus the start record and the two group summaries. Save the SHA-256 digest of the sorted-key JSON filename-to-hex-digest mapping in `teacher.verified` beside the private `teacher` directory.
 
@@ -519,7 +519,7 @@ uv run --no-sync python -m experiments.post_training.capabilities172.release_dir
 
 ### 2026-12-29 Direct release answers missed both training thresholds
 
-The [sampling coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-teacher-37d589026f) succeeded. All 768 first replies matched their claims and request identities. Native generation counts reconciled in both groups. The [frozen audit](https://github.com/marin-community/marin-logbooks/blob/0e093f7b5f2128c976bcbafa7fa0574201b7409e/experiments/post_training/capabilities172/release_direct.py) accepted 279 of 512 algebra replies and 48 of 256 GSM8K replies. Both missed the 75% minimum. Do not train on this batch.
+The sampling coordinator succeeded. All 768 first replies matched their claims and request identities. Native generation counts reconciled in both groups. The [frozen audit](https://github.com/marin-community/marin-logbooks/blob/0e093f7b5f2128c976bcbafa7fa0574201b7409e/experiments/post_training/capabilities172/release_direct.py) accepted 279 of 512 algebra replies and 48 of 256 GSM8K replies. Both missed the 75% minimum. Do not train on this batch.
 
 | Training group | Generated | Cutoff | Marker | Format | Wrong box value | Usable |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -547,7 +547,7 @@ Verify the new receipt independently against the equation requests. Run the same
 
 ### 2026-12-29 The equation prompt improved coverage but missed both thresholds
 
-The [equation sampling coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-equations-37d589026f) completed all 768 first replies under the [frozen instruction](https://github.com/marin-community/marin-logbooks/blob/bc5f0a5113d9a29334bfbbdc9b875b4f7de357c5/experiments/post_training/capabilities172/release_practice.py). The serving worker stopped during cleanup. Both groups reconciled with native generation counters. The instruction reduced generation by 40.2%, from 330,634 to 197,682 tokens. These counts measure training data collection only.
+The equation sampling coordinator completed all 768 first replies under the [frozen instruction](https://github.com/marin-community/marin-logbooks/blob/bc5f0a5113d9a29334bfbbdc9b875b4f7de357c5/experiments/post_training/capabilities172/release_practice.py). The serving worker stopped during cleanup. Both groups reconciled with native generation counters. The instruction reduced generation by 40.2%, from 330,634 to 197,682 tokens. These counts measure training data collection only.
 
 | Group | Usable direct → equations | Gained | Lost | Generated direct → equations | Minimum |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -578,7 +578,7 @@ uv run --no-sync python -m experiments.post_training.capabilities172.release_dir
 
 ### 2026-12-29 Greedy direct sampling passed both coverage thresholds
 
-The [Reno coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-greedy-37d589026f) completed all 768 requests under the [archived settings](https://github.com/marin-community/marin-logbooks/blob/a15449c6021aa4345ab9eea941481f3f31f542ef/logbooks/172-snowball-capabilities/release.md#2026-12-29-greedy-sampling-with-reasoning-markers-discouraged). Both counter intervals matched the first replies and native generation counts. The serving worker stopped during cleanup. Both groups cleared 75% on this arm alone.
+The Reno coordinator completed all 768 requests under the [archived settings](https://github.com/marin-community/marin-logbooks/blob/a15449c6021aa4345ab9eea941481f3f31f542ef/logbooks/172-snowball-capabilities/release.md#2026-12-29-greedy-sampling-with-reasoning-markers-discouraged). Both counter intervals matched the first replies and native generation counts. The serving worker stopped during cleanup. Both groups cleared 75% on this arm alone.
 
 | Training group | Usable equations → greedy | Gained | Lost | Generated equations → greedy |
 | --- | ---: | ---: | ---: | ---: |
@@ -613,13 +613,13 @@ Use the worked run's Reno batch command with this module and digest, coordinator
 
 ### 2026-12-29 Distilled checkpoint and matched practice evaluation
 
-The [distillation coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-distill-9f0fd352d4a4) and [all four trainer tasks](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-distill-9f0fd352d4a4%2Frun_levanter_train_lm-9c459ec7) succeeded in Reno without failures or preemptions. Finelog recorded 26 finite losses in one execution, from 0.294787 at step 0 to 0.147463 at step 25. All four processes reported finishing the export before the connection warnings during shutdown. The step-25 architecture and tensor names matched the release. All 79 indexed shards were nonempty and totaled 268,315,593,568 bytes. The private manifest has SHA-256 `3c5d389680a857d5c9e8f80e4670f41ee95c22032c8b4728587e0bf3fb75270e`.
+The distillation coordinator and all four trainer tasks succeeded in Reno without failures or preemptions. Finelog recorded 26 finite losses in one execution, from 0.294787 at step 0 to 0.147463 at step 25. All four processes reported finishing the export before the connection warnings during shutdown. The step-25 architecture and tensor names matched the release. All 79 indexed shards were nonempty and totaled 268,315,593,568 bytes. The private manifest has SHA-256 `3c5d389680a857d5c9e8f80e4670f41ee95c22032c8b4728587e0bf3fb75270e`.
 
 Run only the distilled checkpoint as `ih172-release28-practice-distill-e433717881` in the Reno batch queue. Reuse the [frozen practice protocol](#2026-12-29-practice-protocol-before-seeing-candidate-grades) and the original 256 release replies. The saved release files matched their receipt. The launch preview verified the pinned workspace, release tokenizer revision, generation configuration and 256 distinct requests. Keep the collection-only greedy settings out of evaluation. Use the step-25 replies as the second directory in the paired report. Compare against 244 correct answers, 122,102 generated tokens and 92,114 reasoning tokens. Meeting both threefold targets on this panel requires at most 40,700 generated and 30,704 reasoning tokens. The panel screens candidates for further study. Only the full 23-task comparison can establish the blog rank.
 
 ### 2026-12-29 Distillation lost seven correct answers and reduced generation 1.45×
 
-Keep this checkpoint out of the release suite. The [practice coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-practice-distill-e433717881) succeeded and verified both groups before the inference worker stopped. Iris marked the worker killed. All 256 first responses matched their claims and model identities. Request hashes and prompt lengths matched across arms, and both counter windows reconciled. No response hit the token limit.
+Keep this checkpoint out of the release suite. The practice coordinator succeeded and verified both groups before the inference worker stopped. Iris marked the worker killed. All 256 first responses matched their claims and model identities. Request hashes and prompt lengths matched across arms, and both counter windows reconciled. No response hit the token limit.
 
 | Group | Correct, release → distilled | Gains | Losses | Generated, release → distilled | Reasoning, release → distilled |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -650,13 +650,13 @@ Reuse the Reno batch command with name `ih172-release28-modes-ecc34b13c0c2`, inp
 
 ### 2026-12-29 Paired reasoning modes passed export checks
 
-The [Reno coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-modes-ecc34b13c0c2) and [all four trainers](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-modes-ecc34b13c0c2%2Frun_levanter_train_lm-6b8c97c8) succeeded without failures or preemptions. Finelog recorded all 26 finite losses in one execution, from 0.450704 to 0.272681. All four processes finished saving before the connection warnings during shutdown. The step-25 export matched the release architecture and tensor names. All 79 indexed shards were nonempty and totaled 268,315,593,568 bytes. The private manifest has SHA-256 `a48bd6c1231b14832e39aadb4cfeab09af95ceb1801a79b96daa0b55de3bb03e`.
+The Reno coordinator and all four trainers succeeded without failures or preemptions. Finelog recorded all 26 finite losses in one execution, from 0.450704 to 0.272681. All four processes finished saving before the connection warnings during shutdown. The step-25 export matched the release architecture and tensor names. All 79 indexed shards were nonempty and totaled 268,315,593,568 bytes. The private manifest has SHA-256 `a48bd6c1231b14832e39aadb4cfeab09af95ceb1801a79b96daa0b55de3bb03e`.
 
 Use `ih172-release28-practice-modes-e433717881` for the [frozen practice comparison](#2026-12-29-practice-protocol-before-seeing-candidate-grades) in the Reno batch queue. The preview checked the same 256 requests, tokenizer and generation settings. The original release replies matched their receipt. Pass the new replies as the second model directory to the paired report. Check both groups for unclosed and unmatched markers alongside paired accuracy and costs. The practice thresholds remain 244 correct, at most 40,700 generated tokens and at most 30,704 reasoning tokens.
 
 ### 2026-12-29 Paired modes solved 242 of 256 practice questions
 
-Keep the paired-mode checkpoint out of the release suite. The [practice coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-practice-modes-e433717881) verified both counter windows before the inference worker stopped. Iris marked the coordinator successful and the worker killed. The 256 first replies matched their claims, request hashes and model identities. Prompt lengths matched the release, and no reply hit the generation limit.
+Keep the paired-mode checkpoint out of the release suite. The practice coordinator verified both counter windows before the inference worker stopped. Iris marked the coordinator successful and the worker killed. The 256 first replies matched their claims, request hashes and model identities. Prompt lengths matched the release, and no reply hit the generation limit.
 
 | Group | Correct, release → paired modes | Gains | Losses | Generated, release → paired modes | Reasoning, release → paired modes |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -683,7 +683,7 @@ Lint and type checks passed, along with 28 focused tests. The revised audit repr
 
 ### 2026-12-29 Shorter equations improved coverage and cut training data costs
 
-The [Reno coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-terse-37d589026f) completed all 768 training questions before the inference worker stopped. Both counter windows matched the first replies. The [shorter instruction](https://github.com/marin-community/marin-logbooks/blob/b6d41ffd58e1ed5140cb7b088364886b5eabcc1e/experiments/post_training/capabilities172/release_practice.py) passed the coverage and paired length checks. Collection used 131,020 generated tokens versus 215,300 previously, down 39.1%. The reduction includes fewer cutoffs.
+The Reno coordinator completed all 768 training questions before the inference worker stopped. Both counter windows matched the first replies. The [shorter instruction](https://github.com/marin-community/marin-logbooks/blob/b6d41ffd58e1ed5140cb7b088364886b5eabcc1e/experiments/post_training/capabilities172/release_practice.py) passed the coverage and paired length checks. Collection used 131,020 generated tokens versus 215,300 previously, down 39.1%. The reduction includes fewer cutoffs.
 
 | Group | Usable, greedy → shorter | Gains | Losses | All generated tokens | Usable in both | Generated tokens on jointly usable questions |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -711,13 +711,13 @@ Verify uploaded bytes under `tersepairs/$sha/`. Use the same Reno batch command 
 
 ### 2026-12-29 Shorter equation checkpoint passed export checks
 
-The [Reno coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-tersepairs-7598821abca7) and [four trainer tasks](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-tersepairs-7598821abca7%2Frun_levanter_train_lm-5161c710) succeeded without failures or preemptions. Finelog recorded 26 finite losses in one execution, from 0.629080 to 0.296767. All four processes finished saving before the connection warnings during shutdown. The step-25 architecture and tensor names matched the release. All 79 indexed shards were nonempty and totaled 268,315,593,568 bytes. The private manifest has SHA-256 `8ab4a625ffc58e2f23288f1965525b65d9a246949018b02c0bbd2f3ab815c591`.
+The Reno coordinator and four trainer tasks succeeded without failures or preemptions. Finelog recorded 26 finite losses in one execution, from 0.629080 to 0.296767. All four processes finished saving before the connection warnings during shutdown. The step-25 architecture and tensor names matched the release. All 79 indexed shards were nonempty and totaled 268,315,593,568 bytes. The private manifest has SHA-256 `8ab4a625ffc58e2f23288f1965525b65d9a246949018b02c0bbd2f3ab815c591`.
 
 Run `ih172-release28-practice-tersepairs-e433717881` as a Reno batch job under the [frozen practice protocol](#2026-12-29-practice-protocol-before-seeing-candidate-grades). The original 256 release replies matched their receipt. The only changes to the collector since the previous screen added two training sampling functions. The preview verified the pinned workspace, tokenizer revision, generation configuration and 256 distinct practice requests. Keep the 80-token instruction out of evaluation. Compare the original release replies with the step-25 replies using the same paired report. Check for at least 244 correct answers and at most 40,700 generated and 30,704 reasoning tokens, with complete token accounting.
 
 ### 2026-12-29 Shorter equations increased generation at evaluation
 
-The [Reno evaluation](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-practice-tersepairs-e433717881) completed both groups before the inference worker shut down. All 256 first replies matched the original release prompts by hash and token count. Native generated token counts agreed with the collector. No reply was empty, truncated or left a reasoning span open.
+The Reno evaluation completed both groups before the inference worker shut down. All 256 first replies matched the original release prompts by hash and token count. Native generated token counts agreed with the collector. No reply was empty, truncated or left a reasoning span open.
 
 | Practice group | Release correct | Shorter equations correct | Gained / lost | Release generated | Shorter equations generated | Release reasoning | Shorter equations reasoning |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -748,13 +748,13 @@ Verify the uploaded bytes under `framed/$sha/`. Use the same Reno batch command 
 
 ### 2026-12-29 Framed derivations passed export checks
 
-The [Reno coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-framed-26a95aa2bf6d) and [four trainer tasks](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-framed-26a95aa2bf6d%2Frun_levanter_train_lm-fe8ea418) succeeded without failures or preemptions. Finelog recorded 26 finite losses in a single execution, from 0.725743 to 0.282769. All four workers finished saving before the connection warnings at shutdown. The step-25 export matched the release architecture and tensor names. All 79 indexed shards were nonempty and totaled 268,315,593,568 bytes. The private manifest has SHA-256 `7e7922d8b08223a15752b7fa9696a9dbe5b2b9b6b49b0c454853391361b262d9`.
+The Reno coordinator and four trainer tasks succeeded without failures or preemptions. Finelog recorded 26 finite losses in a single execution, from 0.725743 to 0.282769. All four workers finished saving before the connection warnings at shutdown. The step-25 export matched the release architecture and tensor names. All 79 indexed shards were nonempty and totaled 268,315,593,568 bytes. The private manifest has SHA-256 `7e7922d8b08223a15752b7fa9696a9dbe5b2b9b6b49b0c454853391361b262d9`.
 
 Use `ih172-release28-practice-framed-e433717881` for the Reno batch evaluation under the [frozen practice protocol](#2026-12-29-practice-protocol-before-seeing-candidate-grades). The original 256 release replies matched their receipt. The preview verified 256 distinct requests and the pinned evaluation code, release tokenizer revision and generation configuration. Keep the prompts and decoding unchanged. Count any framing tokens and compare the unmatched closing marker count with 54 on GSM8K. Apply the same accuracy and token thresholds before considering the full suite.
 
 ### 2026-12-29 Framing appeared in six complete pairs and missed the practice thresholds
 
-The [practice coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-practice-framed-e433717881) succeeded. The inference child served both groups before shutdown. All 256 first replies matched their claims, model identities, request hashes and release prompt lengths. The server recorded one one-token request with a cutoff before the algebra window. Subtracting those starting counters gives 82,320 generated tokens and zero cutoffs, matching the saved token IDs.
+The practice coordinator succeeded. The inference child served both groups before shutdown. All 256 first replies matched their claims, model identities, request hashes and release prompt lengths. The server recorded one one-token request with a cutoff before the algebra window. Subtracting those starting counters gives 82,320 generated tokens and zero cutoffs, matching the saved token IDs.
 
 | Group | Correct, release → framed | Gained / lost | Generated, release → framed | Reasoning, release → framed |
 | --- | ---: | ---: | ---: | ---: |
@@ -786,7 +786,7 @@ Reuse the verified `modes/$sha/` input and the Reno batch command with job name 
 
 ### 2026-12-29 The higher learning rate checkpoint passed export checks
 
-The [Reno coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-modes2x-ecc34b13c0c2) and [four trainer tasks](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-modes2x-ecc34b13c0c2%2Frun_levanter_train_lm-5d12e73a) succeeded without failures or preemptions. Finelog recorded 26 finite losses in one execution, from 0.449536 to 0.194629. The original paired fit began at 0.450704 despite identical input bytes. With one run per setting, small differences could reflect run variability.
+The Reno coordinator and four trainer tasks succeeded without failures or preemptions. Finelog recorded 26 finite losses in one execution, from 0.449536 to 0.194629. The original paired fit began at 0.450704 despite identical input bytes. With one run per setting, small differences could reflect run variability.
 
 All four processes finished saving before the shutdown connection warnings. The step-25 export matched the release architecture and tensor names. All 79 indexed shards were nonempty and totaled 268,315,593,568 bytes. The private manifest has SHA-256 `83240c1ed82c2f99690da6717aaeed1deabdea0bd350d480590dc366922d9ea6`.
 
@@ -794,7 +794,7 @@ Use Reno batch job `ih172-release28-practice-modes2x-e433717881` under the [froz
 
 ### 2026-12-29 Doubling the peak shortened algebra and lost six GSM8K answers on net
 
-The [practice coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-practice-modes2x-e433717881) verified both counter windows before the inference worker shut down. The 256 first replies matched their claims, request hashes and release prompt lengths. A one-token request before the algebra window accounts for the only cutoff in the server totals. No practice reply hit the limit.
+The practice coordinator verified both counter windows before the inference worker shut down. The 256 first replies matched their claims, request hashes and release prompt lengths. A one-token request before the algebra window accounts for the only cutoff in the server totals. No practice reply hit the limit.
 
 | Group | Correct, release → higher peak | Gained / lost | Generated, release → higher peak | Reasoning, release → higher peak |
 | --- | ---: | ---: | ---: | ---: |
