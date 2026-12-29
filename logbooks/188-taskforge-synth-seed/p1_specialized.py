@@ -29,15 +29,7 @@ MC_OPTION_COUNTS = {
 }
 
 
-def admit(
-    name,
-    records,
-    instruction,
-    *,
-    output: StoragePath = OUTPUT,
-    refs: StoragePath = REFERENCES,
-    screened: frozenset[str] | None = None,
-) -> None:
+def render_proposals(name, records, instruction, *, output: StoragePath) -> tuple[list[dict], list[dict]]:
     family = next(family for family in CHAT_FAMILIES if family.name == name)
     root = output / name
     if (root / "sample.json").exists():
@@ -89,11 +81,11 @@ def admit(
         seeds.append({"id": header.id, "family": name, "repair": False, "repository": None, "text": record["screen"]})
     (root / "seed-screen-input.json").write_text(json.dumps(seeds))
     print("P1_SPECIALIZED_RENDERED", name, len(seeds), flush=True)
-    if screened is None:
-        flags = set(scan(str(root), str(refs), device="cpu")["flagged_seed_ids"])
-        retrieval(str(root), str(refs))
-    else:
-        flags = {seed["id"] for row, seed in zip(samples, seeds, strict=True) if row["seed_id"] not in screened}
+    (root / "rendered-sample.json").write_text(json.dumps(samples))
+    return samples, seeds
+
+
+def seal_proposals(name: str, root: StoragePath, samples: list[dict], seeds: list[dict], flags: set[str]) -> None:
     selected = []
     templates = Counter()
     for row, seed in zip(samples, seeds, strict=True):
@@ -111,3 +103,22 @@ def admit(
     (root / "sample.json").write_text(
         json.dumps({"sample": selected, "template_cap": TEMPLATE_CAP, "template_counts": templates})
     )
+
+
+def admit(
+    name,
+    records,
+    instruction,
+    *,
+    output: StoragePath = OUTPUT,
+    refs: StoragePath = REFERENCES,
+    screened: frozenset[str] | None = None,
+) -> None:
+    samples, seeds = render_proposals(name, records, instruction, output=output)
+    root = output / name
+    if screened is None:
+        flags = set(scan(str(root), str(refs), device="cpu")["flagged_seed_ids"])
+        retrieval(str(root), str(refs))
+    else:
+        flags = {seed["id"] for row, seed in zip(samples, seeds, strict=True) if row["seed_id"] not in screened}
+    seal_proposals(name, root, samples, seeds, flags)

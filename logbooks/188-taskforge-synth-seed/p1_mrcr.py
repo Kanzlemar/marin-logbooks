@@ -5,11 +5,13 @@
 
 import argparse
 import hashlib
+import json
 import random
 import re
 
+from decon_variants import retrieval
 from p1_seeds import REPAIR_OUTPUT, authoring_record, qualified_seed_rows
-from p1_specialized import admit
+from p1_specialized import REFERENCES, admit, render_proposals, seal_proposals
 from rigging.filesystem.storage_path import StoragePath
 from transformers import AutoTokenizer
 
@@ -107,17 +109,30 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed-manifest", type=StoragePath, required=True)
     parser.add_argument("--output", type=StoragePath, default=REPAIR_OUTPUT)
+    parser.add_argument("--stage", choices=("all", "render", "seal"), default="all")
     args = parser.parse_args()
+    output = args.output / "mrcr"
+    if args.stage == "seal":
+        samples = json.loads((output / "rendered-sample.json").read_bytes())
+        seeds = json.loads((output / "seed-screen-input.json").read_bytes())
+        receipt = json.loads((output / "seed-decon-encoder-cpu.json").read_bytes())
+        if receipt["families"]["mrcr"]["submitted"] != len(seeds):
+            raise ValueError("The merged MRCR screen does not cover the rendered transcript inputs")
+        retrieval(str(output), str(REFERENCES))
+        seal_proposals("mrcr", output, samples, seeds, set(receipt["flagged_seed_ids"]))
+        return
     tokenizer = AutoTokenizer.from_pretrained(TOKENIZER)
-    admit(
-        "mrcr",
-        records(qualified_seed_rows(args.seed_manifest, "mrcr"), tokenizer),
+    candidate_rows = records(qualified_seed_rows(args.seed_manifest, "mrcr"), tokenizer)
+    instruction = (
         "Use the exact supplied prior turns and the supplied final request. Use Verifyit exact equality for the "
         "recorded nonce and target passage as the authored oracle reply. Boundary whitespace may be trimmed. "
         "A different needle with the correct nonce, the correct needle without the nonce, and a nonce or template "
-        "without the passage must score zero.",
-        output=args.output,
+        "without the passage must score zero."
     )
+    if args.stage == "render":
+        render_proposals("mrcr", candidate_rows, instruction, output=args.output)
+    else:
+        admit("mrcr", candidate_rows, instruction, output=args.output)
 
 
 if __name__ == "__main__":
