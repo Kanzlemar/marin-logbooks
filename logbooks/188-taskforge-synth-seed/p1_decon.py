@@ -88,13 +88,18 @@ def prepare(index_path, output, references):
         )
     write(output / "seed-screen-input.json", seeds)
     retrieval(str(output), str(references), top_k=5)
-    matches = read(output / "seed-retrieval-tfidf.json")
+    prepare_pairs(seeds, read(output / "seed-retrieval-tfidf.json"), output, references)
+
+
+def prepare_pairs(seeds, matches, output, references):
     manifest = read(references / "_manifest.json")
     refs = {row["id"]: row["text"] for entry in manifest["benchmarks"] for row in reference_rows(references, entry)}
     pairs = []
     for seed, match in zip(seeds, matches, strict=True):
+        if seed["id"] != match["seed"]:
+            raise ValueError("Retrieval results do not match the screened seed order")
         paired = {result["reference"]: result["score"] for result in match["matches"]}
-        for reference in seed["exemplars"]:
+        for reference in seed.get("exemplars", ()):
             paired.setdefault(reference, None)
         for reference, similarity in paired.items():
             ref = refs[reference]
