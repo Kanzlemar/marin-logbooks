@@ -40,7 +40,7 @@ class Assessment:
     generated: int = 0
 
 
-def verify_receipt(directory: Path, source: Source) -> None:
+def verify_receipt(directory: Path, source: str) -> None:
     """Require the same files validated against the coordinator and server counters."""
     root = directory / source
     names = ["started.json", "algebra.json", "gsm.json"]

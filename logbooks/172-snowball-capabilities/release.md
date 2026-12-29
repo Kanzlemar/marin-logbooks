@@ -926,3 +926,31 @@ The paired data used identical derivations before two different endings. Test wh
 Use the verified step-23 math-only export with the same pinned release tokenizer, generation configuration and metered Reno batch setup as practice. Launch `ih172-release28-native-37d589026f` with `sample_native(batch, training_questions(worked_bytes), destination)`. Keep the practice instruction and mode for each family, temperature 1, top-p 1, one first response per question, seed 372000 plus index and a training limit of 2,048 tokens. The preview verified the question digest, 768 distinct requests disjoint from all four prior teacher collections and the model identity. The serving input contains only questions and family labels. Lint and type checks passed along with 35 focused tests.
 
 Require all private claims and replies and reconcile both counter windows. Screen locally for correct final answers under the practice graders, clean mode boundaries, complete turns, no repeated 12-token span occurring five times, and fit within the training context. Within each family and question-length quartile, measure the shortest 48 usable algebra or 24 usable GSM8K replies. Require all eight quotas and a mean of at most 158 generated tokens across the 288 selected examples before using this collection alone. Inspect reasoning costs separately. Retain the frozen evaluation thresholds and exclude all practice and release replies from training.
+
+### 2026-12-29 Native solutions met all eight training quotas
+
+The Reno coordinator verified both counter windows and succeeded. The inference worker stopped after serving the panel. The [audit](../../experiments/post_training/capabilities172/release_native.py) used all 768 private first replies, matching claims and request identities. They cost 134,097 generated tokens on algebra and 32,266 on GSM8K. Eight algebra replies hit the cap. Seven algebra and 34 GSM8K replies had malformed markers, so total reasoning cost is unknown.
+
+| Training family | Usable on seen questions | Usable on unseen questions | Usable by length quartile | Selected | Selected from seen | Selected generated | Selected reasoning |
+| --- | ---: | ---: | --- | ---: | ---: | ---: | ---: |
+| Algebra | 244/256 | 226/256 | 121, 124, 110, 115 | 192 | 140 | 22,567 | 20,829 |
+| GSM8K | 110/128 | 102/128 | 58, 51, 53, 50 | 96 | 68 | 8,364 | 0 |
+
+All eight bins supplied the required number of clean examples. The 288 selected replies averaged 107.4 generated tokens against the 158-token ceiling. The teacher had trained on half of the original questions and 208 of the 288 selected questions. Selecting short answers favored familiar questions and may favor easier ones. These counts measure training yield only.
+
+### 2026-12-29 Continue the math-only checkpoint on its own screened replies
+
+Test whether reinforcing correct short replies in their original mode reduces long generations and malformed boundaries on held-out practice. Use [one shuffled pass](../../experiments/post_training/capabilities172/native_sft.py) from the verified math-only step-23 weights with a fresh optimizer. Use nine updates of 32 unpacked sequences at length 2,048, peak learning rate 1e-6. Preserve the sampled prompts and both reasoning modes. The exported chat template changes the default when the mode is omitted. With the mode explicit, all 288 prompts and full turns produced identical token IDs under the export and release tokenizers. Assistant masks covered 30,931 tokens and the longest sequence had 925 tokens. The template separation check, 39 tests, lint, type checks and graph preview passed.
+
+Use the private native collection, verified math-only manifest and training file. Place the teacher tokenizer files under `$output/tokenizer` and set `$initializer` to the verified checkpoint location from that manifest.
+
+```bash
+umask 077
+module=experiments.post_training.capabilities172.native_sft
+sha=07d5f4b2fee656df3d8bb061d3034a932965ae219f273fe91a58a8f6548ef5f5
+uv run --no-sync python -m "$module" prepare "$practice" "$mathonly" "$output"
+echo "$sha  $output/verified.jsonl" | sha256sum -c -
+uv run --no-sync python -m "$module" train "$sha" --initializer "$initializer"
+```
+
+Verify the uploaded bytes under `selftrain/$sha/`. Use the same Reno batch command with name `ih172-release28-selftrain-07d5f4b2fee6` and arguments `train "$sha" --initializer "$initializer" --run`. Require a successful coordinator, four successful training tasks, nine finite losses and a verified step-8 export. Compare with release and the math-only parent on the frozen practice panel. Report malformed replies and the cost of long algebra replies. Require complete accounting, at least 244 correct, at most 40,700 generated tokens and at most 30,704 reasoning tokens before advancing.
