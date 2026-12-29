@@ -23,7 +23,7 @@ from taskcompendium.runtime.grading import required_verifier_capabilities
 from rolloutengine.grading import judge_connection
 from rolloutengine.models import TaskRolloutSpec
 
-WORKSPACE_ANSWERS = frozenset({AnswerType.FILE, AnswerType.STATE, AnswerType.WORKSPACE_STATE})
+WORKSPACE_ANSWERS = frozenset({AnswerType.FILE, AnswerType.WORKSPACE_STATE})
 
 
 def task_machine_reason(task: TaskSpec) -> str | None:
@@ -77,7 +77,13 @@ def validate_spec(
                 f"The engine grades a judge only on a conversation or file answer, not {task.answer_type}"
             )
     if task.answer_type == AnswerType.STATE and not isinstance(grader, NoGrader):
-        raise NotImplementedError("The engine does not capture a state answer, so it cannot grade one")
+        if (
+            len(task.environment_requirements.tool_providers) != 1
+            or not isinstance(grader, VerifyitGrader)
+            or grader.mode != "structured_exact"
+            or grader.placement is not None
+        ):
+            raise NotImplementedError("A graded state answer requires one provider and in-process structured_exact")
     if grader_environment is not None and spec.verifier_machine is None:
         raise ValueError("A grader with an environment requires a verifier machine")
     if grader_environment is None and spec.verifier_machine is not None:

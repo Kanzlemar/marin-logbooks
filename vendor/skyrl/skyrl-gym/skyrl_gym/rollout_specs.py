@@ -6,8 +6,10 @@ from types import MappingProxyType
 from typing import Any
 
 from pydantic import BaseModel
+from rolloutengine.harness.festival.runtime import INTERFACE as FESTIVAL_INTERFACE, FestivalProvider
 from rolloutengine.harness.fetch import FetchProvider
 from rolloutengine.harness.shell import ShellHarness, ToolProvider
+from rolloutengine.harness.workspaces import INTERFACE as WORKSPACE_INTERFACE, WorkspaceProvider
 from shellbox.requirements import MachineRuntimeSpec
 from rolloutengine.models import RolloutLimits, TaskRolloutSpec, TraceMode
 from taskcompendium.fetch import FETCH_ACTION_INTERFACE
@@ -54,7 +56,13 @@ def rollout_spec(
     )
 
 
-TOOL_PROVIDERS: Mapping[str, ToolProvider] = MappingProxyType({FETCH_ACTION_INTERFACE: FetchProvider()})
+TOOL_PROVIDERS: Mapping[str, ToolProvider] = MappingProxyType(
+    {
+        FETCH_ACTION_INTERFACE: FetchProvider(),
+        FESTIVAL_INTERFACE: FestivalProvider(),
+        WORKSPACE_INTERFACE: WorkspaceProvider(),
+    }
+)
 """Host tools every Shellbox harness serves, by action interface."""
 
 

@@ -10,6 +10,7 @@ import json
 import math
 import re
 import time
+from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -29,7 +30,9 @@ from taskcompendium.models import (
     FinalAction,
     FunctionCall,
     FunctionDefinition,
+    NoGrader,
     ProviderRequirement,
+    StateSubmission,
     TaskSpec,
 )
 from taskcompendium.runtime.shell import BoundShellTool, ShellToolConfig, resolve_shell_tool, run_shell_call
@@ -98,6 +101,19 @@ class ToolProvider(Protocol):
     async def open(self, context: ToolContext) -> ToolProviderSession:
         """Start the state of one attempt, typically from ``context.requirement.initial_state``."""
         ...
+
+
+class StateSession(ToolProviderSession, Protocol):
+    """One attempt's tools and the trusted snapshot used to grade their effects."""
+
+    def snapshot(self) -> StateSubmission: ...
+
+
+class StateToolProvider(ToolProvider, ABC):
+    """A provider that keeps state available until the engine has graded it."""
+
+    @abstractmethod
+    async def open(self, context: ToolContext) -> StateSession: ...
 
 
 NO_TOOLS: Mapping[str, ToolProvider] = MappingProxyType({})
@@ -188,6 +204,7 @@ class ShellHarness(Harness):
     """Serve a shell tool on the task machine and host tools from registered providers, and end on a final response."""
 
     context_recovery = ContextRecovery.NEVER
+    captures_state = True
 
     command_timeout: float | None
     """The limit of each shell command. A timed-out command returns an observation, and the model can continue."""
@@ -211,6 +228,11 @@ class ShellHarness(Harness):
         if self.command_timeout is not None and turn_limit is not None and self.command_timeout >= turn_limit:
             raise ValueError("The command timeout must be less than the tool-turn timeout")
         provider_tools = _provider_tools(task, shell_tool, self.tools)
+        if task.answer_type == AnswerType.STATE and not isinstance(task.grader, NoGrader):
+            if not provider_tools or not all(
+                isinstance(tool.provider, StateToolProvider) for tool in provider_tools.values()
+            ):
+                raise UnsupportedTask("A graded state answer requires a state tool provider")
         for tool in task.interaction_tools:
             if shell_tool is not None and tool.name == shell_tool.definition.name:
                 continue
@@ -233,9 +255,16 @@ class ShellHarness(Harness):
             )
         for name, bound in provider_tools.items():
             if bound.requirement_name not in sessions:
-                provider_session = await bound.provider.open(ToolContext(machine, bound.requirement))
-                context.cleanup.push("tool_provider_close", provider_session.close)
-                sessions[bound.requirement_name] = provider_session
+                tool_context = ToolContext(machine, bound.requirement)
+                if task.answer_type == AnswerType.STATE and isinstance(bound.provider, StateToolProvider):
+                    state_session = await bound.provider.open(tool_context)
+                    context.cleanup.push_after_grading("tool_provider_close", state_session.close)
+                    context.state.snapshot = state_session.snapshot
+                    sessions[bound.requirement_name] = state_session
+                else:
+                    provider_session = await bound.provider.open(tool_context)
+                    context.cleanup.push("tool_provider_close", provider_session.close)
+                    sessions[bound.requirement_name] = provider_session
             tools[name] = sessions[bound.requirement_name]
         definitions = tuple(tool.definition for tool in provider_tools.values())
         turn = await session.start(task_prompt(task, shell_tool, definitions))

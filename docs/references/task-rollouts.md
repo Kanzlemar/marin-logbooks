@@ -86,8 +86,9 @@ where they run.
 
 `RolloutEngine.check(spec)` rejects a spec before any machine starts, and `run_task` calls it again. It checks the
 supported requirements and the machines that engine grading needs: task resources,
-and a `file` or `workspace_state` answer that the engine grades, need a task machine. It rejects a graded
-`state` task, because the engine does not capture state. Then it calls the harness's own `check(task, limits)`.
+and a `file` or `workspace_state` answer that the engine grades, need a task machine. For a graded
+`state` task it requires one tool provider, a harness that captures state and an in-process
+`structured_exact` grader. Then it calls the harness's own `check(task, limits)`.
 Preflight and allocation use the same backend matching rules for the request's software,
 `MachineCapability` bitmask, network policy, and resource sizes. Allocation also resolves
 host environment variables and any package lock. Setting `execution_user` requires
@@ -838,7 +839,11 @@ Group grading belongs to the caller.
 The task's answer format extracts text, number, JSON, and final-action submissions from the final conversation.
 A malformed submission receives `Outcome.SUBMISSION_FAILURE` with reward 0.
 File submissions use captured workspace files.
-The engine does not capture state, so `check` rejects a graded `state` task for every harness.
+For a graded `state` task, register a `StateToolProvider` with `ShellHarness`. Its `open` method
+creates a fresh `StateSession` for each attempt. The engine calls the session's synchronous
+`snapshot()` after the tool loop ends and passes the resulting `StateSubmission` directly to
+the grader. The session closes after grading. The model sees only the declared functions,
+conversation and tool observations. Keep private evidence out of these fields.
 A `VerifyitGrader` with a placement cannot grade a `native_action` answer.
 
 A `ScriptGrader` declares a command, a placement, an answer path, a conversation path, and a reward source.

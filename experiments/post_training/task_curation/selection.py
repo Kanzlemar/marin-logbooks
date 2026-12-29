@@ -100,6 +100,7 @@ FAMILY_CATEGORIES = MappingProxyType(
         "calendar": "format",
         "competitive_coding": "coding",
         "curriculum_easy": "coding",
+        "festival": "agents",
         "goedel": "scientific_reasoning",
         "if_calendar": "format",
         "ifeval": "format",
@@ -607,7 +608,7 @@ def _manifest_records(tasks: tuple[TaskSpec, ...], active: set[str]) -> Iterator
     for task in tasks:
         family = validation_family(task)
         structural = family == STRUCTURAL_FAMILY
-        contract = {} if structural else _grader_contract(task)
+        contract: dict[str, Any] = {} if structural else _grader_contract(task)
         row = _selection_row(
             task,
             TaskStrata(

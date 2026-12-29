@@ -62,6 +62,7 @@ from taskcompendium.models import (
     RewardFileFormat,
     ScriptGrader,
     ShellToolBinding,
+    StateSubmission,
     TaskSpec,
     TextMessage,
     VerifierArtifact,
@@ -87,7 +88,7 @@ from rolloutengine.cleanup import finish_cleanup
 from rolloutengine.engine import RolloutEngine
 from rolloutengine.harness.core import Harness
 from rolloutengine.harness.external import AgentHarness, LengthStopPolicy
-from rolloutengine.harness.shell import ShellHarness, ToolCallResult, ToolContext
+from rolloutengine.harness.shell import ShellHarness, StateToolProvider, ToolCallResult, ToolContext
 from rolloutengine.harness.step import StepHarness
 from rolloutengine.machines import MachineSetupError
 from rolloutengine.models import (
@@ -135,6 +136,7 @@ from rolloutengine.test_support import (
     rollout_limits,
     rollout_spec,
     shell_call,
+    tool_call,
 )
 from rolloutengine.tool_stall import ToolAction
 
@@ -1522,6 +1524,10 @@ class CheckSession:
         result = await self.context.machine.run(Command(("cat", arguments["path"])))
         return ToolCallResult(result.stdout.decode(), done=True)
 
+    def snapshot(self):
+        assert not self.closed
+        return StateSubmission(self.state.copy())
+
     async def close(self):
         self.closed = True
 
@@ -1538,6 +1544,28 @@ class CheckProvider:
         session = CheckSession(context, dict(context.requirement.initial_state))
         self.sessions.append(session)
         return session
+
+
+class CounterProvider(CheckProvider, StateToolProvider):
+    pass
+
+
+async def test_state_grade_uses_live_provider_at_cutoff_and_resets_between_attempts():
+    counter = CounterProvider()
+    task = arithmetic_task(
+        answer_type=AnswerType.STATE,
+        environment_requirements=EnvironmentRequirements(tool_providers={"counter": CHECKER}),
+        grader=verifyit_package(StructuredExactSpec({"attempts": 2})).grader,
+    )
+    spec = rollout_spec(task, max_turns=1)
+    runtime = RolloutEngine(
+        ShellboxContext(), {SHELL: ShellHarness(command_timeout=None, tools={CHECKER.action_interface: counter})}
+    )
+    increment = ReplayModel([tool_call("check", {"path": "/"}, call_id="count")])
+    forged = ReplayModel([{"role": "assistant", "content": '{"attempts": 2}'}])
+    assert (await runtime.run_task(spec, increment.complete)).grade.reward == 1.0
+    assert (await runtime.run_task(spec, forged.complete)).grade.reward == 0.0
+    assert all(session.closed for session in counter.sessions)
 
 
 def tool_message(*calls: tuple[str, str, str]) -> dict:
@@ -1865,7 +1893,7 @@ JUDGE_CONNECTION = JudgeConnection("http://judge.invalid/v1", "private-test-key"
 @pytest.mark.parametrize(
     "spec,error,message",
     [
-        # The engine does not capture state, so it rejects a graded state task for every harness.
+        # These workspace tasks have no provider to capture a state answer.
         pytest.param(
             lambda: rollout_spec(
                 file_task(answer_type=AnswerType.STATE), machine=machine_runtime(), verifier_machine=machine_runtime()

@@ -9,11 +9,11 @@ The harness does not grade: the engine grades the rollout with the task's grader
 """
 
 from collections.abc import Callable, Coroutine, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Any, ClassVar, Protocol
 
 from shellbox.machine import Machine, MachineCapability
-from taskcompendium.models import TaskSpec
+from taskcompendium.models import StateSubmission, TaskSpec
 
 from rolloutengine.models import ContextRecovery, EventSink, ModelTurn, Prompt, RolloutLimits
 from rolloutengine.tool_stall import ToolAction
@@ -51,6 +51,13 @@ class HarnessCleanup(Protocol):
         ...
 
 
+@dataclass
+class StateCapture:
+    """Private evidence supplied by a trusted session until its release after grading."""
+
+    snapshot: Callable[[], StateSubmission] | None = None
+
+
 @dataclass(frozen=True)
 class HarnessContext:
     """One attempt's inputs for a harness.
@@ -69,6 +76,7 @@ class HarnessContext:
     rollout_id: str
     begin_turn_budget: Callable[[], None]
     """Start the total turn deadline after explicit agent setup. By default the first model request starts it."""
+    state: StateCapture = field(default_factory=StateCapture)
 
 
 class ModelSession(Protocol):
@@ -131,6 +139,7 @@ class ModelSession(Protocol):
 class Harness(Protocol):
     """The agent loop for a task: what the model sees, which tools run, and when the attempt ends."""
 
+    captures_state: ClassVar[bool] = False
     required_machine_capabilities: ClassVar[MachineCapability] = MachineCapability.NONE
 
     @property
