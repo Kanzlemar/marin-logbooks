@@ -19,6 +19,7 @@ from taskforge.driver import CONTROLS_SUFFIX, TASK_SUFFIX, input_key
 from taskforge.model.controls import CONTROLS
 from taskforge.model.quality import QualityCheck, QualityStatus
 from taskforge.model.workpiece import WORKPIECE, Terminal
+from taskforge.stages.quality import oracle_check
 
 
 def targets(index: StoragePath):
@@ -35,14 +36,47 @@ def targets(index: StoragePath):
         if quality is None:
             raise ValueError("The original submission lacks digest-bound quality evidence")
         checks = {check.check: check.status for check in quality.checks}
+        evidence = next(item for item in reversed(original.evidence) if item.task_digest == submission.digest)
+        checks[QualityCheck.ORACLE] = oracle_check(submission, evidence.controls).status
         if checks[QualityCheck.ORACLE] is not QualityStatus.PASS or checks[QualityCheck.GRADER_REPLAY] is QualityStatus.FAIL:
             yield entry, submission, checks
 
 
-def prepare(index: StoragePath, output: StoragePath, smoke: bool) -> list[dict]:
+def retry_targets(index: StoragePath, previous: StoragePath):
+    originals = {entry["workpiece"]: entry for entry in json.loads(index.read_text())}
+    for row in json.loads((previous / "repair-results.json").read_text()):
+        if row["terminal"] == Terminal.ACCEPTED and row["oracle"] == QualityStatus.PASS:
+            continue
+        entry = originals[row["original_workpiece"]]
+        repaired = WORKPIECE.validate_json(StoragePath(row["repaired_workpiece"]).read_bytes())
+        submission = repaired.submission
+        if submission is None or submission.digest != row["repaired_digest"]:
+            raise ValueError("The previous repair changed after its readout")
+        yield entry, submission, {QualityCheck.GRADER_REPLAY: row["grader_replay"]}
+
+
+def verified_repairs(outputs: list[StoragePath]):
+    verified = set()
+    for output in outputs:
+        for row in json.loads((output / "repair-results.json").read_text()):
+            if (
+                row["terminal"] == Terminal.ACCEPTED
+                and row["oracle"] == QualityStatus.PASS
+                and row["grader_replay"] == QualityStatus.PASS
+                and row["prompt_unchanged"]
+            ):
+                verified.add((row["original_workpiece"], row["original_digest"]))
+    return verified
+
+
+def prepare(
+    index: StoragePath, output: StoragePath, smoke: bool, retry: StoragePath | None, verified: set
+) -> list[dict]:
     planned = defaultdict(list)
-    for entry, submission, checks in targets(index):
-        planned[entry["family"], entry["author_role"]].append((entry, submission, checks))
+    candidates = targets(index) if retry is None else retry_targets(index, retry)
+    for entry, submission, checks in candidates:
+        if (entry["workpiece"], entry["final_digest"]) not in verified:
+            planned[entry["family"], entry["author_role"]].append((entry, submission, checks))
     receipt = []
     for (family, role), records in sorted(planned.items()):
         records.sort(key=lambda item: item[2][QualityCheck.GRADER_REPLAY] is not QualityStatus.FAIL)
@@ -54,7 +88,7 @@ def prepare(index: StoragePath, output: StoragePath, smoke: bool) -> list[dict]:
             receipt.append({
                 **entry,
                 "input": str(task_path),
-                "failed_grader_probe": checks[QualityCheck.GRADER_REPLAY] is QualityStatus.FAIL,
+                "failed_grader_probe": checks[QualityCheck.GRADER_REPLAY] == QualityStatus.FAIL,
             })
     (output / "repair-plan.json").write_text(json.dumps(receipt, sort_keys=True))
     print("P1_MATH_ORACLE_REPAIR_PLAN", len(receipt), dict(Counter(row["family"] for row in receipt)), flush=True)
@@ -106,9 +140,16 @@ def main():
     parser.add_argument("accepted_index", type=StoragePath)
     parser.add_argument("output", type=StoragePath)
     parser.add_argument("wave")
-    parser.add_argument("--smoke", action="store_true")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--smoke", action="store_true")
+    mode.add_argument("--retry", type=StoragePath)
+    parser.add_argument("--verified-repair", type=StoragePath, action="append", default=[])
     args = parser.parse_args()
-    entries = prepare(args.accepted_index, args.output, args.smoke)
+    entries = prepare(
+        args.accepted_index, args.output, args.smoke, args.retry, verified_repairs(args.verified_repair)
+    )
+    if not entries:
+        return
     cohorts = defaultdict(list)
     for row in entries:
         cohorts[row["family"], row["author_role"], None].append(row["input"])
