@@ -954,3 +954,9 @@ uv run --no-sync python -m "$module" train "$sha" --initializer "$initializer"
 ```
 
 Verify the uploaded bytes under `selftrain/$sha/`. Use the same Reno batch command with name `ih172-release28-selftrain-07d5f4b2fee6` and arguments `train "$sha" --initializer "$initializer" --run`. Require a successful coordinator, four successful training tasks, nine finite losses and a verified step-8 export. Compare with release and the math-only parent on the frozen practice panel. Report malformed replies and the cost of long algebra replies. Require complete accounting, at least 244 correct, at most 40,700 generated tokens and at most 30,704 reasoning tokens before advancing.
+
+### 2026-12-29 The continuation checkpoint passed export checks
+
+The Reno coordinator and all four trainer tasks succeeded without failures or preemptions. Finelog recorded nine finite losses in a single execution, from 0.298847 to 0.243628. All four workers finished saving before the shutdown connection warnings. The step-8 export matched the release architecture and tensor names. All 79 indexed shards were nonempty and totaled 268,315,593,568 bytes. The private manifest has SHA-256 `679756d9f431673ee28c09202321a4b6775a597235968ad9a98813f2a0545f62`.
+
+Evaluate the continuation checkpoint in Reno at batch priority under the [frozen practice protocol](#2026-12-29-practice-protocol-before-seeing-candidate-grades). The 256 saved release replies and 256 math-only parent replies matched their respective receipts. The preview verified 256 distinct requests with the pinned evaluation code, tokenizer revision and generation settings. Compare the count and token cost of algebra replies over 512 tokens with the math-only parent (11 replies using 9,976 tokens). Compare malformed replies with the parent’s three on algebra and twelve on GSM8K. Retain the release accuracy and token thresholds.
