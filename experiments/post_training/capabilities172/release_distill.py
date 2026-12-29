@@ -33,6 +33,7 @@ PEAK = 1e-6
 NGRAM = 12
 REPEATS = 5
 DISTILL_SHA = "9f0fd352d4a4390f4ec311b4aeed3eb636f0b0b5abc172414abdc8b5b93d2517"
+TERSE_PAIRS_SHA = "7598821abca72d06ee862e7178589d0bb8536912331bc7bb6d47751f737cb629"
 MODE_COUNTS = {"algebra": 256, "gsm": 128, "general": 64}
 
 
@@ -40,6 +41,7 @@ class Arm(StrEnum):
     DISTILL = "distill"
     MODES = "modes"
     TERSE_PAIRS = "tersepairs"
+    FRAMED = "framed"
 
 
 def balanced(rows: list[release_direct.Assessment], count: int, seed: str) -> tuple[list[dict], list[int]]:
@@ -84,8 +86,40 @@ def check_terse_coverage(
         raise ValueError("No token savings on jointly usable questions")
 
 
+def mode_counts() -> dict[str, list[int]]:
+    return {family: [n // release_direct.GROUPS] * release_direct.GROUPS for family, n in MODE_COUNTS.items()}
+
+
+def framed_rows(rows: list[dict]) -> list[dict]:
+    """Mark the derivation only in the thinking half of each math pair."""
+    direct = {
+        row["messages"][0]["content"]: row["messages"][1]["content"]
+        for row in rows
+        if not row["chat_template_kwargs"]["enable_thinking"]
+    }
+    result = []
+    for row in rows:
+        question, reply = row["messages"]
+        prompt = question["content"]
+        if prompt in direct and row["chat_template_kwargs"]["enable_thinking"]:
+            work = reply["reasoning_content"]
+            if direct.pop(prompt) != work + "\n" + reply["content"]:
+                raise ValueError("Mismatched derivations")
+            framed = dict(reply, reasoning_content=f"<work>\n{work}\n</work>")
+            row = dict(row, messages=[question, framed])
+        result.append(row)
+    if direct:
+        raise ValueError("Missing thinking examples")
+    return result
+
+
 def training_rows(directory: Path, tok, arm: Arm) -> tuple[list[dict], dict[str, list[int]]]:
     """Replace only selected math replies and keep the initial shuffled ordering."""
+    if arm == Arm.FRAMED:
+        raw = (directory / compact_sft.TRAIN_FILE).read_bytes()
+        if hashlib.sha256(raw).hexdigest() != TERSE_PAIRS_SHA:
+            raise ValueError("Expected the frozen shorter equation pairs")
+        return framed_rows([json.loads(line) for line in raw.splitlines()]), mode_counts()
     groups = release_direct.audit(directory, tok, release_direct.Source.GREEDY)
     if arm == Arm.TERSE_PAIRS:
         terse = release_direct.audit(directory, tok, release_direct.Source.TERSE)
@@ -220,7 +254,7 @@ def prepare(directory: Path, output: Path, tokenizer: str, arm: str):
             raise ValueError("Expected the screened distillation input")
     if recipe in (Arm.MODES, Arm.TERSE_PAIRS):
         rows = mode_rows(rows, (directory / compact_sft.TRAIN_FILE).read_bytes(), tok)
-        counts = {family: [n // release_direct.GROUPS] * release_direct.GROUPS for family, n in MODE_COUNTS.items()}
+        counts = mode_counts()
     raw = "".join(json.dumps(row) + "\n" for row in rows).encode()
     digest = hashlib.sha256(raw).hexdigest()
     stats = compact_sft.render_stats(preset(digest, recipe).recipe, rows, ".", tokenizer, tok, digest, recipe.value)

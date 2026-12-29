@@ -714,3 +714,34 @@ Verify uploaded bytes under `tersepairs/$sha/`. Use the same Reno batch command 
 The [Reno coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-tersepairs-7598821abca7) and [four trainer tasks](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-tersepairs-7598821abca7%2Frun_levanter_train_lm-5161c710) succeeded without failures or preemptions. Finelog recorded 26 finite losses in one execution, from 0.629080 to 0.296767. All four processes finished saving before the connection warnings during shutdown. The step-25 architecture and tensor names matched the release. All 79 indexed shards were nonempty and totaled 268,315,593,568 bytes. The private manifest has SHA-256 `8ab4a625ffc58e2f23288f1965525b65d9a246949018b02c0bbd2f3ab815c591`.
 
 Run `ih172-release28-practice-tersepairs-e433717881` as a Reno batch job under the [frozen practice protocol](#2026-12-29-practice-protocol-before-seeing-candidate-grades). The original 256 release replies matched their receipt. The only changes to the collector since the previous screen added two training sampling functions. The preview verified the pinned workspace, tokenizer revision, generation configuration and 256 distinct practice requests. Keep the 80-token instruction out of evaluation. Compare the original release replies with the step-25 replies using the same paired report. Check for at least 244 correct answers and at most 40,700 generated and 30,704 reasoning tokens, with complete token accounting.
+
+### 2026-12-29 Shorter equations increased generation at evaluation
+
+The [Reno evaluation](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-practice-tersepairs-e433717881) completed both groups before the inference worker shut down. All 256 first replies matched the original release prompts by hash and token count. Native generated token counts agreed with the collector. No reply was empty, truncated or left a reasoning span open.
+
+| Practice group | Release correct | Shorter equations correct | Gained / lost | Release generated | Shorter equations generated | Release reasoning | Shorter equations reasoning |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Algebra | 128 | 126 | 0 / 2 | 95,366 | 64,860 | 92,114 | 63,505 |
+| GSM8K | 116 | 114 | 4 / 6 | 26,736 | 14,315 | 0 | Unknown |
+| Total | 244 | 240 | 4 / 8 | 122,102 | 79,175 | 92,114 | Unknown |
+
+Generation fell 1.54× relative to release. On the 236 questions both solved, generation fell from 109,413 to 69,354 tokens (1.58×). For the 126 joint algebra successes, reasoning fell from 84,497 to 56,986 (1.48×). Algebra alone exceeded the full reasoning budget. Reject this checkpoint for the release suite.
+
+The previous paired fit solved 242 questions with 70,738 generated tokens. Both fits produced 26 algebra replies longer than 512 tokens, but those replies grew from 31,121 to 42,671 tokens. The GSM8K median fell from 121.5 to 93 tokens. Despite thinking being disabled on GSM8K, 54 replies had an unmatched closing marker, up from three. This includes 45 of 110 joint successes. In 41 of the 54 cases a boxed expression immediately followed the marker after whitespace. We retain the full generated counts and leave reasoning totals unknown.
+
+### 2026-12-29 Test distinct derivation boundaries
+
+Both paired fits used the identical derivation in thinking and direct replies to each math question. The next token after that shared text should either close reasoning or continue the direct answer. The shared prefix could explain why markers appear just before a box, though it was also present in the better fit. Test whether distinguishing these contexts reduces marker errors. Wrap only the math reasoning field in ordinary `<work>` and `</work>` lines, leaving the template's reasoning markers intact. Count all emitted tokens under the existing scorer. No changes to inference or prompt text.
+
+The [preparation code](../../experiments/post_training/capabilities172/release_distill.py) requires the exact previous input digest. An independent comparison verified that only 384 math reasoning fields changed. All 384 direct and 64 general rows stayed identical, in the same order. Mask checks passed on 832 rows with 92,080 supervised tokens, up from 89,662. Maximum rendered length stayed at 838. Lint, type checks, 30 focused tests and the training preview passed.
+
+```bash
+umask 077
+module=experiments.post_training.capabilities172.release_distill
+sha=26a95aa2bf6dc74c3131b68b7aee80e0abfc5877963c752f073cf00f8f3614b0
+uv run --no-sync python -m "$module" prepare "$tersepairs" "$framed" --arm framed
+echo "$sha  $framed/verified.jsonl" | sha256sum -c -
+uv run --no-sync python -m "$module" train "$sha" --arm framed
+```
+
+Verify the uploaded bytes under `framed/$sha/`. Use the same Reno batch command with name `ih172-release28-framed-26a95aa2bf6d` and arguments `train "$sha" --arm framed --run`. Fit the original release for 26 updates of 32 unpacked sequences at length 2,048 and peak learning rate 1e-6. Require coordinator and four trainer successes, 26 finite losses and verified step-25 export before practice. Compare unmatched markers with 54 on the same 128 GSM8K prompts. Promotion still requires complete accounting, at least 244 correct of 256, at most 40,700 generated tokens and at most 30,704 reasoning tokens. A format improvement alone cannot qualify a checkpoint.

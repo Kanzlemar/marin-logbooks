@@ -4,7 +4,7 @@
 import pytest
 
 from .release_direct import Assessment
-from .release_distill import balanced, check_terse_coverage, mode_pair, repeated_span
+from .release_distill import balanced, check_terse_coverage, framed_rows, mode_pair, repeated_span
 
 
 def test_quartiles_are_defined_before_filtering_and_keep_scarce_long_questions():
@@ -57,3 +57,22 @@ def test_coverage_gain_cannot_hide_higher_joint_token_use():
         check_terse_coverage([original, missing], [shorter, missing], 2)
     with pytest.raises(ValueError, match="No token savings"):
         check_terse_coverage([shorter, missing], [original, new], 2)
+
+
+def test_framing_only_changes_paired_thinking_work():
+    question = {"role": "user", "content": "How many feet in two yards?"}
+    work = "2 * 3 = 6"
+    reply = {"role": "assistant", "reasoning_content": work, "content": r"\boxed{6}"}
+    pair = mode_pair({"messages": [question, reply]})
+    assert pair is not None
+    thinking, direct = pair
+    general = dict(thinking, messages=[dict(question, content="Explain the units."), reply])
+    rows = framed_rows([direct, general, thinking])
+    assert rows == [
+        direct,
+        general,
+        dict(thinking, messages=[question, dict(reply, reasoning_content="<work>\n2 * 3 = 6\n</work>")]),
+    ]
+    assert reply["reasoning_content"] == work
+    with pytest.raises(ValueError, match="Mismatched"):
+        framed_rows([dict(thinking, messages=[question, dict(reply, reasoning_content="other")]), direct])
