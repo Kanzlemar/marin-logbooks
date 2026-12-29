@@ -464,3 +464,9 @@ The release preview verified the pinned workspace bundle. Ten tests passed, incl
 uv run --no-sync python -m experiments.post_training.capabilities172.practice_report \
   "$practice/practice.jsonl" "$release_private_copy" "$worked_private_copy"
 ```
+
+### 2026-12-29 The worked checkpoint passed export checks
+
+The [training coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-worked-aac19b41a9c5) and [four trainer tasks](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-worked-aac19b41a9c5%2Frun_levanter_train_lm-3614f978) succeeded in Reno with zero failures and zero preemptions. Finelog recorded finite losses for all 32 steps in one execution. Loss went from 0.704165 at step 0 to 0.496965 at step 31. The step-31 export matched the release architecture and tensor names. All 79 indexed shards were present and nonempty, totaling 268,315,593,568 bytes. The private manifest has SHA-256 `1d77d6818e7146165acfaa17df56cfafc4a821880aeab4a25c029a845ad1546a`. These checks establish structural completeness. Accuracy and token savings remain unmeasured.
+
+The [release baseline](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-practice-release-e433717881) entered the Reno batch queue for the frozen 256-question practice screen. The first local launch stopped before submission because the launcher cleared the storage prefix before computing the destination. Resolve the private destination before clearing evaluation environment variables. Both arms use the [archived protocol](https://github.com/marin-community/marin-logbooks/blob/6419898e9f4fe5f76df3bb3a98b5c25b1f3bc257/logbooks/172-snowball-capabilities/release.md#2026-12-29-practice-protocol-before-seeing-candidate-grades). Verify all baseline replies and token counts before submitting the candidate.
