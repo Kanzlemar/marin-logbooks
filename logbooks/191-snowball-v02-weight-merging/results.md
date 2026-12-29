@@ -119,3 +119,40 @@ At 02:34 Eastern on December 28, all **88 requested December records** and **all
 | lean-adaptive-125 | 4 | 0 | 0 | 19 | 1 / 2 / 0 |
 | lean-adaptive-08 | 4 | 0 | 0 | 19 | 1 / 2 / 0 |
 | lean-serial-iso | 4 | 0 | 0 | 19 | 1 / 2 / 0 |
+
+## M1-d full December comparison
+
+M1-d improved the December suite average by **2.67 percentage points** (paired 95% CI **+1.60 to +3.75**) against Snowball v0.2. All 23 families passed the frozen policy verifier. Five families improved, zero regressed, and 18 had intervals that included zero. The largest gains were FrontierScience Olympiad (+19.00 pp), SuperGPQA (+8.04 pp), SWE-Bench Pro Hard (+7.84 pp), LiveCodeBench (+6.16 pp), and GPQA-Diamond (+5.22 pp).
+
+The GPQA-Diamond gain supports partial knowledge recovery. GenomeQA improved by 1.38 pp (95% CI −0.37 to +3.17), leaving that recovery unresolved. DS-1000 scored −1.00 pp on the frozen rerun (95% CI −7.50 to +5.50), compared with +12.00 pp in the four-family screen. The suite supports M1-d as a better overall model on this evaluation. The intervals measure uncertainty across items from one run per model.
+
+| Benchmark | M1-d | v0.2 | Paired items | Paired delta [95% CI], pp | Result |
+|---|---:|---:|---:|---:|---|
+| arc-agi-2 | 3.06% | 2.08% | 167 | +0.97 [-2.04, +4.17] | tie |
+| ds-1000 | 43.50% | 44.50% | 200 | -1.00 [-7.50, +5.50] | tie |
+| facts-grounding-v2 | 24.53% | 23.71% | 856 | +0.82 [-2.45, +3.97] | tie |
+| frontierscience-olympiad | 55.00% | 36.00% | 100 | +19.00 [+9.00, +29.00] | win |
+| frontierscience-research | 6.67% | 1.67% | 60 | +5.00 [+0.00, +11.67] | tie |
+| genomeqa | 34.52% | 33.13% | 5,200 | +1.38 [-0.37, +3.17] | tie |
+| gpqa-diamond | 75.42% | 70.20% | 198 | +5.22 [+1.85, +8.75] | win |
+| ifbench | 51.67% | 52.33% | 300 | -0.67 [-6.67, +5.33] | tie |
+| imo-answerbench | 78.07% | 78.88% | 399 | -0.81 [-3.13, +1.57] | tie |
+| imo-proofbench | 42.26% | 43.45% | 60 | -1.19 [-5.95, +3.39] | tie |
+| livecodebench | 86.73% | 80.57% | 1,055 | +6.16 [+4.17, +8.15] | win |
+| longbench-v2 | 42.35% | 43.14% | 503 | -0.80 [-5.37, +3.78] | tie |
+| mrcr | 29.34% | 28.42% | 1,196 | +0.92 [-1.10, +2.95] | tie |
+| multichallenge | 39.10% | 38.72% | 266 | +0.38 [-6.39, +6.77] | tie |
+| ot-tblite | 29.34% | 30.55% | 100 | -1.20 [-7.86, +5.52] | tie |
+| pdbthink | 26.32% | 27.49% | 88 | -1.17 [-6.11, +3.89] | tie |
+| physics-verified | 61.79% | 57.97% | 602 | +3.82 [+0.00, +7.64] | tie |
+| simpleqa-verified | 10.00% | 8.40% | 1,000 | +1.60 [-0.30, +3.50] | tie |
+| supergpqa-2500 | 50.84% | 42.80% | 2,500 | +8.04 [+6.40, +9.76] | win |
+| swebench-multilingual | 34.00% | 33.00% | 100 | +1.00 [-8.00, +10.00] | tie |
+| swebench-pro-hard | 15.69% | 7.84% | 51 | +7.84 [+1.96, +15.69] | win |
+| swebench-science | 11.02% | 7.63% | 118 | +3.39 [-0.85, +8.47] | tie |
+| tb2 | 17.11% | 14.34% | 89 | +2.68 [-1.58, +7.31] | tie |
+
+The score columns are the official primary scores. Deltas use matched trials and 10,000 paired bootstrap draws clustered by item, including all repeats. The aggregate gives every family equal weight. An interval containing zero counts as a tie. Intervals are pointwise.
+
+- Paired results `s3://marin-rno2a/marin/experiments/snowball-v02-merge-20261226/december-m1d-paired.json` [Filer](https://filer.marina.oa.dev/#s3%3A%2F%2Fmarin-rno2a%2Fmarin%2Fexperiments%2Fsnowball-v02-merge-20261226%2Fdecember-m1d-paired.json)
+- M1-d primary score export `s3://marin-rno2a/marin/experiments/snowball-v02-merge-20261226/december-m1d-primary-scores.json` [Filer](https://filer.marina.oa.dev/#s3%3A%2F%2Fmarin-rno2a%2Fmarin%2Fexperiments%2Fsnowball-v02-merge-20261226%2Fdecember-m1d-primary-scores.json)

@@ -263,3 +263,18 @@ The [checkpoint retention table](https://github.com/marin-community/marin-logboo
 records the four-family classifications. The [retirement script](retire_knowledge_checkpoints.py)
 requires that published classification and a regional object inventory, and
 checks each exact prefix after deletion.
+
+## December 29 full-policy result
+
+The frozen verifier accepted all 23 M1-d records. The equally weighted paired
+mean change was +2.67 pp (95% CI +1.60 to +3.75), with five wins, zero losses,
+and 18 ties at pointwise 95% intervals. GPQA-Diamond improved, while the
+GenomeQA interval included zero. DS-1000 moved from a +12.00 pp lead in the
+screen to −1.00 pp on the frozen comparison. The full suite supports keeping
+M1-d for release review. [Paired results](results.md#m1-d-full-december-comparison)
+
+SuperGPQA resumed from its original run ID. The original SWE-Bench Science
+evaluator recovered its remaining trials through the harness retry rounds.
+GenomeQA finished on its original evaluator. The
+comparison uses the exact [M1-d run manifest](december-m1d-runs.json) and
+[card run manifest](december-card-runs.json).
