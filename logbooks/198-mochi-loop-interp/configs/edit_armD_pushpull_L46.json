@@ -1,0 +1,13 @@
+{
+  "arm_name": "armD-pushpull-L46",
+  "description": "Exact OV-signed push-pull surgery on 6 heads (0.26% of 2304): cut positive copying gas pedals L46H02/L46H03/L43H00 x0.50, boost negative copy-suppression brakes L46H00/L35H01 x2.0 and L46H01 x1.5.",
+  "head_o_proj_scale": [
+    {"layer": 46, "head": 2, "scale": 0.5},
+    {"layer": 46, "head": 3, "scale": 0.5},
+    {"layer": 43, "head": 0, "scale": 0.5},
+    {"layer": 46, "head": 0, "scale": 2.0},
+    {"layer": 46, "head": 1, "scale": 1.5},
+    {"layer": 35, "head": 1, "scale": 2.0}
+  ],
+  "router_bias_delta": []
+}

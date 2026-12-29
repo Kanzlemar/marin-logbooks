@@ -1,0 +1,10 @@
+{
+  "arm_name": "armC-brake-boost",
+  "description": "Pure OV-negative anti-copy brake boost (ZERO copying heads dampened; 3 heads = 0.13% of 2304): L46H00 (bot1=65%, dgate=-0.30) x2.0, L46H01 (bot1=15.8%) x1.5, global L35H01 (>2k=0.22, neg OV) x2.0.",
+  "head_o_proj_scale": [
+    {"layer": 46, "head": 0, "scale": 2.0},
+    {"layer": 46, "head": 1, "scale": 1.5},
+    {"layer": 35, "head": 1, "scale": 2.0}
+  ],
+  "router_bias_delta": []
+}

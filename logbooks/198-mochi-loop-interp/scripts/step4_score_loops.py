@@ -17,7 +17,9 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import sys
+import zlib
 from collections import Counter, defaultdict
 from pathlib import Path
 from typing import Any
@@ -27,6 +29,7 @@ import rigging.filesystem.factory as fs_factory
 from evalrecords.records import read_record
 from evalrecords.rollout_results import (
     SCORED_OUTCOMES,
+    benchmark_scores,
     logical_samples,
     terminal_attempts,
 )
@@ -38,6 +41,64 @@ from loop_onset import detect_strict_loop
 from step1_build_trace_set import MOCHI_SFT2_HF_S3, _download_tokenizer, _reconstruct_tokens
 
 DEFAULT_RECORDS_PREFIX = "s3://marin-us-east-08a/marin/experiments/mochi-loop-interp/evals/v1"
+
+RESTART_RE = re.compile(r"\b(?:wait|let\s+me\s+re-?check|actually|hmm+)\b", re.IGNORECASE)
+
+
+def _compute_115_cheap_signals(text: str, approx_tokens: int) -> dict[str, Any]:
+    """Exact #115 stage1_cheap_and_sample.py lexical strict-loop & restart detector."""
+    raw_bytes = text.encode("utf-8", errors="replace")
+    n_bytes = len(raw_bytes)
+    words = text.lower().split()
+    n_words = len(words)
+
+    tail_zlib_ratio = None
+    if n_bytes >= 2048:
+        tail = raw_bytes[-8192:]
+        tail_zlib_ratio = len(zlib.compress(tail, level=6)) / len(tail)
+
+    n = 8
+    max_consec_words = 0
+    distinct_ratio = None
+    if n_words >= n:
+        total_grams = n_words - n + 1
+        seen: set[tuple[str, ...]] = set()
+        last_pos: dict[tuple[str, ...], int] = {}
+        active_period_streak: dict[int, tuple[int, int]] = {}
+        periodic_start = max(0, n_words - 12_000)
+        for i in range(total_grams):
+            gram = tuple(words[i : i + n])
+            seen.add(gram)
+            if i >= periodic_start:
+                prev = last_pos.get(gram)
+                last_pos[gram] = i
+                if prev is not None:
+                    period = i - prev
+                    if 1 <= period <= 512:
+                        prev_i, streak = active_period_streak.get(period, (-2, 0))
+                        streak = streak + 1 if prev_i == i - 1 else 1
+                        active_period_streak[period] = (i, streak)
+                        if streak >= 3 * period:
+                            run_words = streak + n - 1 + period
+                            if run_words > max_consec_words:
+                                max_consec_words = run_words
+        if n_words >= 64:
+            distinct_ratio = len(seen) / total_grams
+
+    restart_count = len(RESTART_RE.findall(text))
+    restart_per_1k = restart_count / (max(1, approx_tokens) / 1000.0) if approx_tokens >= 50 else 0.0
+    cheap_strict = bool(
+        (tail_zlib_ratio is not None and tail_zlib_ratio < 0.12)
+        or (distinct_ratio is not None and distinct_ratio < 0.45)
+        or (max_consec_words >= 120)
+    )
+    return {
+        "cheap_strict_115": cheap_strict,
+        "tail_zlib_ratio": round(tail_zlib_ratio, 4) if tail_zlib_ratio is not None else None,
+        "ngram8_distinct_ratio": round(distinct_ratio, 4) if distinct_ratio is not None else None,
+        "max_ngram8_consec_run_words": max_consec_words,
+        "restart_per_1k_tok": round(restart_per_1k, 3),
+    }
 
 
 def _extract_finish_reason(sample: dict[str, Any], raw_obj: dict[str, Any] | None) -> str:
@@ -58,40 +119,71 @@ def _extract_finish_reason(sample: dict[str, Any], raw_obj: dict[str, Any] | Non
     return "unknown"
 
 
-def _score_one_run(records_prefix: str, run_id: str, benchmark: str, tokenizer: Any) -> dict[str, Any]:
+def _score_one_run(records_prefix: str, run_id: str, benchmark: str, tokenizer: Any, *, allow_incomplete: bool = False) -> dict[str, Any]:
     run_dir = f"{records_prefix.rstrip('/')}/{run_id}"
-    record = read_record(f"{run_dir}/record.json")
-    results_dir = record.results_path or f"{run_dir}/results"
+    record = None
+    try:
+        record = read_record(f"{run_dir}/record.json")
+        results_dir = record.results_path or f"{run_dir}/results"
+        status = str(record.status)
+    except Exception:
+        if not allow_incomplete:
+            raise
+        results_dir = f"{run_dir}/results"
+        status = "in_progress"
     cap = 65536 if benchmark == "genomeqa" else 131072
 
-    view = ReadView(results_dir)
-    attempts = terminal_attempts(view)
-    samples = logical_samples(attempts)
+    reader = ReadView(results_dir)
+    attempts = terminal_attempts(reader)
+    scores_map = benchmark_scores(reader, include_trials=True)
+    if scores_map:
+        _, bench_score = max(scores_map.items(), key=lambda kv: kv[1].coverage.n_scored)
+        primary_trials = bench_score.primary_trials or {}
+    else:
+        bench_score = None
+        primary_trials = {}
+
+    samples_by_key: dict[tuple[str, str], dict[str, Any]] = {}
+    for row in logical_samples(reader):
+        samples_by_key[(row["trial_id"], row["doc_id"])] = row
+
+    scored_keys = [k for k, a in sorted(attempts.items()) if a.get("outcome") in SCORED_OUTCOMES]
+    blob_names = [attempts[k]["result_blob"] for k in scored_keys if attempts[k].get("result_blob")]
+    blobs: dict[str, bytes] = {}
+    for i in range(0, len(blob_names), 256):
+        try:
+            blobs.update(reader.read_blobs(blob_names[i : i + 256]))
+        except Exception:
+            pass
 
     trials: list[dict[str, Any]] = []
-    for sample in samples:
-        outcome = str(sample.get("outcome", ""))
-        if outcome not in SCORED_OUTCOMES:
+    for k in scored_keys:
+        attempt = attempts[k]
+        dataset, source_row, trial_num = k
+        trial_id_str = f"{dataset}/{trial_num}/{attempt['retry']}"
+        sample = samples_by_key.get((trial_id_str, attempt["task_id"]))
+        if sample is None:
             continue
-        blob_raw = sample.get("result_blob")
         raw_obj = None
-        if isinstance(blob_raw, (bytes, bytearray)):
+        bname = attempt.get("result_blob")
+        if bname and bname in blobs:
             try:
-                raw_obj = json.loads(blob_raw.decode("utf-8"))
-            except Exception:
-                raw_obj = None
-        elif isinstance(blob_raw, str) and blob_raw:
-            try:
-                raw_obj = json.loads(blob_raw)
+                raw_obj = json.loads(blobs[bname])
             except Exception:
                 raw_obj = None
 
         _, resp_ids, tok_src, _ = _reconstruct_tokens(tokenizer, sample, raw_obj)
+        resp_text = str(sample.get("output") or "")
+        if not resp_text and resp_ids:
+            resp_text = tokenizer.decode(resp_ids, skip_special_tokens=False)
+        comp_tok = attempt.get("completion_tokens")
+        n_tok = int(comp_tok) if comp_tok is not None else len(resp_ids)
+        sig115 = _compute_115_cheap_signals(resp_text, n_tok)
         match = detect_strict_loop(resp_ids)
-        fr = _extract_finish_reason(sample, raw_obj)
-        is_length_stop = (fr == "length") or (len(resp_ids) >= cap - 64)
+        fr = str(attempt.get("stop_reason") or _extract_finish_reason(sample, raw_obj))
+        is_length_stop = (fr == "length") or (n_tok >= cap - 64)
         is_strict = match is not None
-        is_non_strict_len = is_length_stop and not is_strict
+        is_non_strict_len = is_length_stop and (not is_strict) and (not sig115["cheap_strict_115"])
 
         period_bucket = "none"
         if match is not None:
@@ -102,28 +194,24 @@ def _score_one_run(records_prefix: str, run_id: str, benchmark: str, tokenizer: 
             else:
                 period_bucket = "p_gt_2048"
 
-        score_val = sample.get("score")
-        if score_val is None:
-            metrics_map = sample.get("metrics") or {}
-            if isinstance(metrics_map, dict) and metrics_map:
-                first_num = next((v for v in metrics_map.values() if isinstance(v, (int, float))), None)
-                score_val = first_num
-        score_f = float(score_val) if score_val is not None else 0.0
+        p_entry = primary_trials.get(k)
+        score_f = float(p_entry[0]) if p_entry is not None else 0.0
 
-        # Canonical item+trial key for paired comparison across arms
-        item_key = f"{sample.get('item_id', sample.get('sample_id', ''))}::t{sample.get('trial_index', 0)}"
+        item_key = f"{source_row}::t{trial_num}"
         trials.append(
             {
                 "key": item_key,
                 "score": score_f,
                 "strict": is_strict,
+                "cheap_strict_115": sig115["cheap_strict_115"],
+                "restart_per_1k_tok": sig115["restart_per_1k_tok"],
                 "period": int(match.period) if match else 0,
-                "onset": int(match.onset) if match else -1,
+                "onset": int(match.onset_resp) if match else -1,
                 "run_len": int(match.run_len) if match else 0,
                 "period_bucket": period_bucket,
                 "length_stop": is_length_stop,
                 "non_strict_length_stop": is_non_strict_len,
-                "resp_len": len(resp_ids),
+                "resp_len": n_tok,
                 "finish_reason": fr,
                 "tok_src": tok_src,
             }
@@ -135,11 +223,14 @@ def _score_one_run(records_prefix: str, run_id: str, benchmark: str, tokenizer: 
     return {
         "run_id": run_id,
         "benchmark": benchmark,
-        "status": str(record.status),
-        "official_metrics": {k: round(float(v), 5) for k, v in (record.metrics or {}).items() if isinstance(v, (int, float))},
+        "status": status,
+        "primary_metric": str(getattr(bench_score, "primary_metric", "")) if bench_score else "",
+        "primary_score": round(float(getattr(bench_score, "primary_value", 0.0)), 5) if bench_score else 0.0,
         "n_scored": n,
         "mean_trial_score": round(float(np.mean([t["score"] for t in trials])), 5) if n else 0.0,
         "strict_rate": round(float(np.mean([t["strict"] for t in trials])), 5) if n else 0.0,
+        "cheap_strict_115_rate": round(float(np.mean([t["cheap_strict_115"] for t in trials])), 5) if n else 0.0,
+        "restart_per_1k_mean": round(float(np.mean([t["restart_per_1k_tok"] for t in trials])), 3) if n else 0.0,
         "length_stop_rate": round(float(np.mean([t["length_stop"] for t in trials])), 5) if n else 0.0,
         "non_strict_length_stop_rate": round(float(np.mean([t["non_strict_length_stop"] for t in trials])), 5) if n else 0.0,
         "period_buckets": dict(buckets),
@@ -206,6 +297,7 @@ def main() -> int:
     parser.add_argument("--baseline-arm", default="arm0-baseline")
     parser.add_argument("--arms", required=True, help="Comma-separated arm names to score (include baseline)")
     parser.add_argument("--benchmarks", default="genomeqa,arc-agi-2,ifbench,gpqa-diamond")
+    parser.add_argument("--allow-incomplete", action="store_true")
     parser.add_argument("--out-s3", default=None)
     args = parser.parse_args()
 
@@ -220,7 +312,7 @@ def main() -> int:
         per_bench: dict[str, Any] = {}
         for bench in benches:
             run_id = f"loopinterp-{arm}-{bench}"
-            res = _score_one_run(args.records_prefix, run_id, bench, tok)
+            res = _score_one_run(args.records_prefix, run_id, bench, tok, allow_incomplete=args.allow_incomplete)
             trials_by_arm_bench[(arm, bench)] = res.pop("trials")
             per_bench[bench] = res
         macro_score = float(np.mean([per_bench[b]["mean_trial_score"] for b in benches]))

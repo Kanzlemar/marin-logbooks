@@ -200,7 +200,7 @@ def main() -> int:
     )
 
     def _copy_one(rel: str) -> None:
-        src_fs.copy_file(f"{src_prefix}/{rel}", f"{dst_prefix}/{rel}")
+        src_fs.cp_file(f"{src_prefix}/{rel}", f"{dst_prefix}/{rel}")
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.copy_workers) as pool:
         futs = [pool.submit(_copy_one, rel) for rel in copy_files]
