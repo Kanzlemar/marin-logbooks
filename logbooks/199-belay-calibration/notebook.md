@@ -52,3 +52,9 @@ Run the two SQL files with `uv run finelog query marin-cw --format jsonl` using 
 Run `uv run python -m logbooks.199-belay-calibration.score pilot attempts.jsonl logs.jsonl frozen` from the research root. This checks the pilot steps and writes a new forecast and the CLI pilot input. Keep immutable copies before inspecting holdouts. Run the same command with `a` and `b` in place of `pilot` to compare each start with the forecast. The calculator accepts `--context-pilots frozen/pilots.json`. Its default schedule differs from the 128-step timing validation.
 
 An eight-cell arithmetic check using synthetic times and a known 100-second intercept recovered all eight costs. Six extension cells feed the calculator. The two 4K controls only set the reference rates.
+
+### 2026-12-29 06:17 UTC — Test width transfer
+
+Withhold the D1280 extension steps. Use the same tray, global tokens per update and steady timing convention, retaining the reference optimizer schedules from the [S7 D1280](https://wandb.ai/marin-community/marin_moe/runs/s7n-d1280L16) and [Aug D1280](https://wandb.ai/marin-community/marin_moe/runs/lc1-h235-d1280) rungs. S7 uses 16 layers and Aug uses 14. S7’s original batch was larger, so this checks transfer at constant processed tokens per update. Run one 37-step trial per cell, beginning with 4K to check memory and establish the new anchor. Advance only on successful setup. Use the same launch command with recipe keys aug1280 and s7n1280, split pilot.
+
+Compare each extension’s median time divided by that recipe’s own D1280 4K median with three forecasts. Use the D1280 FLOP ratio alone, the observed D1024 timing ratio alone, and the D1280 FLOP ratio multiplied by the D1024 time-to-FLOP correction. Freeze these three choices before measuring D1280. Report errors by length without selecting the best predictor afterward. Run `uv run python -m logbooks.199-belay-calibration.width attempts.jsonl logs.jsonl frozen/forecast.json`.

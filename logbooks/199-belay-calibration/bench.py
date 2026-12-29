@@ -1,6 +1,6 @@
 # Copyright The Marin Authors
 # SPDX-License-Identifier: Apache-2.0
-"""Time complete D1024 optimizer updates on a single GB200 tray for logbook 199."""
+"""Time complete D1024 and D1280 optimizer updates on a single GB200 tray for logbook 199."""
 
 import argparse
 import dataclasses
@@ -24,19 +24,20 @@ from experiments.grug.fast_track.heuristic import MoeHeuristic
 TOKENS = 1_048_576
 GPUS = 4
 LENGTHS = (4096, 16384, 65536, 262144)
-HORIZONS = {"s7n": 39210, "aug": 37890}
+HORIZONS = {"s7n": 39210, "aug": 37890, "s7n1280": 20023, "aug1280": 67576}
 STEPS = {"pilot": 37, "a": 128, "b": 128}
 WARMUP = 5
 
 
 def configuration(recipe: str, length: int):
-    base = launch._h100_ladder_model(launch._h100_ladder_rung("d1024"))
+    width = 1280 if recipe.endswith("1280") else 1024
+    base = launch._h100_ladder_model(launch._h100_ladder_rung(f"d{width}"))
     model = dataclasses.replace(base, max_seq_len=length)
     settings = MoeHeuristic().build_optimizer_config(
-        num_train_steps=HORIZONS[recipe], batch_size=TOKENS // length, hidden_dim=1024, seq_len=length
+        num_train_steps=HORIZONS[recipe], batch_size=1024 if recipe == "s7n1280" else 256, hidden_dim=width, seq_len=4096
     )
-    if recipe == "s7n":
-        flags = belay_s7.recipe_args(belay_s7.Ladder.S7N, "d1024")
+    if recipe.startswith("s7n"):
+        flags = belay_s7.recipe_args(belay_s7.Ladder.S7N, "d1280L16" if width == 1280 else "d1024")
 
         def options(flag: str) -> dict[str, str]:
             return dict(flags[i + 1].split("=", 1) for i, key in enumerate(flags) if key == flag)
@@ -54,7 +55,7 @@ def benchmark(recipe: str, length: int, split: str):
     model, settings = configuration(recipe, length)
     train._apply_runtime_defaults(
         inline_watch_enabled=False,
-        ragged_transport=train.RaggedTransport.ONE_SHOT if recipe == "s7n" else None,
+        ragged_transport=train.RaggedTransport.ONE_SHOT if recipe.startswith("s7n") else None,
         processes_per_task=1,
     )
     jax.config.update("jax_softmax_custom_jvp", True)
