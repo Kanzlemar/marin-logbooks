@@ -822,3 +822,9 @@ uv run --no-sync python -m "$module" train "$sha" --arm gsmwork
 ```
 
 Verify the uploaded bytes under `gsmwork/$sha/`. Use the same Reno batch command with name `ih172-release28-gsmwork-106fc8e4cab6` and arguments `train "$sha" --arm gsmwork --run`. Start from the release at peak 2e-6 with 26 updates of 32 unpacked sequences at length 2,048. Require coordinator and four trainer successes, 26 finite losses and verified step-25 export. Compare against the frozen release and higher peak replies with the same prompts and decoding. Report each group's gains, losses and costs, including failures. Require complete token accounting, at least 244 correct, at most 40,700 generated and 30,704 reasoning tokens before promotion.
+
+### 2026-12-29 The GSM8K derivation checkpoint passed export checks
+
+The Reno coordinator and all four trainer tasks succeeded without failures or preemptions. Training continued after a lease renewal timeout. Finelog recorded 26 finite losses in one execution, from 0.466164 to 0.211887. All four workers finished saving before the shutdown connection warnings. The step-25 export matched the release architecture and tensor names. All 79 indexed shards were nonempty and totaled 268,315,593,568 bytes. The private manifest has SHA-256 `4611893116b292a1a378b3e477ca3f5204bb11a68f749f8c746be3ba0abfc388`.
+
+Use the [frozen practice protocol](#2026-12-29-practice-protocol-before-seeing-candidate-grades) with the GSM8K derivation checkpoint in Reno at batch priority. All 256 saved replies for each of the release and higher peak comparisons matched their receipts. The preview verified 256 distinct requests and the pinned evaluation code, tokenizer revision and generation settings. Compare paired accuracy and token counts against both sets of replies. Report unmatched closing markers relative to 16 on the previous GSM8K run and retain the original promotion thresholds.
