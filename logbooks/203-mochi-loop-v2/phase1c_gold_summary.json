@@ -1,0 +1,214 @@
+{
+  "armD_arc_short_p_le_64": {
+    "n_arc": 48,
+    "n_runaway": 6,
+    "n_finished_clean": 42,
+    "n_correct": 4,
+    "n_appears_in_gold_2x": 30,
+    "n_appears_in_gold_3x": 29,
+    "n_finished_and_in_gold_2x": 29,
+    "n_appears_in_input_2x": 31,
+    "gold_shapes_hist": {
+      "30x30": 9,
+      "29x29": 4,
+      "25x25": 2,
+      "19x7": 2,
+      "18x8": 2,
+      "16x8": 2,
+      "17x17": 2,
+      "21x21": 2
+    }
+  },
+  "arm0_arc_short_p_le_64": {
+    "n_arc": 32,
+    "n_runaway": 11,
+    "n_finished_clean": 21,
+    "n_correct": 3,
+    "n_appears_in_gold_2x": 14,
+    "n_appears_in_gold_3x": 14,
+    "n_finished_and_in_gold_2x": 12,
+    "n_appears_in_input_2x": 13,
+    "gold_shapes_hist": {
+      "20x20": 4,
+      "30x30": 2,
+      "29x29": 2,
+      "16x8": 2,
+      "17x17": 2,
+      "29x8": 2,
+      "12x13": 2,
+      "24x24": 1
+    }
+  },
+  "armD_arc_medium_nonrunaway": {
+    "n_arc": 14,
+    "n_runaway": 0,
+    "n_finished_clean": 14,
+    "n_correct": 0,
+    "n_appears_in_gold_2x": 6,
+    "n_appears_in_gold_3x": 5,
+    "n_finished_and_in_gold_2x": 6,
+    "n_appears_in_input_2x": 8,
+    "gold_shapes_hist": {
+      "30x30": 2,
+      "24x24": 2,
+      "30x28": 2,
+      "26x26": 1,
+      "24x26": 1,
+      "18x13": 1,
+      "19x22": 1,
+      "27x27": 1
+    }
+  },
+  "armD_arc_medium_runaway": {
+    "n_arc": 19,
+    "n_runaway": 19,
+    "n_finished_clean": 0,
+    "n_correct": 0,
+    "n_appears_in_gold_2x": 0,
+    "n_appears_in_gold_3x": 0,
+    "n_finished_and_in_gold_2x": 0,
+    "n_appears_in_input_2x": 2,
+    "gold_shapes_hist": {
+      "30x30": 3,
+      "26x26": 3,
+      "20x20": 2,
+      "25x25": 2,
+      "9x13": 1,
+      "14x11": 1,
+      "29x8": 1,
+      "5x5": 1
+    }
+  },
+  "armD_arc_medium_nonrunaway_examples": [
+    {
+      "key": "arc-agi-2.tar.gz:20::t1",
+      "period": 90,
+      "run_len": 810,
+      "resp_len": 53667,
+      "correct": false,
+      "gold_shape": [
+        30,
+        30
+      ],
+      "in_gold_2x": false,
+      "unit": "], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7"
+    },
+    {
+      "key": "arc-agi-2.tar.gz:21::t0",
+      "period": 72,
+      "run_len": 216,
+      "resp_len": 42759,
+      "correct": false,
+      "gold_shape": [
+        24,
+        24
+      ],
+      "in_gold_2x": false,
+      "unit": "], [2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2"
+    },
+    {
+      "key": "arc-agi-2.tar.gz:21::t1",
+      "period": 72,
+      "run_len": 372,
+      "resp_len": 64204,
+      "correct": false,
+      "gold_shape": [
+        24,
+        24
+      ],
+      "in_gold_2x": false,
+      "unit": ", 1, 1, 1, 1],\n [7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7"
+    },
+    {
+      "key": "arc-agi-2.tar.gz:28::t1",
+      "period": 78,
+      "run_len": 305,
+      "resp_len": 90314,
+      "correct": false,
+      "gold_shape": [
+        26,
+        26
+      ],
+      "in_gold_2x": false,
+      "unit": ", 0, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6, 6], [6, 0, 7, 7, 7, 7, 7"
+    },
+    {
+      "key": "arc-agi-2.tar.gz:33::t1",
+      "period": 78,
+      "run_len": 870,
+      "resp_len": 45929,
+      "correct": false,
+      "gold_shape": [
+        24,
+        26
+      ],
+      "in_gold_2x": true,
+      "unit": ", 8, 8, 8, 8], [8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8"
+    },
+    {
+      "key": "arc-agi-2.tar.gz:40::t0",
+      "period": 90,
+      "run_len": 311,
+      "resp_len": 56579,
+      "correct": false,
+      "gold_shape": [
+        30,
+        30
+      ],
+      "in_gold_2x": false,
+      "unit": ", 7, 7, 6, 7, 7, 7, 7, 7, 7, 7], [7, 7, 2, 7, 6, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 7, 2"
+    },
+    {
+      "key": "arc-agi-2.tar.gz:43::t0",
+      "period": 67,
+      "run_len": 216,
+      "resp_len": 86453,
+      "correct": false,
+      "gold_shape": [
+        18,
+        13
+      ],
+      "in_gold_2x": false,
+      "unit": ", 8, 8, 8, 8, 8], \n[8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8"
+    },
+    {
+      "key": "arc-agi-2.tar.gz:55::t0",
+      "period": 67,
+      "run_len": 215,
+      "resp_len": 93265,
+      "correct": false,
+      "gold_shape": [
+        19,
+        22
+      ],
+      "in_gold_2x": true,
+      "unit": ", 3, 3, 3, 3, 3, 0, 3], \n [3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 3, 0, 3"
+    },
+    {
+      "key": "arc-agi-2.tar.gz:66::t0",
+      "period": 81,
+      "run_len": 1356,
+      "resp_len": 65670,
+      "correct": false,
+      "gold_shape": [
+        27,
+        27
+      ],
+      "in_gold_2x": true,
+      "unit": ", 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8, 8], [8, 8, 8, 8, 8, 2, 8"
+    },
+    {
+      "key": "arc-agi-2.tar.gz:69::t0",
+      "period": 75,
+      "run_len": 1046,
+      "resp_len": 62409,
+      "correct": false,
+      "gold_shape": [
+        25,
+        25
+      ],
+      "in_gold_2x": true,
+      "unit": ", 1, 1, 1, 1],\n [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1"
+    }
+  ]
+}
