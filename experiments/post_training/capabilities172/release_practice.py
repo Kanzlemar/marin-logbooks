@@ -1,7 +1,7 @@
 # Copyright The Marin Authors
 # SPDX-License-Identifier: Apache-2.0
 
-"""Collect one matched practice arm inside the pinned release environment."""
+"""Collect matched practice replies or release training samples inside the pinned release environment."""
 
 import hashlib
 import json
@@ -22,6 +22,9 @@ from .release_meter import Usage, count_output
 from .release_parity import MIDDLEWARE, _metrics
 
 PANEL_SHA = "e433717881c81403acc845264059d6553297a50e5bbf9c3336d50a0425d00863"
+TRAIN_SHA = "aac19b41a9c594db062004f96d3e6c3d281c7eea50859de8a9ea39aadefd7a69"
+QUESTION_SHA = "37d589026ff0b65b8d5ea6244acf74ccf6cd3d3f41529e58139812b982c7400e"
+TRAIN_COUNTS = {"algebra": 512, "gsm": 256}
 ITEMS = 128
 CONCURRENCY = 16
 MAX_TOKENS = 32768
@@ -46,6 +49,40 @@ def request_options(item: dict, index: int) -> dict:
         "max_tokens": MAX_TOKENS,
         "seed": 172000 + index,
         "return_token_ids": True,
+    }
+
+
+def training_questions(raw: bytes) -> list[dict]:
+    """Recover only the two math groups in the verified disjoint training file."""
+    if hashlib.sha256(raw).hexdigest() != TRAIN_SHA:
+        raise ValueError("Expected the verified worked training split")
+    items = []
+    for row in map(json.loads, raw.splitlines()):
+        if not row["chat_template_kwargs"]["enable_thinking"]:
+            family = "gsm"
+        elif row["messages"][-1]["content"].startswith(r"\boxed{"):
+            family = "algebra"
+        else:
+            continue
+        items.append({"family": family, "question": row["messages"][0]["content"]})
+    items.sort(key=lambda item: item["family"])
+    check_training_questions(items)
+    return items
+
+
+def check_training_questions(items: list[dict]) -> None:
+    """Validate the exact question-only payload on both sides of submission."""
+    if hashlib.sha256(json.dumps(items, sort_keys=True).encode()).hexdigest() != QUESTION_SHA:
+        raise ValueError("Unexpected training payload")
+
+
+def teacher_options(item: dict, index: int) -> dict:
+    """Sample native direct solutions from the release with a separate seed range."""
+    return {
+        **request_options(item, index),
+        "chat_template_kwargs": {"enable_thinking": False},
+        "seed": 272000 + index,
+        "max_tokens": 2048,
     }
 
 
@@ -77,8 +114,7 @@ def verify_counts(before: dict[str, int], after: dict[str, int], counts: list[Us
     return totals
 
 
-def collect(address: str, model: str, root: StoragePath, index: int, item: dict) -> Usage:
-    options = request_options(item, index)
+def collect(address: str, model: str, root: StoragePath, index: int, options: dict) -> Usage:
     identity = {"index": index, "request": request_hash(options), "model": model}
     write_once(root / f"{index}.claim", identity)
     response = requests.post(
@@ -92,11 +128,26 @@ def collect(address: str, model: str, root: StoragePath, index: int, item: dict)
 
 def run(batch: EvaluationBatch, items: list[dict], destination: str) -> None:
     """Run one batch with a private, exclusive result tree and no answer retries."""
-    configure_coreweave_s3()
     if [r["family"] for r in items] != ["algebra"] * ITEMS + ["gsm"] * ITEMS:
         raise ValueError("Wrong practice order or size")
     if any(set(r) != {"question", "family"} for r in items) or len({r["question"] for r in items}) != len(items):
         raise ValueError("Duplicate or unexpected practice input")
+    options = [request_options(item, i) for i, item in enumerate(items)]
+    collect_groups(batch, options, destination, {"algebra": ITEMS, "gsm": ITEMS})
+
+
+def sample_teacher(batch: EvaluationBatch, items: list[dict], destination: str) -> None:
+    """Generate training solutions without reference answers or evaluation questions."""
+    check_training_questions(items)
+    options = [teacher_options(item, i) for i, item in enumerate(items)]
+    collect_groups(batch, options, destination, TRAIN_COUNTS)
+
+
+def collect_groups(batch: EvaluationBatch, options: list[dict], destination: str, groups: dict[str, int]) -> None:
+    """Use one metered worker and record a separate counter interval for each group."""
+    if sum(groups.values()) != len(options) or any(size % CONCURRENCY for size in groups.values()):
+        raise ValueError("Incomplete request groups")
+    configure_coreweave_s3()
     serve = batch.model.serve
     if serve is None or tuple(serve.vllm_extra_args[-2:]) != MIDDLEWARE or batch.capability_origin is not None:
         raise ValueError("Require the direct metered server")
@@ -119,13 +170,14 @@ def run(batch: EvaluationBatch, items: list[dict], destination: str) -> None:
         model = models.json()["data"][0]["id"]
         if model != batch.api_model:
             raise ValueError("Unexpected served model")
-        for start in (0, ITEMS):
+        start = 0
+        for family, size in groups.items():
             before = _metrics(address)
             counts = []
             with ThreadPoolExecutor(max_workers=CONCURRENCY) as pool:
-                for offset in range(start, start + ITEMS, CONCURRENCY):
+                for offset in range(start, start + size, CONCURRENCY):
                     futures = [
-                        pool.submit(collect, address, model, root, i, items[i])
+                        pool.submit(collect, address, model, root, i, options[i])
                         for i in range(offset, offset + CONCURRENCY)
                     ]
                     counts.extend(f.result() for f in futures)
@@ -134,6 +186,6 @@ def run(batch: EvaluationBatch, items: list[dict], destination: str) -> None:
             if iris_ctx().client.resolve_endpoint(session.endpoint_name).rstrip("/") != address:
                 raise ValueError("Worker changed during practice")
             totals = verify_counts(before, after, counts)
-            family = items[start]["family"]
+            start += size
             write_once(root / f"{family}.json", {"before": before, "after": after, "totals": totals})
             print("IH172_PRACTICE verified", family, totals["generated"], flush=True)

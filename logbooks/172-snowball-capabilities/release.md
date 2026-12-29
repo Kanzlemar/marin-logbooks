@@ -482,3 +482,25 @@ The [release coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-pr
 | Combined | 244/256 | 122,102 | 92,114 |
 
 The [worked checkpoint](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-practice-worked-e433717881) entered the Reno batch queue after baseline verification. On this panel, a threefold reduction would allow at most 40,700 generated tokens and 30,704 reasoning tokens. Algebra has no room for accuracy gains here. Report any algebra losses separately from GSM8K gains. The release decision still requires the 23-task comparison.
+
+### 2026-12-29 The worked checkpoint lost 48 correct answers
+
+Keep this checkpoint out of the release suite. The [worked coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-practice-worked-e433717881) finished both groups. The inference child stopped during cleanup. Both models returned 256 first replies with matching request hashes and prompt lengths. Generated counts reconciled against the native server counters, including failures. No reply hit the token limit. The [frozen grader](https://github.com/marin-community/marin-logbooks/blob/6419898e9f4fe5f76df3bb3a98b5c25b1f3bc257/experiments/post_training/capabilities172/practice_report.py) gave these paired results.
+
+| Group | Correct, release → worked | Gains | Losses | Generated, release → worked | Reasoning, release → worked |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Algebra | 128 → 106 | 0 | 22 | 95,366 → 52,180 | 92,114 → 51,010 |
+| GSM8K | 116 → 90 | 5 | 31 | 26,736 → 11,866 | 0 → unknown |
+| All | 244 → 196 | 5 | 53 | 122,102 → 64,046 | 92,114 → unknown |
+
+Generated tokens fell 1.91× overall and 1.65× on the 191 joint successes (81,367 → 49,292). On the 106 algebra questions both models solved, reasoning fell 1.55× (63,534 → 41,009). Two algebra replies left reasoning open and had no usable final answer. On GSM8K, five replies contained a closing reasoning marker without an opening marker. Three were joint successes. Those markers invalidate both reasoning comparisons involving GSM8K.
+
+All 128 release GSM8K answers contained a boxed expression, compared with 13 for the worked checkpoint. The training data used prose endings for GSM8K. The shift in style suggests testing native release solutions. Formatting alone cannot account for the regression. Even excluding the two unclosed algebra replies, the candidate missed 20 algebra questions with boxed answers.
+
+### 2026-12-29 Test direct release solutions as training data
+
+Can direct answers from the release provide short derivations without changing its answer format? First measure yield on the same 512 algebra and 256 GSM8K **training** questions. Keep the practice panel for development only. Use the verified worked training file identified above. The ordered question-only payload has SHA-256 `37d589026ff0b65b8d5ea6244acf74ccf6cd3d3f41529e58139812b982c7400e`. Local checks verified 768 distinct questions and no normalized template overlap with practice.
+
+Use the same pinned release, metered Reno batch setup and workspace as the baseline. Stage [release_practice.py](../../experiments/post_training/capabilities172/release_practice.py) alongside the meter and parity modules. Invoke `sample_teacher(batch, training_questions(raw), destination)` on a fresh private destination with the verified training file bytes as `raw`. Only questions and family labels enter the coordinator. Use direct mode for both groups, temperature and top-p 1, one sample per question, seed 272000 plus position, a 2,048-token limit and 16 concurrent requests. Keep claims and first replies private. Lint, type checks, 11 focused tests and the pinned workspace preview passed.
+
+Before training, reconcile both counter windows and check model, seed and request identities. Reject cutoffs, unexpected reasoning markers, missing or ambiguous boxes, wrong answers and overlength rendered examples. Check the final box against the training reference. Measure how many algebra solutions contain a derivation that can be separated from the final box. Require at least 384 usable algebra and 192 usable GSM8K solutions before considering a new fit. Report coverage by question length to check for selection bias. Correct final answers do not establish the validity of intermediate steps.

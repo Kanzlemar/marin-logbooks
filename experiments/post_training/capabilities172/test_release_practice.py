@@ -47,3 +47,16 @@ def test_request_excludes_target_and_matches_mode():
     assert not release_practice.request_options(dict(record, family="gsm"), 128)["chat_template_kwargs"][
         "enable_thinking"
     ]
+
+
+def test_teacher_uses_direct_mode_and_never_sends_reference():
+    item = {"family": "algebra", "question": "Solve for x.", "target": "private_reference"}
+    sample = release_practice.teacher_options(item, 0)
+    practice = release_practice.request_options(item, 0)
+    assert sample["messages"] == practice["messages"]
+    assert "private_reference" not in json.dumps(sample)
+    assert not sample["chat_template_kwargs"]["enable_thinking"]
+    assert practice["chat_template_kwargs"]["enable_thinking"]
+    assert sample["seed"] != practice["seed"]
+    with pytest.raises(ValueError, match="Unexpected training payload"):
+        release_practice.check_training_questions([item])
