@@ -46,8 +46,9 @@ CHECKPOINTS: dict[str, dict[str, str | None]] = {
         "location": "s3://marin-us-east-02a/marin/exports/mochi/merged/139b752890-cpu-20261118-a1",
         "identity": "hero-ctx65k-merge-hb-avg11:step-390251:139b752890-cpu-20261118-a1",
         # Pre-LCE merged checkpoint config.json has max_position_embeddings=65536;
-        # override to 262144 so 128k/256k evaluations run under the identical served window.
-        "hf_overrides": '{"max_position_embeddings": 262144}',
+        # override both max_position_embeddings and max_seq_len so RoPE and vLLM
+        # serve 262144 positions identically to post_lce.
+        "hf_overrides": '{"max_position_embeddings": 262144, "max_seq_len": 262144}',
     },
     "post_lce": {
         "name": "mochi-base-step393491",

@@ -43,3 +43,12 @@ Serving on `cw-us-east-08a` GB200s (`INTERACTIVE` priority):
 - Compilation & CUDA graphs: `FULL_AND_PIECEWISE` with `splitting_ops=["vllm::unified_attention_with_output", "vllm::unified_kv_cache_update", "vllm::grug_moe_short_conv"]` and inductor combo kernels enabled (no eager mode).
 - `pre_lce` (`step-390251` merged) passes `hf_overrides='{"max_position_embeddings": 262144}'` so 128k/256k benchmarks evaluate at the identical 262,144 served window.
 - Next step: run in-region `--plan` checks on `cw-us-east-08a`, then submit both 10-benchmark baseline eval groups.
+
+## 2026-12-29 12:12 UTC — Baseline Launch Retry for `pre_lce` (`max_seq_len` Override)
+
+- Dry-run plan `/benfeuer/mochilce-eval-plan-v3` passed for both checkpoints on `cw-us-east-08a`.
+- Submitted both 10-benchmark eval groups at `INTERACTIVE` priority (`fb64ad8f37e`):
+  - `post_lce` (`step-393491`): `/benfeuer/mochilce-eval-post-lce` — corpus builds completed, 4x `GB200x4` (DP16/EP16) vLLM server loaded weights cleanly and entered `torch.compile`.
+  - `pre_lce` (`step-390251` merged): `/benfeuer/mochilce-eval-pre-lce` — failed at vLLM `ModelConfig` validation (`max_model_len (262144) > derived max_model_len (max_seq_len=65536.0)` because `hf_overrides` set only `max_position_embeddings` and not `max_seq_len`).
+- Fix: updated `pre_lce` `hf_overrides` to `{"max_position_embeddings": 262144, "max_seq_len": 262144}` and forwarded `VLLM_ALLOW_LONG_MAX_MODEL_LEN=1` (via `EVAL_RUNTIME_ENV_KEYS`). Resubmitted `pre_lce` as `/benfeuer/mochilce-eval-pre-lce-r2`.
+
