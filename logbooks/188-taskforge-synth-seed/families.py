@@ -124,7 +124,7 @@ CHAT_PROFILES = (
         "arc-agi-2",
         "Infer the transformation from original grids.",
         "structured_exact",
-        "Execute the generator and test for competing rules.",
+        "Verify the private target grid and test for competing rules, wrong cells and wrong shapes.",
         ScoringKind.BINARY,
     ),
     (

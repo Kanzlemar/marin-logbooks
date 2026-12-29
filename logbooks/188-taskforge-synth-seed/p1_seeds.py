@@ -9,13 +9,17 @@ from hashlib import sha256
 
 from finestore.rl.licenses import LicenseVerdict, license_verdict
 from rigging.filesystem.storage_path import StoragePath
-from taskforge.cohort_quality import Axis, FamilyPolicy, SeedAssignment, SeedPoolEvidence
+from taskforge.cohort_quality import MIN_SEED_CAPACITY, Axis, FamilyPolicy, SeedAssignment, SeedPoolEvidence
 from taskforge.model.proposal import parse
 
 ROOT = StoragePath("s3://marin-us-east-02a/marin/users/benfeuer/taskforge-188")
 REPAIR_OUTPUT = ROOT / "p1/chat-repair-seeds-v1"
-MINIMUM_CAPACITY = 50_000
 DUPLICATE_SAMPLE = 1000
+
+
+def minimum_capacity(family: str) -> int | None:
+    # COORD-0805 authorizes use of the audited ARC inventory after qualification.
+    return None if family == "arc-agi-2" else MIN_SEED_CAPACITY
 
 
 def qualified_seed_rows(manifest: StoragePath, family: str) -> list[dict]:
@@ -23,9 +27,11 @@ def qualified_seed_rows(manifest: StoragePath, family: str) -> list[dict]:
     raw_manifest = manifest.read_bytes()
     document = json.loads(raw_manifest)
     receipt = document["qualification"]
+    minimum = minimum_capacity(family)
     if (
         receipt["family"] != family
-        or receipt["distinct_eligible_seeds"] < MINIMUM_CAPACITY
+        or (minimum is not None and receipt["distinct_eligible_seeds"] < minimum)
+        or receipt["distinct_eligible_seeds"] < receipt["near_duplicate"]["measured"]
         or receipt["near_duplicate"]["measured"] < DUPLICATE_SAMPLE
         or not receipt["eval_decontamination_receipt"]
     ):
@@ -72,7 +78,7 @@ def family_quality_inputs(family: str, sample: list[dict]) -> FamilyPolicy:
     qualifications = {(row["seed_qualification"]["manifest"], row["seed_qualification"]["sha256"]) for row in sample}
     if len(qualifications) != 1:
         raise ValueError(f"Expected one pinned seed qualification for {family}")
-    (uri, expected_digest), = qualifications
+    ((uri, expected_digest),) = qualifications
     manifest_path = StoragePath(uri)
     raw = manifest_path.read_bytes()
     if sha256(raw).hexdigest() != expected_digest:
@@ -94,4 +100,11 @@ def family_quality_inputs(family: str, sample: list[dict]) -> FamilyPolicy:
         f"{near['ngrams']}-gram MinHash at estimated Jaccard {near['similarity_threshold']:.2f}",
         uri,
     )
-    return FamilyPolicy(family, tuple(assignments), dict(categories), pool, {Axis.RULE: 0.25} if family == "arc-agi-2" else {})
+    return FamilyPolicy(
+        family,
+        tuple(assignments),
+        dict(categories),
+        pool,
+        {Axis.RULE: 0.25} if family == "arc-agi-2" else {},
+        minimum_seed_capacity=minimum_capacity(family),
+    )
