@@ -1,0 +1,242 @@
+# Copyright The Marin Authors
+# SPDX-License-Identifier: Apache-2.0
+
+"""Build and replay-verify a private blinded packet for the completed P1 repairs."""
+
+import argparse
+import json
+from collections import Counter
+from dataclasses import asdict
+from hashlib import sha256
+
+from p1_decon import CONTROL_COUNT, L1_RECEIPT, read, task_text, write
+from p1_review_bundle import IDENTITY, MAX_BUNDLE_BYTES, SECRET, clip, encoded, review_entry, scrub
+from p1_review_bundle_v2 import FILE_LIMIT, QUOTED_SECRET, resource_maps, resource_text
+from p1_verify_review_bundle import FORBIDDEN_KEYS, nested_keys
+from rigging.filesystem.storage_path import StoragePath
+from taskforge.model.controls import ControlKind
+from taskforge.model.workpiece import WORKPIECE
+
+RUBRIC_FIELDS = (
+    "well_posed",
+    "reference_correct",
+    "grader_robust",
+    "no_answer_leak",
+    "capability_fit",
+    "difficulty_guess",
+    "verdict",
+    "reason",
+)
+EXPECTED = {
+    "frontierscience-olympiad": 3,
+    "ifbench": 2,
+    "imo-answerbench": 48,
+    "imo-proofbench": 46,
+    "livecodebench": 3,
+    "ot-tblite": 3,
+    "physics-verified": 48,
+    "tb2": 2,
+}
+
+
+def checked_cohort(prefix: StoragePath):
+    decon = prefix / "decon"
+    files = {
+        "seed_input": decon / "seed-screen-input.json",
+        "l1": decon / L1_RECEIPT,
+        "l2": decon / "l2-receipt.json",
+        "l2_verdicts": decon / "l2-verdicts.json",
+    }
+    raw = {label: path.read_bytes() for label, path in files.items()}
+    from_json = {label: json.loads(blob) for label, blob in raw.items()}
+    seeds = {row["id"]: row for row in from_json["seed_input"]}
+    l1 = from_json["l1"]
+    l2 = from_json["l2"]
+    verdicts = from_json["l2_verdicts"]
+    flags = set(l1["flagged_seed_ids"])
+    if (
+        seeds.keys() != verdicts.keys()
+        or len(seeds) != len(from_json["seed_input"])
+        or not flags <= seeds.keys()
+        or sum(group["submitted"] for group in l1["families"].values()) != len(seeds)
+        or any(
+            l2[field] != CONTROL_COUNT for field in ("known_positives", "screen_positive_hits", "verified_positive_hits")
+        )
+    ):
+        raise ValueError(f"Incomplete holdout coverage in {prefix.parent.name}")
+    hashes = {name: sha256(blob).hexdigest() for name, blob in raw.items()}
+    return seeds, flags, verdicts, l2, hashes
+
+
+def selections(p1: StoragePath, additional: list[StoragePath]):
+    physics = p1 / "physics-repair-v1/pre-release"
+    physics_rows = [
+        {**row, "family": "physics-verified"}
+        for row in read(physics / "final-review-index.json")["rows"]
+        if row["disposition"].lower() == "accepted"
+    ]
+    math = p1 / "math-canonical-final-v1/pre-release"
+    unchanged = read(math / "canonical-repair-audit.json")["unchanged_with_prior_screen"]
+    single = p1 / "math-proofbench-judge-verdict-v1/pre-release"
+    minor = p1 / "review-refresh-minor-v1/pre-release"
+    explicit = [
+        (physics, physics_rows, "physics", 48),
+        (p1 / "math-repair-v1/pre-release", unchanged, "math_unchanged", 41),
+        (math, read(math / "accepted-index.json"), "math_revised", 52),
+        (single, read(single / "accepted-index.json"), "math_revised", 1),
+        (minor, read(minor / "accepted-index.json"), "minor", 13),
+    ]
+    for prefix in additional:
+        rows = read(prefix / "accepted-index.json")
+        explicit.append((prefix, rows, "additional", len(rows)))
+    return explicit
+
+
+def checked_controls(piece, entry):
+    submission = piece.submission
+    if submission is None or submission.digest != entry["final_digest"]:
+        raise ValueError("A submission changed after final screening")
+    matching = [item for item in piece.evidence if item.task_digest == submission.digest]
+    if not matching:
+        raise ValueError("No validation receipt matches the screened submission")
+    evidence = matching[-1]
+    controls = []
+    passing = []
+    for measured in evidence.controls:
+        control = submission.controls[measured.index]
+        grade = measured.grade
+        controls.append(
+            {
+                "index": measured.index,
+                "kind": control.kind,
+                "expected": asdict(control.expected),
+                "outcome": grade.status if grade is not None else None,
+                "reward": grade.reward if grade is not None else None,
+                "met": measured.met,
+            }
+        )
+        if grade is not None and measured.met and control.kind is ControlKind.POSITIVE:
+            passing.append(control.candidate)
+    if not passing or len(controls) != len(submission.controls) or any(not row["met"] for row in controls):
+        raise ValueError("The screened digest is missing a passing final control set")
+    return controls, passing[0]
+
+
+def render(args):
+    rows = []
+    key = {}
+    dispositions = Counter()
+    used_workpieces = set()
+    for prefix, entries, cohort, count in selections(args.p1, args.additional):
+        if len(entries) != count:
+            raise ValueError(f"Unexpected selected count for {cohort}")
+        seeds, flags, verdicts, l2, hashes = checked_cohort(prefix)
+        for entry in entries:
+            path = entry["workpiece"]
+            if path in used_workpieces:
+                raise ValueError("Duplicate workpiece in selected versions")
+            used_workpieces.add(path)
+            piece = WORKPIECE.validate_json(StoragePath(path).read_bytes())
+            controls, reference = checked_controls(piece, entry)
+            if seeds[path]["family"] != entry["family"] or seeds[path]["text"] != task_text(piece.submission.task):
+                raise ValueError("Holdout evidence is for a different task version")
+            blinded_id = sha256(encoded(["p1-repair-review", path, entry["final_digest"]])).hexdigest()[:16]
+            row, cut = review_entry(blinded_id, entry, args.pins)
+            files = resource_maps(piece, row, entry, args.pins)
+            for field, values in files.items():
+                row[field] = {name: clip(text, FILE_LIMIT)[0] for name, text in values.items()}
+                cut |= any(len(text.encode()) > FILE_LIMIT for text in values.values())
+            row["reference_basis"] = "recorded_oracle_or_grader_reference"
+            if row["reference_answer"] is None:
+                row["reference_answer"], reference_cut = clip(scrub(reference.reply), FILE_LIMIT)
+                cut |= reference_cut
+                row["reference_basis"] = "passing_positive_control"
+            if reference.files:
+                row["reference_files"] = {}
+                for resource in reference.files:
+                    value, file_cut = clip(resource_text(resource), FILE_LIMIT)
+                    row["reference_files"][scrub(resource.path)] = value
+                    cut |= file_cut
+            row["evidence_truncated"] = cut
+            row["control_receipt"] = {
+                "sha256": sha256(encoded(controls)).hexdigest(),
+                "digest_verified": True,
+                "controls": controls,
+            }
+            row["holdout_receipt"] = {
+                "l1_flag": path in flags,
+                "l2_verdict": verdicts[path]["verdict"],
+                "l2_calibration": {
+                    field: l2[field]
+                    for field in (
+                        "known_positives",
+                        "screen_positive_hits",
+                        "verified_positive_hits",
+                    )
+                },
+                "receipt_sha256": hashes,
+            }
+            row["review"] = dict.fromkeys(RUBRIC_FIELDS)
+            key[blinded_id] = {**entry, "holdout_root": str(prefix / "decon"), "cohort": cohort}
+            rows.append(row)
+            dispositions[cohort] += 1
+    rows.sort(key=lambda row: (row["family"], row["blinded_id"]))
+    payload = encoded(rows)
+    counts = Counter(row["family"] for row in rows)
+    if any(counts[family] < count for family, count in EXPECTED.items()) or (not args.additional and counts != EXPECTED):
+        raise ValueError(f"Refreshed packet family coverage changed: {dict(counts)}")
+    if len(rows) != len(key) or len(payload) > MAX_BUNDLE_BYTES:
+        raise ValueError("Duplicate blinded IDs or packet too large")
+    text = payload.decode()
+    if (
+        IDENTITY.search(text)
+        or SECRET.search(text)
+        or QUOTED_SECRET.search(text)
+        or set(nested_keys(rows)) & FORBIDDEN_KEYS
+    ):
+        raise ValueError("Packet failed the blinding or credential screen")
+    if any(not row["solver_prompt"] or not row["answer_format"] or not row["grader_summary"] for row in rows):
+        raise ValueError("An entry is missing its solver prompt, answer format or grader")
+    return (
+        payload,
+        key,
+        {
+            "items": len(rows),
+            "families": counts,
+            "cohorts": dispositions,
+            "bytes": len(payload),
+            "sha256": sha256(payload).hexdigest(),
+            "truncated": sum(row["evidence_truncated"] for row in rows),
+            "l1_flags": sum(row["holdout_receipt"]["l1_flag"] for row in rows),
+            "l2": Counter(row["holdout_receipt"]["l2_verdict"] for row in rows),
+        },
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("action", choices=("build", "verify"))
+    parser.add_argument("p1", type=StoragePath)
+    parser.add_argument("pins", type=StoragePath)
+    parser.add_argument("version", type=int)
+    parser.add_argument("--additional", nargs="*", type=StoragePath, default=[])
+    args = parser.parse_args()
+    args.pins = read(args.pins)
+    target = args.p1 / "human-audit"
+    bundle = target / f"review-bundle-v{args.version}.json"
+    index = target / f"review-unblinding-key-v{args.version}.json"
+    summary = target / f"review-bundle-v{args.version}-receipt.json"
+    payload, key, receipt = render(args)
+    if args.action == "build":
+        if bundle.exists() and bundle.read_bytes() != payload:
+            raise ValueError("An existing packet version differs from the new payload")
+        write(index, key)
+        bundle.write_bytes(payload)
+        write(summary, receipt)
+    if bundle.read_bytes() != payload or read(index) != key or read(summary) != receipt:
+        raise ValueError("The stored packet does not match verified inputs")
+    print("P1_REFRESH_PACKET", args.action, str(bundle), encoded(receipt).decode(), flush=True)
+
+
+if __name__ == "__main__":
+    main()

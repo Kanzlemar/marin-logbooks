@@ -36,13 +36,15 @@ def main() -> None:
             or "fail" in {status.lower() for status in entry["quality_statuses"].values()}
         ):
             raise ValueError("The final repaired digest or validation result does not match its rollup")
-        rows.append({
-            **prior,
-            "workpiece": entry["workpiece"],
-            "final_digest": entry["prepared_digest"],
-            "control_receipt": entry["result"],
-            "rollup_receipt": str(result),
-        })
+        rows.append(
+            {
+                **prior,
+                "workpiece": entry["workpiece"],
+                "final_digest": entry["prepared_digest"],
+                "control_receipt": entry["result"],
+                "rollup_receipt": str(result),
+            }
+        )
     output = args.out / "pre-release"
     index = output / "accepted-index.json"
     write(index, rows)
