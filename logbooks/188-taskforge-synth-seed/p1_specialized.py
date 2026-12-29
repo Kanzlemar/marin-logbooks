@@ -27,7 +27,15 @@ MC_OPTION_COUNTS = {
 }
 
 
-def admit(name, records, instruction, *, output=OUTPUT, refs=REFERENCES):
+def admit(
+    name,
+    records,
+    instruction,
+    *,
+    output: StoragePath = OUTPUT,
+    refs: StoragePath = REFERENCES,
+    screened: frozenset[str] | None = None,
+) -> None:
     family = next(family for family in CHAT_FAMILIES if family.name == name)
     root = output / name
     if (root / "sample.json").exists():
@@ -77,8 +85,11 @@ def admit(name, records, instruction, *, output=OUTPUT, refs=REFERENCES):
         seeds.append({"id": header.id, "family": name, "repair": False, "repository": None, "text": record["screen"]})
     (root / "seed-screen-input.json").write_text(json.dumps(seeds))
     print("P1_SPECIALIZED_RENDERED", name, len(seeds), flush=True)
-    flags = set(scan(str(root), str(refs), device="cpu")["flagged_seed_ids"])
-    retrieval(str(root), str(refs))
+    if screened is None:
+        flags = set(scan(str(root), str(refs), device="cpu")["flagged_seed_ids"])
+        retrieval(str(root), str(refs))
+    else:
+        flags = {seed["id"] for row, seed in zip(samples, seeds, strict=True) if row["seed_id"] not in screened}
     selected = [row for row, seed in zip(samples, seeds, strict=True) if seed["id"] not in flags][:TARGET]
     print("P1_SPECIALIZED_ADMISSION", name, len(selected), "flags", len(flags), flush=True)
     if len(selected) != TARGET:

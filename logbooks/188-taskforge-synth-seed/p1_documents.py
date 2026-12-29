@@ -4,6 +4,8 @@
 """Build grounded families from qualified natural document records."""
 
 import argparse
+import json
+from hashlib import sha256
 
 from p1_seeds import REPAIR_OUTPUT, authoring_record, qualified_seed_rows
 from p1_specialized import admit
@@ -24,14 +26,29 @@ DOCUMENT_INSTRUCTIONS = {
     ),
 }
 REQUEST_TYPES = {
-    "facts-grounding-v2": frozenset({
-        "fact finding", "find and summarize", "effect analysis", "explanation", "comparison",
-        "pros and cons", "summarize and format", "summarize", "rewrite",
-    }),
-    "longbench-v2": frozenset({
-        "single-document QA", "multi-document QA", "in-context learning",
-        "dialogue history", "code repository", "structured data",
-    }),
+    "facts-grounding-v2": frozenset(
+        {
+            "fact finding",
+            "find and summarize",
+            "effect analysis",
+            "explanation",
+            "comparison",
+            "pros and cons",
+            "summarize and format",
+            "summarize",
+            "rewrite",
+        }
+    ),
+    "longbench-v2": frozenset(
+        {
+            "single-document QA",
+            "multi-document QA",
+            "in-context learning",
+            "dialogue history",
+            "code repository",
+            "structured data",
+        }
+    ),
 }
 
 
@@ -48,16 +65,57 @@ def document_records(rows: list[dict], family: str):
         }
 
 
+def screened_documents(rows: list[dict], seal: StoragePath) -> tuple[frozenset[str], str]:
+    """Reuse an exact excerpt's completed holdout screen for writer admission."""
+    raw = seal.read_bytes()
+    report = json.loads(raw)
+    if not report["source_sha256"] or not report["l1_receipt"] or not report["l2_receipt"]:
+        raise ValueError("Document writer reuse requires a sealed L1 and L2 report")
+    screened = {row["excerpt_sha256"]: row for row in report["rows"]}
+    if len(screened) != len(report["rows"]):
+        raise ValueError("Duplicate content in the sealed excerpt report")
+    eligible = set()
+    for row in rows:
+        excerpt = screened.get(row["text_sha256"])
+        if excerpt is None:
+            raise ValueError("A selected document does not match a screened excerpt")
+        if not excerpt["l1_flag"] and excerpt["l2_verdict"] == "INDEPENDENT":
+            eligible.add(row["seed_id"])
+    return frozenset(eligible), sha256(raw).hexdigest()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("family", choices=tuple(DOCUMENT_INSTRUCTIONS))
     parser.add_argument("--seed-manifest", type=StoragePath, required=True)
     parser.add_argument("--output", type=StoragePath, default=REPAIR_OUTPUT)
+    parser.add_argument("--sealed-source-screen", type=StoragePath)
     args = parser.parse_args()
     rows = qualified_seed_rows(args.seed_manifest, args.family)
     if args.family == "longbench-v2" and any(row["token_count"] < 32_768 for row in rows):
         raise ValueError("Each LongBench document must cover at least 32,768 source tokens")
-    admit(args.family, document_records(rows, args.family), DOCUMENT_INSTRUCTIONS[args.family], output=args.output)
+    screened = None
+    if args.sealed_source_screen is not None:
+        screened, checksum = screened_documents(rows, args.sealed_source_screen)
+        (args.output / args.family / "screening-reuse.json").write_text(
+            json.dumps(
+                {
+                    "screen": str(args.sealed_source_screen),
+                    "sha256": checksum,
+                    "matched": len(rows),
+                    "eligible": len(screened),
+                },
+                sort_keys=True,
+            )
+        )
+        print("P1_SPECIALIZED_REUSED_SOURCE_SCREEN", args.family, len(rows), len(screened), checksum, flush=True)
+    admit(
+        args.family,
+        document_records(rows, args.family),
+        DOCUMENT_INSTRUCTIONS[args.family],
+        output=args.output,
+        screened=screened,
+    )
 
 
 if __name__ == "__main__":
