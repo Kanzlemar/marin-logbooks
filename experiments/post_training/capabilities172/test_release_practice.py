@@ -60,3 +60,17 @@ def test_teacher_uses_direct_mode_and_never_sends_reference():
     assert sample["seed"] != practice["seed"]
     with pytest.raises(ValueError, match="Unexpected training payload"):
         release_practice.check_training_questions([item])
+
+
+@pytest.mark.parametrize("family", ["gsm", "algebra"])
+def test_equations_change_only_the_instruction(family):
+    item = {"family": family, "question": "Find 5 times 4.", "target": "hidden_label"}
+    direct = release_practice.teacher_options(item, 7)
+    equations = release_practice.equation_options(item, 7)
+    assert release_practice.request_hash(direct) != release_practice.request_hash(equations)
+    assert "hidden_label" not in json.dumps(equations)
+    (message,) = equations.pop("messages")
+    assert message["content"].startswith(item["question"] + "\n")
+    assert message["content"].count(r"\boxed") == 1
+    direct.pop("messages")
+    assert equations == direct

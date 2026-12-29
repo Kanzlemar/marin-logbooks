@@ -8,6 +8,7 @@ import json
 import re
 from collections import Counter
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 
 import click
@@ -24,6 +25,11 @@ MIN_WORK_CHARS = 40
 GROUPS = 4
 
 
+class Source(StrEnum):
+    TEACHER = "teacher"
+    EQUATIONS = "equations"
+
+
 @dataclass(frozen=True)
 class Assessment:
     question_length: int
@@ -31,14 +37,14 @@ class Assessment:
     row: dict | None = None
 
 
-def verify_receipt(directory: Path) -> None:
+def verify_receipt(directory: Path, source: Source) -> None:
     """Require the same files validated against the coordinator and server counters."""
-    root = directory / "teacher"
+    root = directory / source
     names = ["started.json", "algebra.json", "gsm.json"]
     names.extend(f"{i}.{ext}" for i in range(sum(release_practice.TRAIN_COUNTS.values())) for ext in ("claim", "json"))
     receipt = {name: hashlib.sha256((root / name).read_bytes()).hexdigest() for name in names}
     digest = hashlib.sha256(json.dumps(receipt, sort_keys=True).encode()).hexdigest()
-    if digest != (directory / "teacher.verified").read_text().strip():
+    if digest != (directory / f"{source}.verified").read_text().strip():
         raise ValueError("Teacher files differ from the verified capture")
 
 
@@ -103,18 +109,19 @@ def assess(item: dict, target: str, response: dict, tokenizer) -> Assessment:
     return Assessment(length, "usable", {"messages": messages, "chat_template_kwargs": kwargs})
 
 
-def audit(directory: Path, tokenizer) -> dict[str, list[Assessment]]:
+def audit(directory: Path, tokenizer, source: Source) -> dict[str, list[Assessment]]:
     """Bind generated solutions to the ordered training questions and original references."""
-    verify_receipt(directory)
+    verify_receipt(directory, source)
+    options = {Source.TEACHER: release_practice.teacher_options, Source.EQUATIONS: release_practice.equation_options}[
+        source
+    ]
     raw = (directory / compact_sft.TRAIN_FILE).read_bytes()
     items = release_practice.training_questions(raw)
     refs = {row["messages"][0]["content"]: row["messages"][-1]["content"] for row in map(json.loads, raw.splitlines())}
     groups: dict[str, list[Assessment]] = {family: [] for family in MINIMUM}
     for index, item in enumerate(items):
-        record = json.loads((directory / "teacher" / f"{index}.json").read_bytes())
-        if record["index"] != index or record["request"] != release_practice.request_hash(
-            release_practice.teacher_options(item, index)
-        ):
+        record = json.loads((directory / source / f"{index}.json").read_bytes())
+        if record["index"] != index or record["request"] != release_practice.request_hash(options(item, index)):
             raise ValueError(f"Teacher request mismatch at {index}")
         family = item["family"]
         target = target_for(family, refs[item["question"]])
@@ -136,10 +143,11 @@ def coverage(rows: list[Assessment]) -> dict:
 @click.command()
 @click.argument("directory", type=click.Path(path_type=Path, exists=True))
 @click.option("--tokenizer", type=click.Path(path_type=Path, exists=True), default="scratch/tokenizer")
-def report(directory: Path, tokenizer: Path):
+@click.option("--source", type=click.Choice([s.value for s in Source]), default=Source.TEACHER.value)
+def report(directory: Path, tokenizer: Path, source: str):
     if hashlib.sha256((tokenizer / "tokenizer.json").read_bytes()).hexdigest() != practice_report.TOKENIZER_SHA:
         raise ValueError("Unexpected tokenizer")
-    groups = audit(directory, load_tokenizer(str(tokenizer)))
+    groups = audit(directory, load_tokenizer(str(tokenizer)), Source(source))
     click.echo(json.dumps({family: coverage(rows) for family, rows in groups.items()}))
     if any(sum(row.row is not None for row in rows) < MINIMUM[family] for family, rows in groups.items()):
         raise click.ClickException("Direct solutions fell below the minimum coverage")

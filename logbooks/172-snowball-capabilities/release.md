@@ -516,3 +516,31 @@ Use one terminal box and grade its balanced contents with VerifyIt against the t
 ```bash
 uv run --no-sync python -m experiments.post_training.capabilities172.release_direct "$practice"
 ```
+
+### 2026-12-29 Direct release answers missed both training thresholds
+
+The [sampling coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-teacher-37d589026f) succeeded. All 768 first replies matched their claims and request identities. Native generation counts reconciled in both groups. The [frozen audit](https://github.com/marin-community/marin-logbooks/blob/0e093f7b5f2128c976bcbafa7fa0574201b7409e/experiments/post_training/capabilities172/release_direct.py) accepted 279 of 512 algebra replies and 48 of 256 GSM8K replies. Both missed the 75% minimum. Do not train on this batch.
+
+| Training group | Generated | Cutoff | Marker | Format | Wrong box value | Usable |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Algebra | 279,313 | 20 | 155 | 47 | 11 | 279 |
+| GSM8K | 51,321 | 0 | 1 | 206 | 1 | 48 |
+
+The table counts each rejection at the first failed check. Of 154 algebra replies with unmatched closing markers, one also hit the cap. Two additional replies contained a complete reasoning span despite direct mode. For GSM8K, all 206 format rejections had trailing material after the box, including 22 with further digits. Rejections for format do not establish that the answer was wrong.
+
+| Question length quartile | Algebra tokens | Usable of 128 | GSM8K tokens | Usable of 64 |
+| --- | ---: | ---: | ---: | ---: |
+| Shortest | 9–28 | 89 | 18–42 | 8 |
+| Second | 28–39 | 80 | 42–52 | 7 |
+| Third | 39–57 | 63 | 53–69 | 15 |
+| Longest | 57–812 | 47 | 69–142 | 18 |
+
+Selecting these solutions would underrepresent long algebra questions. Preserve the original responses and thresholds. No test or practice items enter this analysis.
+
+### 2026-12-29 Paired equation instruction
+
+Test whether asking for concise equations with units before a separate final box improves coverage. Change only the user instruction. Use the same ordered training questions, direct mode, seeds, release revision, Reno batch resources and 2,048-token limit. The new instruction replaces the old algebra suffix and also applies to GSM8K. It applies only during sampling.
+
+Use [sample_equations](../../experiments/post_training/capabilities172/release_practice.py) in place of `sample_teacher` in the same pinned workspace. Collect into a separate private destination. The launch preview verified 768 distinct new request hashes with no overlap with the original set. Lint, type checks and 20 focused tests passed. The updated offline command reproduced the original audit byte for byte.
+
+Verify the new receipt independently against the equation requests. Run the same checks with `uv run --no-sync python -m experiments.post_training.capabilities172.release_direct "$practice" --source equations`. Report paired gains and losses in usable examples, changes in generation and quartile coverage. Require at least 384 algebra and 192 GSM8K solutions from this arm alone before considering a fit. Preserve both first replies for each pair.

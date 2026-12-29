@@ -86,6 +86,18 @@ def teacher_options(item: dict, index: int) -> dict:
     }
 
 
+def equation_options(item: dict, index: int) -> dict:
+    """Change only the instruction in the paired direct-solution experiment."""
+    instruction = (
+        "\nShow a concise solution using equations and only the words needed to explain them. "
+        r"End with a separate line containing only \boxed{answer}. Put any units before that line."
+    )
+    return {
+        **teacher_options(item, index),
+        "messages": [{"role": "user", "content": item["question"] + instruction}],
+    }
+
+
 def request_hash(options: dict) -> str:
     return hashlib.sha256(json.dumps(options, sort_keys=True).encode()).hexdigest()
 
@@ -140,6 +152,13 @@ def sample_teacher(batch: EvaluationBatch, items: list[dict], destination: str) 
     """Generate training solutions without reference answers or evaluation questions."""
     check_training_questions(items)
     options = [teacher_options(item, i) for i, item in enumerate(items)]
+    collect_groups(batch, options, destination, TRAIN_COUNTS)
+
+
+def sample_equations(batch: EvaluationBatch, items: list[dict], destination: str) -> None:
+    """Collect the equation instruction on the frozen training split."""
+    check_training_questions(items)
+    options = [equation_options(item, i) for i, item in enumerate(items)]
     collect_groups(batch, options, destination, TRAIN_COUNTS)
 
 
