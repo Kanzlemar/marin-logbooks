@@ -1,0 +1,40 @@
+---
+title: "Validate Belay GPU-hour forecasts against measured stage costs"
+source_repository: "marin-community/marin"
+task_issue: "https://github.com/marin-community/marin-logbooks/issues/199"
+related_issues: ["https://github.com/marin-community/marin/issues/13822"]
+research_branch: "codex/199-belay-calibration"
+marin_base_revision: "d84c1c476bfcd9c5a3e7c3d76a0c179456accfc0"
+archive_template_revision: "23ecd7f3cd45df92a30a56446cfbdc0d654d3467"
+status: active
+---
+
+# Can Belay forecast GPU-hours for a fixed workload?
+
+## Question and decision criteria
+
+Can short pilots at each context length price long-context extension (LCE) on independent starts? Compare the [Gate 4 calculator](https://github.com/marin-community/marin/pull/13851) at constant base utilization with direct timing. Report signed error as predicted / observed − 1. A provisional pass requires ≤10% absolute error for each length and total on each held-out start. Record unsupported configurations separately. Keep architecture and optimizer fixed.
+
+## Baseline
+
+For the [#169](https://github.com/marin-community/marin-logbooks/issues/169) staged D2048 run, 4K utilization predicted 393.3 GB200-hours against 638.2 measured over six launches. A 32-step median from the separate full ladder predicted 600.9 hours. The median residual of 14 other short launches added 3.73 hours per launch, bringing this to 623.2 hours. This retrospective allowance is specific to 64 GB200s. The new pilots estimate it afresh.
+
+## Entries
+
+### 2026-12-29 05:41 UTC — Fix the D1024 protocol
+
+The research tree starts at Marin’s S7 launcher. The calculator and its scaling inputs come from [095f5ff](https://github.com/marin-community/marin/pull/13851) plus the timing change. The default remains analytic until a full measurement set is supplied for a run. Do not extrapolate timings to hero scale.
+
+Use the [S7 D1024](https://wandb.ai/marin-community/marin_moe/runs/s7n-d1024) and [Aug Hero D1024](https://wandb.ai/marin-community/marin_moe/runs/lc1-h235-d1024) ladder recipes. Check the assembled model against their recorded settings. The local shape check matches all eight calculator FLOP counts. For 4K, 16K, 65K and 262K the S7 counts are 465401856, 540899328, 842889216 and 2050848768 forward FLOPs/token. Aug counts are 453417984, 543064320, 848591424 and 2057435280.
+
+For each recipe and length, use one 4×GB200 tray with EP4, CP1, one process, bf16 computation, fp32 weights and 1,048,576 processed tokens per update. The original 8×H100 EP8 layout would need twice this many tokens at 262K with CP1. Use full optimizer updates with fresh initialization, eight cycling synthetic batches, one contiguous segment per sequence and the last target masked. Synchronize each step. This isolates training cost and launch overhead. Real data, loader stalls, checkpoint save/restore, production interconnect and model quality require separate validation. No persistent checkpoints.
+
+Run `MARIN_CLI=/path/to/current/marin bash logbooks/199-belay-calibration/launch.sh RECIPE LENGTH SPLIT` from this archive. Use `s7n` and `aug`, lengths 4096, 16384, 65536 and 262144 and splits `pilot`, `a` and `b`. Each Iris job runs at batch priority with no retries and a 1,800-second cap. Start at 4K for both architectures and check the environment before scaling out.
+
+1. Pilot seed 101 uses 37 updates. Discard the first five for steady timing and take the median of the next 32. For each cell, take the larger of zero and the pilot task duration minus 37 median steps as the fixed launch allowance. This includes compilation, setup and warmup. Use task start and finish timestamps, excluding queue time.
+2. Freeze two predictions for each of 128 updates on independent starts. Compare 4K time × the causal FLOP ratio with the local median. Report raw steady timing and full cost with the same allowance for both predictors. Also show the original analytic calculation without overhead. Use GPU-hours = 4 × (128 × seconds per update + allowance) / 3600. Keep 4K as a control outside the LCE total.
+3. Start holdouts with paired seeds 102 and 103 after freezing predictions. Confirm all updates have finite loss, count distinct attempts and require completion markers. Report placement reuse and per-start errors. A preemption is a separate observation. No automatic resubmission.
+
+## Remaining validation
+
+Hold out D1280 for transfer, then test SFT packing, serving prefill/decode and memory at held-out concurrency, RL update and scoring pass counts, the actual search-to-learning FLOP ratio, and a short end-to-end workload against a ledger of allocated GPU time. The model should reproduce disabled-stage parity and avoid double-counting simultaneous work.
