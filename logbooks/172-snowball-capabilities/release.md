@@ -647,3 +647,9 @@ uv run --no-sync python -m "$module" train "$sha" --arm modes
 ```
 
 Reuse the Reno batch command with name `ih172-release28-modes-ecc34b13c0c2`, input prefix `modes/$sha/` and training arguments `train "$sha" --arm modes --run`. Verify the uploaded bytes. Initialize from the release and retain the 26 updates, 32 unpacked sequences per update, 2,048 context and 1e-6 peak. Require the same coordinator, four trainer tasks, finite loss and step-25 export checks before the frozen practice comparison. Use the saved release replies and the original grading and token accounting rules.
+
+### 2026-12-29 Paired reasoning modes passed export checks
+
+The [Reno coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-modes-ecc34b13c0c2) and [all four trainers](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-modes-ecc34b13c0c2%2Frun_levanter_train_lm-6b8c97c8) succeeded without failures or preemptions. Finelog recorded all 26 finite losses in one execution, from 0.450704 to 0.272681. All four processes finished saving before the connection warnings during shutdown. The step-25 export matched the release architecture and tensor names. All 79 indexed shards were nonempty and totaled 268,315,593,568 bytes. The private manifest has SHA-256 `a48bd6c1231b14832e39aadb4cfeab09af95ceb1801a79b96daa0b55de3bb03e`.
+
+Use `ih172-release28-practice-modes-e433717881` for the [frozen practice comparison](#2026-12-29-practice-protocol-before-seeing-candidate-grades) in the Reno batch queue. The preview checked the same 256 requests, tokenizer and generation settings. The original release replies matched their receipt. Pass the new replies as the second model directory to the paired report. Check both groups for unclosed and unmatched markers alongside paired accuracy and costs. The practice thresholds remain 244 correct, at most 40,700 generated tokens and at most 30,704 reasoning tokens.
