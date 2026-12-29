@@ -1,6 +1,8 @@
 # Snowball v0.2 knowledge merge results
 
-None beats noise while meeting the retention check.
+M1-d improved the full December suite by +2.67 pp (paired 95% CI +1.60 to +3.75), with five wins, zero losses, and 18 ties. [Full comparison](#m1-d-full-december-comparison)
+
+In the original four-family screen, no variant cleared the knowledge and retention criteria.
 
 | Variant | Method | Changed fraction | GenomeQA | GPQA-Diamond | SWE-Bench Multilingual | DS-1000 |
 |---|---|---:|---:|---:|---:|---:|

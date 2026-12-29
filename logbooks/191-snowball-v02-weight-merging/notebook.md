@@ -219,7 +219,7 @@ uv run iris --cluster=marin job run --no-wait --target-cluster=cw-us-east-02a \
   "$log_dir/step0_paired.py" "$regional_records_prefix"
 ```
 
-## Current decision
+## Decision after the four-family screen
 
 Retain the control for the December knowledge benchmarks. Keep the
 DS-1000 gains as a hypothesis for a separately confirmed objective.
