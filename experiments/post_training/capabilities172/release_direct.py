@@ -29,6 +29,7 @@ class Source(StrEnum):
     TEACHER = "teacher"
     EQUATIONS = "equations"
     GREEDY = "greedy"
+    TERSE = "terse"
 
 
 @dataclass(frozen=True)
@@ -36,6 +37,7 @@ class Assessment:
     question_length: int
     outcome: str
     row: dict | None = None
+    generated: int = 0
 
 
 def verify_receipt(directory: Path, source: Source) -> None:
@@ -107,7 +109,7 @@ def assess(item: dict, target: str, response: dict, tokenizer) -> Assessment:
     rendered = tokenizer.apply_chat_template(messages, tokenize=True, return_dict=False, **kwargs)
     if len(rendered) > release_worked.SEQUENCE_LENGTH:
         return Assessment(length, "overlength")
-    return Assessment(length, "usable", {"messages": messages, "chat_template_kwargs": kwargs})
+    return Assessment(length, "usable", {"messages": messages, "chat_template_kwargs": kwargs}, usage.generated)
 
 
 def audit(directory: Path, tokenizer, source: Source) -> dict[str, list[Assessment]]:
@@ -117,6 +119,7 @@ def audit(directory: Path, tokenizer, source: Source) -> dict[str, list[Assessme
         Source.TEACHER: release_practice.teacher_options,
         Source.EQUATIONS: release_practice.equation_options,
         Source.GREEDY: release_practice.greedy_options,
+        Source.TERSE: release_practice.terse_options,
     }[source]
     raw = (directory / compact_sft.TRAIN_FILE).read_bytes()
     items = release_practice.training_questions(raw)
@@ -148,7 +151,11 @@ def paired_coverage(before: list[Assessment], after: list[Assessment]) -> dict[s
     pairs = list(zip(before, after, strict=True))
     if any(left.question_length != right.question_length for left, right in pairs):
         raise ValueError("Question lengths changed across sampling arms")
+    joint = [(a.generated, b.generated) for a, b in pairs if a.row is not None and b.row is not None]
     return {
+        "joint": len(joint),
+        "joint_before_tokens": sum(a for a, _ in joint),
+        "joint_after_tokens": sum(b for _, b in joint),
         "gained": sum(left.row is None and right.row is not None for left, right in pairs),
         "lost": sum(left.row is not None and right.row is None for left, right in pairs),
     }

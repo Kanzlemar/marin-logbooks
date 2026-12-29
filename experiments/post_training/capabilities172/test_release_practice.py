@@ -86,3 +86,16 @@ def test_greedy_training_controls_stay_out_of_the_evaluation():
     evaluation = release_practice.request_options(item, 8)
     assert evaluation["temperature"] == 1 and "logit_bias" not in evaluation
     assert evaluation["chat_template_kwargs"]["enable_thinking"]
+
+
+@pytest.mark.parametrize("family", ["gsm", "algebra"])
+def test_terse_collection_keeps_greedy_parameters_and_omits_references(family):
+    item = {"family": family, "question": "Find 5 times 4.", "target": "hidden_label"}
+    greedy = release_practice.greedy_options(item, 10)
+    terse = release_practice.terse_options(item, 10)
+    assert release_practice.request_hash(terse) != release_practice.request_hash(greedy)
+    assert "hidden_label" not in json.dumps(terse)
+    (message,) = terse.pop("messages")
+    assert message["content"].startswith(item["question"] + "\n")
+    greedy.pop("messages")
+    assert greedy == terse

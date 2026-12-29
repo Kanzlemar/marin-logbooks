@@ -107,6 +107,20 @@ def greedy_options(item: dict, index: int) -> dict:
     }
 
 
+def terse_options(item: dict, index: int) -> dict:
+    """Request a short calculation while retaining the greedy collection settings."""
+    instruction = (
+        "\nSolve in a few lines of equations. Aim for under 80 tokens. "
+        "Show the essential intermediate calculations, using brief labels only where needed. "
+        "Skip the introduction, restatement and closing explanation. "
+        r"Put units in the work and finish on a new line with only \boxed{answer}."
+    )
+    return {
+        **greedy_options(item, index),
+        "messages": [{"role": "user", "content": item["question"] + instruction}],
+    }
+
+
 def request_hash(options: dict) -> str:
     return hashlib.sha256(json.dumps(options, sort_keys=True).encode()).hexdigest()
 
@@ -175,6 +189,13 @@ def sample_greedy(batch: EvaluationBatch, items: list[dict], destination: str) -
     """Collect greedy equation solutions on the same training questions."""
     check_training_questions(items)
     options = [greedy_options(item, i) for i, item in enumerate(items)]
+    collect_groups(batch, options, destination, TRAIN_COUNTS)
+
+
+def sample_terse(batch: EvaluationBatch, items: list[dict], destination: str) -> None:
+    """Collect the shorter instruction on the same ordered training questions."""
+    check_training_questions(items)
+    options = [terse_options(item, i) for i, item in enumerate(items)]
     collect_groups(batch, options, destination, TRAIN_COUNTS)
 
 

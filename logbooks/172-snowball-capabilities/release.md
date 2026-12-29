@@ -653,3 +653,30 @@ Reuse the Reno batch command with name `ih172-release28-modes-ecc34b13c0c2`, inp
 The [Reno coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-modes-ecc34b13c0c2) and [all four trainers](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-modes-ecc34b13c0c2%2Frun_levanter_train_lm-6b8c97c8) succeeded without failures or preemptions. Finelog recorded all 26 finite losses in one execution, from 0.450704 to 0.272681. All four processes finished saving before the connection warnings during shutdown. The step-25 export matched the release architecture and tensor names. All 79 indexed shards were nonempty and totaled 268,315,593,568 bytes. The private manifest has SHA-256 `a48bd6c1231b14832e39aadb4cfeab09af95ceb1801a79b96daa0b55de3bb03e`.
 
 Use `ih172-release28-practice-modes-e433717881` for the [frozen practice comparison](#2026-12-29-practice-protocol-before-seeing-candidate-grades) in the Reno batch queue. The preview checked the same 256 requests, tokenizer and generation settings. The original release replies matched their receipt. Pass the new replies as the second model directory to the paired report. Check both groups for unclosed and unmatched markers alongside paired accuracy and costs. The practice thresholds remain 244 correct, at most 40,700 generated tokens and at most 30,704 reasoning tokens.
+
+### 2026-12-29 Paired modes solved 242 of 256 practice questions
+
+Keep the paired-mode checkpoint out of the release suite. The [practice coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-practice-modes-e433717881) verified both counter windows before the inference worker stopped. Iris marked the coordinator successful and the worker killed. The 256 first replies matched their claims, request hashes and model identities. Prompt lengths matched the release, and no reply hit the generation limit.
+
+| Group | Correct, release → paired modes | Gains | Losses | Generated, release → paired modes | Reasoning, release → paired modes |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Algebra | 128 → 125 | 0 | 3 | 95,366 → 53,169 | 92,114 → 51,995 |
+| GSM8K | 116 → 117 | 6 | 5 | 26,736 → 17,569 | 0 → unknown |
+| All | 244 → 242 | 6 | 8 | 122,102 → 70,738 | 92,114 → unknown |
+
+Generated tokens fell 1.73× overall and 1.78× on the 236 joint successes (113,963 → 64,183). On the 125 algebra questions both models solved, reasoning fell 1.81× (89,076 → 49,342). One algebra reply left reasoning open and had no usable final answer. Three GSM8K replies had an unmatched closing marker, including one joint success. They invalidate both combined reasoning comparisons. Algebra alone used more than the 30,704 reasoning tokens allowed across the panel.
+
+The eight longest algebra responses accounted for 17,794 tokens. Even subtracting those responses in full would leave 52,944 generated tokens, above the 40,700 budget. Median generated lengths fell from 454 to 231 for algebra and from 193.5 to 121.5 for GSM8K. Further savings must extend beyond a few outliers.
+
+### 2026-12-29 Test a shorter equation instruction for training data
+
+Can a soft target of 80 tokens shorten ordinary calculations while retaining enough screened examples? Use [sample_terse](../../experiments/post_training/capabilities172/release_practice.py) in the pinned release environment with a fresh private destination and Reno batch job `ih172-release28-terse-37d589026f`. Compare with the original greedy collection. Change only the user instruction on the same ordered 512 algebra and 256 GSM8K training questions. Keep direct mode, the 2,048-token limit, seeds, temperature zero, marker biases and concurrency of 16. Keep the original questions and release settings for evaluation. The preview verified that all 768 new requests are distinct from each other and from the 2,304 prior requests.
+
+Require the coordinator receipt, matching first replies and both native counter windows. Use the [direct solution audit](../../experiments/post_training/capabilities172/release_direct.py) to report coverage, rejection reasons and paired changes. Compare generated tokens on the questions with usable solutions in both arms, separately from the cost of collecting every reply. Require at least 384 usable algebra and 192 usable GSM8K examples in the new arm alone and lower token totals on joint usable examples in each family before considering a fit. Check repetition and mode boundaries before drawing any training subset.
+
+```bash
+uv run --no-sync python -m experiments.post_training.capabilities172.release_direct \
+    "$practice" --source terse --compare greedy
+```
+
+Lint and type checks passed, along with 28 focused tests. The revised audit reproduced the previous greedy versus equation coverage and rejection counts. For the 305 algebra questions usable in both earlier collections, the equation and greedy arms used 56,774 and 58,188 tokens respectively. The corresponding totals for 143 GSM8K questions were 16,066 and 15,295.

@@ -32,10 +32,17 @@ def test_bare_correct_answer_cannot_supply_a_derivation():
 
 
 def test_coverage_distinguishes_changed_membership_from_net_gain():
-    accepted = Assessment(12, "usable", {"messages": []})
+    accepted = Assessment(12, "usable", {"messages": []}, 117)
     rejected = Assessment(12, "marker")
     before = [accepted, rejected, rejected, accepted]
-    after = [rejected, accepted, accepted, accepted]
-    assert paired_coverage(before, after) == {"gained": 2, "lost": 1}
+    shorter = Assessment(12, "usable", {"messages": []}, 49)
+    after = [rejected, accepted, accepted, shorter]
+    assert paired_coverage(before, after) == {
+        "gained": 2,
+        "lost": 1,
+        "joint": 1,
+        "joint_before_tokens": 117,
+        "joint_after_tokens": 49,
+    }
     with pytest.raises(ValueError, match="Question lengths"):
         paired_coverage([accepted], [Assessment(13, "marker")])
