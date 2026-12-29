@@ -42,6 +42,7 @@ class Arm(StrEnum):
     DISTILL = "distill"
     MODES = "modes"
     MODES_2X = "modes2x"
+    GSM_WORK = "gsmwork"
     TERSE_PAIRS = "tersepairs"
     FRAMED = "framed"
 
@@ -219,6 +220,23 @@ def mode_rows(screened: list[dict], worked: bytes, tok) -> list[dict]:
     return rows
 
 
+def direct_gsm_rows(rows: list[dict], references: dict[str, str]) -> list[dict]:
+    """Replace only direct GSM8K derivations, retaining the screened final boxes."""
+    result = []
+    for row in rows:
+        question, reply = row["messages"]
+        reference = references.get(question["content"])
+        if reference is not None and not row["chat_template_kwargs"]["enable_thinking"]:
+            target = release_direct.target_for("gsm", reference)
+            work = reference.removesuffix(f"\nThe answer is {target}.")
+            box = reply["content"].splitlines()[-1]
+            if not work.strip() or not box.startswith(release_direct.BOXED) or not extract_boxed(box):
+                raise ValueError("Missing reference work or screened final box")
+            row = dict(row, messages=[question, dict(reply, content=work + "\n" + box)])
+        result.append(row)
+    return result
+
+
 def preset(digest: str, arm: Arm) -> SFTPreset[SFTSpec]:
     if not re.fullmatch("[a-f0-9]{64}", digest) or SIZE % compact_sft.BATCH:
         raise ValueError("Expected a SHA-256 digest and complete batches")
@@ -238,7 +256,7 @@ def preset(digest: str, arm: Arm) -> SFTPreset[SFTSpec]:
         version=VERSION,
         seq_len=release_worked.SEQUENCE_LENGTH,
         updates=SIZE // compact_sft.BATCH,
-        learning_rate=2 * PEAK if arm == Arm.MODES_2X else PEAK,
+        learning_rate=2 * PEAK if arm in (Arm.MODES_2X, Arm.GSM_WORK) else PEAK,
     )
 
 
@@ -258,13 +276,24 @@ def prepare(directory: Path, output: Path, tokenizer: str, arm: str):
     tok = load_tokenizer(tokenizer)
     recipe = Arm(arm)
     rows, counts = training_rows(directory, tok, recipe)
-    if recipe == Arm.MODES:
+    if recipe in (Arm.MODES, Arm.GSM_WORK):
         screened = "".join(json.dumps(row) + "\n" for row in rows).encode()
         if hashlib.sha256(screened).hexdigest() != DISTILL_SHA:
             raise ValueError("Expected the screened distillation input")
-    if recipe in (Arm.MODES, Arm.TERSE_PAIRS):
-        rows = mode_rows(rows, (directory / compact_sft.TRAIN_FILE).read_bytes(), tok)
+    if recipe in (Arm.MODES, Arm.TERSE_PAIRS, Arm.GSM_WORK):
+        worked = (directory / compact_sft.TRAIN_FILE).read_bytes()
+        rows = mode_rows(rows, worked, tok)
         counts = mode_counts()
+        if recipe == Arm.GSM_WORK:
+            paired = "".join(json.dumps(row) + "\n" for row in rows).encode()
+            if hashlib.sha256(paired).hexdigest() != MODES_SHA:
+                raise ValueError("Expected the original paired training examples")
+            references = {
+                row["messages"][0]["content"]: row["messages"][1]["content"]
+                for row in map(json.loads, worked.splitlines())
+                if not row["chat_template_kwargs"]["enable_thinking"]
+            }
+            rows = direct_gsm_rows(rows, references)
     raw = "".join(json.dumps(row) + "\n" for row in rows).encode()
     digest = hashlib.sha256(raw).hexdigest()
     stats = compact_sft.render_stats(preset(digest, recipe).recipe, rows, ".", tokenizer, tok, digest, recipe.value)

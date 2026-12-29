@@ -4,7 +4,7 @@
 import pytest
 
 from .release_direct import Assessment
-from .release_distill import balanced, check_terse_coverage, framed_rows, mode_pair, repeated_span
+from .release_distill import balanced, check_terse_coverage, direct_gsm_rows, framed_rows, mode_pair, repeated_span
 
 
 def test_quartiles_are_defined_before_filtering_and_keep_scarce_long_questions():
@@ -76,3 +76,20 @@ def test_framing_only_changes_paired_thinking_work():
     assert reply["reasoning_content"] == work
     with pytest.raises(ValueError, match="Mismatched"):
         framed_rows([dict(thinking, messages=[question, dict(reply, reasoning_content="other")]), direct])
+
+
+def test_direct_gsm_changes_only_the_derivation_and_preserves_screened_box():
+    question = {"role": "user", "content": "How many wheels do three cars have?"}
+    reply = {"role": "assistant", "reasoning_content": "3 * 4 = 12", "content": r"\boxed{12.0}"}
+    pair = mode_pair({"messages": [question, reply]})
+    assert pair is not None
+    thinking, direct = pair
+    algebra = dict(direct, messages=[dict(question, content="Compute 3 times 4."), direct["messages"][1]])
+    refs = {question["content"]: "Three cars have four wheels each, so 3 * 4 = 12 wheels.\nThe answer is 12."}
+    rows = direct_gsm_rows([direct, algebra, thinking], refs)
+    assert (
+        rows[0]["messages"][1]["content"]
+        == "Three cars have four wheels each, so 3 * 4 = 12 wheels.\n" + reply["content"]
+    )
+    assert rows[1:] == [algebra, thinking]
+    assert direct["messages"][1]["content"] == "3 * 4 = 12\n" + reply["content"]

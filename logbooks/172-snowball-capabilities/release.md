@@ -791,3 +791,34 @@ The [Reno coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-modes
 All four processes finished saving before the shutdown connection warnings. The step-25 export matched the release architecture and tensor names. All 79 indexed shards were nonempty and totaled 268,315,593,568 bytes. The private manifest has SHA-256 `83240c1ed82c2f99690da6717aaeed1deabdea0bd350d480590dc366922d9ea6`.
 
 Use Reno batch job `ih172-release28-practice-modes2x-e433717881` under the [frozen practice protocol](#2026-12-29-practice-protocol-before-seeing-candidate-grades). The original release receipt matched all 256 saved replies. The preview verified distinct requests, the pinned evaluation code, release tokenizer revision and generation settings. Compare with the saved release and original paired-mode responses. Keep the same accuracy, token and completeness thresholds.
+
+### 2026-12-29 Doubling the peak shortened algebra and lost six GSM8K answers on net
+
+The [practice coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-practice-modes2x-e433717881) verified both counter windows before the inference worker shut down. The 256 first replies matched their claims, request hashes and release prompt lengths. A one-token request before the algebra window accounts for the only cutoff in the server totals. No practice reply hit the limit.
+
+| Group | Correct, release → higher peak | Gained / lost | Generated, release → higher peak | Reasoning, release → higher peak |
+| --- | ---: | ---: | ---: | ---: |
+| Algebra | 128 → 125 | 0 / 3 | 95,366 → 38,588 | 92,114 → 37,430 |
+| GSM8K | 116 → 111 | 4 / 9 | 26,736 → 17,881 | 0 → unknown |
+| All | 244 → 236 | 4 / 12 | 122,102 → 56,469 | 92,114 → unknown |
+
+Generated tokens fell 2.16× overall and 2.21× on the 232 joint successes (113,839 → 51,405). On the 125 joint algebra successes, reasoning fell 2.46× (89,722 → 36,505). One algebra reply left reasoning open without a final answer. Sixteen GSM8K replies contained an unmatched closing marker, including 14 joint successes. All 16 contained a box. Reject this checkpoint. Algebra alone exceeded the total reasoning budget.
+
+Against the original paired fit, algebra gained three and lost three. Generation fell from 53,169 to 38,588 and the median from 231 to 174 tokens. GSM8K gained four and lost ten. Its median fell from 121.5 to 109, but the eight longest replies grew from 2,975 to 3,852 tokens combined. Total GSM8K generation rose from 17,569 to 17,881. Unmatched markers rose from three to 16. These are single runs with different initial losses.
+
+### 2026-12-29 Separate direct GSM8K work from thinking examples
+
+Test whether distinct derivations for the two modes recover GSM8K accuracy and reduce marker errors while preserving algebra savings. The [training module](../../experiments/post_training/capabilities172/release_distill.py) reconstructs the original paired data and checks its digest before substituting the worked derivations from the corresponding GSM8K training rows. Preserve the model's screened final boxes. The earlier worked fit used prose endings and changed the entire mixture. This comparison changes both style and length within direct GSM8K. It cannot separate their effects.
+
+An independent comparison against the higher peak file verified that all 128 direct GSM8K replies changed, their final boxes stayed fixed, and the other 704 examples remained identical in order. Direct GSM8K target tokens before turn terminators fell from 11,241 to 9,527 and the median from 84 to 68.5. All 832 rows passed assistant mask checks, with 112,380 supervised tokens and maximum rendered length 944. Lint, type checks, 31 focused tests and the training preview passed.
+
+```bash
+umask 077
+module=experiments.post_training.capabilities172.release_distill
+sha=106fc8e4cab6ac4e2cc887259224fa8b1bb7db0be814f3e61ec48a9dbc01985e
+uv run --no-sync python -m "$module" prepare "$practice" "$gsmwork" --arm gsmwork
+echo "$sha  $gsmwork/verified.jsonl" | sha256sum -c -
+uv run --no-sync python -m "$module" train "$sha" --arm gsmwork
+```
+
+Verify the uploaded bytes under `gsmwork/$sha/`. Use the same Reno batch command with name `ih172-release28-gsmwork-106fc8e4cab6` and arguments `train "$sha" --arm gsmwork --run`. Start from the release at peak 2e-6 with 26 updates of 32 unpacked sequences at length 2,048. Require coordinator and four trainer successes, 26 finite losses and verified step-25 export. Compare against the frozen release and higher peak replies with the same prompts and decoding. Report each group's gains, losses and costs, including failures. Require complete token accounting, at least 244 correct, at most 40,700 generated and 30,704 reasoning tokens before promotion.
