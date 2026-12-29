@@ -1,0 +1,49 @@
+# Copyright The Marin Authors
+# SPDX-License-Identifier: Apache-2.0
+
+import json
+from pathlib import Path
+
+import pytest
+from rigging.filesystem.conditional_object import ConditionalWriteError
+from rigging.filesystem.storage_path import StoragePath
+
+from . import practice_report, release_practice
+from .release_meter import END_THINK, START_THINK, count_output
+
+
+def test_first_response_cannot_be_replaced(tmp_path: Path):
+    path = StoragePath(str(tmp_path / "reply.json"))
+    release_practice.write_once(path, {"answer": 4})
+    with pytest.raises(ConditionalWriteError):
+        release_practice.write_once(path, {"answer": 9})
+    assert json.loads(path.read_bytes()) == {"answer": 4}
+
+
+def test_ambiguous_reasoning_still_charges_all_generated_tokens():
+    normal = count_output([START_THINK, 5, END_THINK, 8], "stop")
+    bad = count_output([END_THINK, 12], "stop")
+    left = [practice_report.Result(True, False, 1, normal), practice_report.Result(False, False, 4, bad)]
+    right = [practice_report.Result(True, False, 1, normal), practice_report.Result(True, False, 4, normal)]
+    result = practice_report.paired(left, right)
+    assert result["release"]["generated"] == 6 and result["release"]["reasoning"] is None
+    assert result["gained"] == 1 and result["joint_release"]["reasoning"] == 1
+    assert result["worked"]["generated"] == 8
+
+
+def test_unaccounted_request_invalidates_the_panel():
+    first = count_output([START_THINK, 5, 6], "length")
+    before = dict(native=1, generated=1, requests=1, cutoffs=1, reasoning=0, with_reasoning=0, unclosed=1, malformed=0)
+    after = dict(native=7, generated=4, requests=2, cutoffs=2, reasoning=2, with_reasoning=1, unclosed=2, malformed=0)
+    with pytest.raises(ValueError, match="native"):
+        release_practice.verify_counts(before, after, [first])
+
+
+def test_request_excludes_target_and_matches_mode():
+    record = {"family": "algebra", "question": "Solve for x.", "target": "secret_target"}
+    request = release_practice.request_options(record, 0)
+    assert "secret_target" not in json.dumps(request)
+    assert request["chat_template_kwargs"]["enable_thinking"]
+    assert not release_practice.request_options(dict(record, family="gsm"), 128)["chat_template_kwargs"][
+        "enable_thinking"
+    ]

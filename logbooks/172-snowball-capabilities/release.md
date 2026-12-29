@@ -446,3 +446,21 @@ uv run --no-sync iris --cluster=marin job run --no-wait \
 ```
 
 Verify all trainer tasks, all 32 finite losses and the step-31 export before evaluation. Use the same practice questions, decoding settings and modes for the release and candidate. Report paired accuracy, unanswered items, cutoffs and both costs. Keep practice separate from the 23-task ranking.
+
+### 2026-12-29 Practice protocol before seeing candidate grades
+
+The [worked-solution trainer](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-worked-aac19b41a9c5%2Frun_levanter_train_lm-3614f978) started all four tasks on the first attempt. The coordinator and cache builder were running at the same check. No checkpoint has qualified for evaluation yet.
+
+Freeze [collection](../../experiments/post_training/capabilities172/release_practice.py) and [paired reporting](../../experiments/post_training/capabilities172/practice_report.py) before inference. Use the 256-item panel identified above. These are held-out questions from the training splits for development. The new screen cannot measure the blog rank.
+
+1. Keep targets local. Send the same ordered questions to each model with one user turn each. Append the same boxed-answer instruction on algebra. Enable thinking for algebra and disable it for GSM8K. Use temperature 1, top-p 1, a 32,768-token limit and seed 172000 plus the zero-based item index. Run 16 requests concurrently. Count cutoffs as failures.
+2. Use the same pinned workspace and direct Reno setup as the release screen. Stage the collector beside the parity module. Pass the prepared metered batch, the result of `prompts(panel_bytes)` and a fresh private destination to `release_practice.run` through a batch coordinator. Use the release first, then the verified step-31 export with the same release tokenizer revision and generation configuration. Preserve the private start record, conditional per-item claims and first replies. Investigate an interrupted claim before any recovery.
+3. Require the 128 completion counts in each family to reconcile with the server counters on the same worker. Count unfinished reasoning up to cutoff. A malformed boundary invalidates the reasoning total for the affected group. Count all generated tokens, including those on failed items. Require paired request hashes and prompt lengths and check model identities against the launch records.
+4. Score algebra with VerifyIt's math text grader and GSM8K with the flexible numeric extractor. Apply each to the final decoded answer, excluding reasoning. Treat unclosed reasoning as unanswered. Report gains, losses and costs on joint successes separately. Advance to a release screen only after checking both accuracy and token savings, including whether the gains persist on jointly solved items.
+
+The release preview verified the pinned workspace bundle. Ten tests passed, including first-answer protection, input isolation, malformed-marker accounting and rejection of unmatched native token counts. All 256 reference answers scored correctly in a local grader check. This tests the extractors against known references only. No inference ran during these checks.
+
+```bash
+uv run --no-sync python -m experiments.post_training.capabilities172.practice_report \
+  "$practice/practice.jsonl" "$release_private_copy" "$worked_private_copy"
+```
