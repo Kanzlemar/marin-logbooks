@@ -861,3 +861,9 @@ uv run --no-sync python -m "$module" train "$sha" --arm shortwork
 ```
 
 Verify uploaded bytes under `shortwork/$sha/`. Use the same Reno batch command with name `ih172-release28-shortwork-c988366c49c9` and arguments `train "$sha" --arm shortwork --run`. Start from the release at peak 2e-6 with 26 updates of 32 unpacked sequences at length 2,048. Require coordinator and four trainer successes, 26 finite losses and a verified step-25 export before scoring. Use the original practice prompts, settings and frozen comparison replies. Compare with both release and the higher peak fit. Require complete accounting, at least 244 correct, at most 40,700 generated and 30,704 reasoning tokens to advance.
+
+### 2026-12-29 The shorter reasoning checkpoint passed export checks
+
+The Reno coordinator and all four trainer tasks succeeded without failures or preemptions. Finelog recorded 26 finite losses in a single execution, from 0.483793 to 0.240444. All four workers finished saving before the shutdown connection warnings. The step-25 export matched the release architecture and tensor names. All 79 indexed shards were nonempty and totaled 268,315,593,568 bytes. The private manifest has SHA-256 `c229441727947094ffa4585965a77565663439c4707ba52a6596a9f15dbf302b`.
+
+Evaluate the shorter reasoning checkpoint in Reno at batch priority under the [frozen practice protocol](#2026-12-29-practice-protocol-before-seeing-candidate-grades). The 256 saved release replies and 256 higher peak replies matched their respective receipts. The preview verified 256 distinct requests with the pinned evaluation code, tokenizer revision and generation settings. Compare algebra reasoning tokens with 37,430 for the higher peak fit and report unmatched GSM8K markers relative to 16. Retain the release accuracy and token thresholds.
