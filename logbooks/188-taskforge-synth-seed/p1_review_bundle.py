@@ -25,7 +25,7 @@ SECRET = re.compile(
     r"(?i)(?:\b(?:sk-(?:or-v1-)?[a-z0-9_-]{16,}|AKIA[A-Z0-9]{16}|gh[opusr]_[a-z0-9]{20,}|"
     r"eyJ[a-z0-9_-]{12,}\.[a-z0-9_-]{12,}\.[a-z0-9_-]{12,})\b|"
     r"\b(?:authorization|x-api-key|[a-z_]*(?:api_key|secret_key|password|access_token|openrouter_api_key))"
-    r"\s*[:=]\s*[\"']?(?:bearer\s+)?[a-z0-9+/_.=-]{10,}|"
+    r"\s*[:=]\s*(?:[\"'][a-z0-9+/_.=-]{10,}[\"']|bearer\s+[a-z0-9+/_.=-]{10,})|"
     r"https?://[^/@\s]+:[^/@\s]+@|-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----)"
 )
 CHECKER_FIELDS = (

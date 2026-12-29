@@ -68,6 +68,36 @@ def checked_cohort(prefix: StoragePath):
     return seeds, flags, verdicts, l2, hashes
 
 
+def bound_controls(final_digest: str, controls: list[dict]) -> dict:
+    return {
+        "sha256": sha256(encoded([final_digest, controls])).hexdigest(),
+        "submission_sha256": final_digest,
+        "digest_verified": True,
+        "controls": controls,
+    }
+
+
+def verify_presentation(rows: list[dict]) -> None:
+    control_digests = {}
+    for row in rows:
+        if set(row["solver_visible_resources"]) != row["solver_files"].keys():
+            raise ValueError("An entry's solver files differ from its visible resource list")
+        difficulty = row["difficulty"]
+        if difficulty != {"missing": True} and not {"counterpart_pass_rate", "trials", "band"} <= difficulty.keys():
+            raise ValueError("An entry lacks its measured difficulty")
+        receipt = row["control_receipt"]
+        digest = receipt["submission_sha256"]
+        expected = bound_controls(digest, receipt["controls"])
+        if receipt != expected or control_digests.setdefault(receipt["sha256"], digest) != digest:
+            raise ValueError("A control receipt is not bound to its task version")
+        for path, contents in row["verifier_files"].items():
+            if path.endswith(".py"):
+                try:
+                    compile(contents, path, "exec")
+                except SyntaxError as error:
+                    raise ValueError("A scrubbed Python verifier is not compilable") from error
+
+
 def selections(p1: StoragePath, additional: list[StoragePath]):
     physics = p1 / "physics-repair-v1/pre-release"
     physics_rows = [
@@ -144,7 +174,10 @@ def render(args):
             row, cut = review_entry(blinded_id, entry, args.pins)
             files = resource_maps(piece, row, entry, args.pins)
             for field, values in files.items():
-                row[field] = {name: clip(text, FILE_LIMIT)[0] for name, text in values.items()}
+                row[field] = {
+                    name: text if field == "verifier_files" and name.endswith(".py") else clip(text, FILE_LIMIT)[0]
+                    for name, text in values.items()
+                }
                 cut |= any(len(text.encode()) > FILE_LIMIT for text in values.values())
             row["reference_basis"] = "recorded_oracle_or_grader_reference"
             if row["reference_answer"] is None:
@@ -158,11 +191,24 @@ def render(args):
                     row["reference_files"][scrub(resource.path)] = value
                     cut |= file_cut
             row["evidence_truncated"] = cut
-            row["control_receipt"] = {
-                "sha256": sha256(encoded(controls)).hexdigest(),
-                "digest_verified": True,
-                "controls": controls,
-            }
+            row["control_receipt"] = bound_controls(entry["final_digest"], controls)
+            difficulty = piece.difficulty or piece.evidence[-1].difficulty
+            row["difficulty"] = (
+                {"missing": True}
+                if difficulty is None
+                else {
+                    "counterpart_pass_rate": difficulty.counterpart_pass_rate,
+                    "trials": difficulty.measured_trials,
+                    "band": difficulty.band.name,
+                }
+            )
+            row["solver_files"] = {}
+            resources = piece.submission.task.resources
+            for resource in (*resources.all, *resources.worker):
+                value, file_cut = clip(resource_text(resource), FILE_LIMIT)
+                row["solver_files"][scrub(resource.path)] = value
+                cut |= file_cut
+            row["evidence_truncated"] = cut
             row["holdout_receipt"] = {
                 "l1_flag": path in flags,
                 "l2_verdict": verdicts[path]["verdict"],
@@ -181,6 +227,7 @@ def render(args):
             rows.append(row)
             dispositions[cohort] += 1
     rows.sort(key=lambda row: (row["family"], row["blinded_id"]))
+    verify_presentation(rows)
     payload = encoded(rows)
     counts = Counter(row["family"] for row in rows)
     if any(counts[family] < count for family, count in EXPECTED.items()) or (not args.additional and counts != EXPECTED):
@@ -209,6 +256,10 @@ def render(args):
             "truncated": sum(row["evidence_truncated"] for row in rows),
             "l1_flags": sum(row["holdout_receipt"]["l1_flag"] for row in rows),
             "l2": Counter(row["holdout_receipt"]["l2_verdict"] for row in rows),
+            "difficulty_by_family": {
+                family: Counter(row["difficulty"].get("band", "UNMEASURED") for row in rows if row["family"] == family)
+                for family in counts
+            },
         },
     )
 

@@ -26,9 +26,9 @@ FILE_LIMIT = 20_000
 REQUESTED_FAMILIES = ("tb2", "ot-tblite", "imo-answerbench", "imo-proofbench")
 RICARDO = re.compile(r"(?:ricdomolm|ricardo|deepseek[-_]synthetic)", re.I)
 QUOTED_SECRET = re.compile(
-    r"""(?ix)(?:["'](?:authorization|x-api-key|[a-z_]*(?:api_key|secret_key|"""
-    r"""password|access_token|client_secret|private_key))["']|"""
-    r"""\b(?:[a-z_]*(?:client_secret|private_key))\b)\s*[:=]\s*["'][^"'\r\n]+["']"""
+    r"""(?ix)(?P<assignment>\b(?:authorization|x-api-key|[a-z_]*(?:api_key|secret_key|"""
+    r"""password|access_token|client_secret|private_key))["']?\s*[:=]\s*)"""
+    r"""(?P<quote>["'])(?!\[credential\ removed\])[^"'\r\n]+(?P=quote)"""
 )
 PRIVATE_FILE = re.compile(r"(?:^\.env(?:\.|$)|^\.netrc$|^id_(?:rsa|ed25519)(?:$|\.key)|^credentials(?:\.|$))", re.I)
 
@@ -43,7 +43,8 @@ def resource_text(resource):
         return f"(binary, {len(raw)} bytes)"
     if "\0" in text:
         return f"(binary, {len(raw)} bytes)"
-    return scrub(QUOTED_SECRET.sub("[credential removed]", text))
+    text = QUOTED_SECRET.sub(r"\g<assignment>\g<quote>[credential removed]\g<quote>", text)
+    return scrub(text)
 
 
 def file_map(resources, expected_names):
