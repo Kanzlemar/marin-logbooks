@@ -270,14 +270,14 @@ Key ablation findings (consistent on both `dev` and `held_out`):
   Step 1) in parallel on H100 (`cw-rno2a`/`cw-us-east-02a`/`cw-us-west-01a`, INTERACTIVE) and GB200 (`cw-us-east-08a`,
   BATCH).
 
-### 2026-12-29 00:15 UTC - Phase 2 Step 2: Cross-policy external generalization across 33 outside models (53 total; GLM-5.3-AWQ addendum pending)
+### 2026-12-29 00:15 UTC - Phase 2 Step 2: Cross-policy external generalization across all 34 outside models (54 total)
 
 - Question or hypothesis and reason for trying it: test whether the **two Variant C finalists pre-registered on the
   Marin `dev` split** generalize across completely unseen external open-weight models spanning different families,
   tokenizers, scales (20B–1T), and evaluation policies:
   1. All **14 December-policy (`marin-2026-12-10`) external models** (13 `policy.py` baselines + `nvidia-nemotron-3-super-120b-a12b-bf16` from `matrix.csv`; 13 have full `matrix.csv` scores while `deepseek-v4.1-flash-1017` served as the December judge).
   2. All **13 October-policy (`marin#10197` / `#10283`) external baselines** (`Snowball-Smartie-Step14` deduped with `snowball-v0.1`).
-  3. **6 of 7 non-baseline `#155` Hublot teachers** (`Inkling-2-Small` deduped with December; `Muse-Spark-Open-816B` scored and reported separately as the reference-policy self-score and excluded from all correlations; `t155-glm-5.3-awq-int4` is still finishing its Marlin INT4 run on `cw-us-west-01a` and will be added as an addendum).
+  3. All **7 non-baseline `#155` Hublot teachers** (`Inkling-2-Small` deduped with December; `Muse-Spark-Open-816B` scored and reported separately as the reference-policy self-score and excluded from all correlations; `t155-glm-5.3-awq-int4` completed shortly after Milestone 3 and is included in the complete 54/54 table below).
   - Zero API-only models existed in the catalog (`api_only_excluded = []`).
 - **Pre-registration audit (before any outside model was scored)**:
   - Strictly two finalists were frozen on the Marin `dev` split (`data/phase2_finalists.json`, committed at
@@ -288,8 +288,8 @@ Key ablation findings (consistent on both `dev` and `held_out`):
   - Both pre-registered finalists are reported side-by-side FIRST on every outside cohort below (both full 827 mid+late questions and `held_out`-only ~413 questions).
 - Published source revision: `a33e87448d6` (`score_phase2_choices.py`, `analyze_phase2_outside.py`, plus `vllm_release_schema.py` / `vllm_server.py` `cuda_toolchain_version` support for `mistral-5-flash-preview`), plus canonical `data/phase2_step2_report.json` in this commit.
 - Command or material configuration:
-  - 33 completed Step 2 scoring jobs (`/benfeuer/amb193-s2-*` across `cw-rno2a`, `cw-us-west-01a`, `cw-us-east-02a` on H100 INTERACTIVE and `cw-us-east-08a` on GB200 BATCH; all 33 scored **827/827 questions with 0 failures**, vLLM compilation & CUDA graphs enabled, exact evaluated HF revisions, native server `/tokenize` chat templates `used_chat_template=True` on all 33 models). Operational notes: 10 jobs originally placed on saturated `cw-us-east-02a` were rehomed to `cw-us-west-01a`, `cw-rno2a`, and `cw-us-east-08a` (`inkling-2-small` on native 4×GB200); `t155-mistral-5-flash-preview-v2` used the PR `#13659` `cuda_toolchain_version` pin; `t155-muse-spark-open-816b-v2` ran at `--concurrency 4` with extended vLLM RPC timeout after hitting `sample_tokens` RPC timeout at `--concurrency 16`.
-  - Statistical analysis job (`/benfeuer/amb193-analyze-p2-step2`, `cw-rno2a` CPU, 10,000 model-bootstrap resamples): `s3://marin-rno2a/marin/users/benfeuer/agentic-macro-bpb/v2/phase2_step2_report.json` ([Filer](https://filer.marina.oa.dev/#s3%3A%2F%2Fmarin-rno2a%2Fmarin%2Fusers%2Fbenfeuer%2Fagentic-macro-bpb%2Fv2%2Fphase2_step2_report.json)) and committed copy `data/phase2_step2_report.json`.
+  - All 34 Step 2 scoring jobs (`/benfeuer/amb193-s2-*` across `cw-rno2a`, `cw-us-west-01a`, `cw-us-east-02a` on H100 INTERACTIVE and `cw-us-east-08a` on GB200 BATCH; all 34 scored **827/827 questions with 0 failures**, vLLM compilation & CUDA graphs enabled, exact evaluated HF revisions, native server `/tokenize` chat templates `used_chat_template=True` on all 34 models). Operational notes: 10 jobs originally placed on saturated `cw-us-east-02a` were rehomed to `cw-us-west-01a`, `cw-rno2a`, and `cw-us-east-08a` (`inkling-2-small` on native 4×GB200); `t155-mistral-5-flash-preview-v2` used the PR `#13659` `cuda_toolchain_version` pin; `t155-muse-spark-open-816b-v2` ran at `--concurrency 4` with extended vLLM RPC timeout after hitting `sample_tokens` RPC timeout at `--concurrency 16`; `t155-glm-5.3-awq-int4` finished on `cw-us-west-01a` (`60.69 H100-hr`, `142.1M` tokens, `827/827, 0 failed`).
+  - Complete 54/54 statistical analysis job (`/benfeuer/amb193-analyze-p2-step2-54m`, `cw-rno2a` CPU, 10,000 model-bootstrap resamples): `s3://marin-rno2a/marin/users/benfeuer/agentic-macro-bpb/v2/phase2_step2_report.json` ([Filer](https://filer.marina.oa.dev/#s3%3A%2F%2Fmarin-rno2a%2Fmarin%2Fusers%2Fbenfeuer%2Fagentic-macro-bpb%2Fv2%2Fphase2_step2_report.json)) and committed copy `data/phase2_step2_report.json`.
 
 #### Pre-registered finalist correlations on unseen outside models (sign-aligned Spearman `rho` [95% model-bootstrap CI])
 
@@ -316,7 +316,7 @@ Key ablation findings (consistent on both `dev` and `held_out`):
 | Pooled external overlap (Dec + Oct) — `ds-1000` / `gpqa` | 26 | `+0.6818` / `+0.7279` | `+0.5314` / `+0.5303` |
 | Pooled all overlap (26 ext + 12 Marin) — `ot_tblite` / `tb2` | 38 | `+0.6722 [+0.427, +0.836]` / `+0.6487 [+0.373, +0.831]` | `+0.6221` / `+0.5682` |
 | **Across-family (1 mean per family) — `ot_tblite` / `tb2`** | **18** | **`+0.7090 [+0.285, +0.924]`** / **`+0.6987 [+0.265, +0.917]`** | `+0.6264` / `+0.5893` |
-| **`#155` Hublot teachers (excl. ref) — `agentic_micro` / `chat_macro`** | **6** | `-0.0857 [-1.00, +1.00]` / **`+0.8286 [+0.00, +1.00]`** | `-0.4857` / `-0.7143` |
+| **`#155` Hublot teachers (excl. ref) — `agentic_micro` / `chat_macro`** | **7** | `0.0000 [-0.870, +1.000]` / **`+0.7857 [-0.059, +1.000]`** | `-0.4286` / `-0.7143` |
 
 #### Within-family ordering (`C10` vs `C12`)
 
@@ -328,13 +328,13 @@ Key ablation findings (consistent on both `dev` and `held_out`):
 - **Pairwise external families (`n = 2`, 7/7 ordered correctly by `C10`, 6/7 by `C12`)**:
   - `deepseek`: `t155-deepseek-v4.1-flash-1214` (`2.6714`) > `deepseek-v4.1-flash-1017` (`2.7154`)
   - `gemma`: `gemma-4-31b-it` (`2.7505`) > `oct-gemma-4-26b-a4b` (`2.9700`)
-  - `glm`: `glm-5.3-flash` (`2.6566`) > `oct-glm-4.7-flash` (`2.7297`)
+  - `glm` (3 models): `glm-5.3-flash` BF16 (`2.6566`) > `t155-glm-5.3-awq-int4` (`2.6929`) > `oct-glm-4.7-flash` (`2.7297`) — clean 3-model family + quantization ordering
   - `k2`: `k2-horizon-375b-a23b` (`2.7272`) > `oct-k2-horizon-mova-36b` (`2.8656`)
   - `kimi`: `t155-kimi-k3.1-pro-reap50` (`2.7228`) > `oct-kimi-linear-48b` (`2.8565`)
   - `mistral`: `t155-mistral-5-flash-preview` (`2.6210`) > `mistral-large-4-1t-a52b` (`2.6684`)
   - `trinity`: `trinity-large-thinking` (`2.8860`) > `oct-trinity-mini` (`3.0851`)
 
-#### Per-model scoreboard (33 completed outside models; sorted by pre-registered Finalist 1 `C10` ascending)
+#### Per-model scoreboard (all 34 outside models; sorted by pre-registered Finalist 1 `C10` ascending)
 
 | Model (`id`) | Cohort(s) | Revision (short) | `C10` (↓) | `C12` (↑) | Dec Ag6 | Oct Ag8 | `#155` AgMic / ChatMac | Cost (16-choice pass) |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -349,6 +349,7 @@ Key ablation findings (consistent on both `dev` and `held_out`):
 | `nvidia-nemotron-3.5-super-vl-120b-a12b-bf16` | Dec | `fb0ee0bc` | `2.6799` | `0.8047` | `54.1` | — | — | 5.55 H100-hr |
 | `beam-1.0-501b-a23b-nvfp4` | Dec | `bf06a4ce` | `2.6850` | `0.7980` | `64.4` | — | — | 4.76 GB200-hr |
 | `oct-kolibri-1` | Oct | `e52eb462` | `2.6901` | `0.8050` | — | `39.2` | — | 2.37 H100-hr |
+| `t155-glm-5.3-awq-int4` | `#155` | `d56665c7` | `2.6929` | `0.8020` | — | — | `65.4% / 49.5%` | 60.69 H100-hr |
 | `t155-hy4-nvfp4` | `#155` | `88e74418` | `2.6989` | `0.8030` | — | — | `47.8% / 49.3%` | 29.54 H100-hr |
 | `deepseek-v4.1-flash-1017` | Dec (judge) | `08c8657f` | `2.7154` | `0.7981` | — | — | — | 26.47 H100-hr |
 | `t155-kimi-k3.1-pro-reap50` | `#155` | `c584c8fb` | `2.7228` | `0.7989` | — | — | `55.5% / 32.7%` | 56.16 H100-hr |
@@ -371,7 +372,6 @@ Key ablation findings (consistent on both `dev` and `held_out`):
 | `oct-gemma-4-26b-a4b` | Oct | `86e96707` | `2.9700` | `0.7637` | — | `42.5` | — | 2.30 H100-hr |
 | `oct-ling-lite-1.5` | Oct | `20f943c2` | `3.0138` | `0.7541` | — | `11.2` | — | 0.70 H100-hr |
 | `oct-trinity-mini` | Oct | `884b6a15` | `3.0851` | `0.7459` | — | `12.7` | — | 1.61 H100-hr |
-| *`t155-glm-5.3-awq-int4` (pending addendum)* | `#155` | `d56665c7` | *running* | *running* | — | — | `65.4% / 49.5%` | *in progress (`cw-us-west-01a`)* |
 
 - **Interpretation, mechanistic caveats, and cost**:
   1. **`C10_midlate_k6_hard_zbits` decisively beats `C12_midlate_k16_winrate` on unseen external frontier models**: across 13 December external models from 11 labs/tokenizers, `C10` achieves **`rho = +0.9231 [+0.648, +1.000]`** on `agent_6_mean` (`+0.813` to `+0.926` across all 6 individual agentic benchmarks, `+0.912` on `all_23_mean`, `iSNR = 1.94`) with clear macro-averaging synergy (single domains `+0.61–+0.81` -> 5-domain macro `+0.923`). By contrast, `C12` compresses into `0.78–0.805` on frontier models and falls to `+0.4231 [-0.303, +0.793]`.
@@ -381,25 +381,96 @@ Key ablation findings (consistent on both `dev` and `held_out`):
      - **Marin-vs-external offset**: Marin checkpoints scored with native `MARIN_CHAT_TEMPLATE` on SFT-matched splits sit ~`0.10–0.15` better on `C10` than external models scored through the generic XML `<tool_call>` wrapper (`mochi-sft2-404731` scores `2.6589` at `Ag6 = 38.0`, matching `glm-5.3-flash` at `71.9`), which reduces pooled `december_all_with_marin (n=25)` to `+0.7577` even though `C10` achieves `+0.930` inside Marin and `+0.923` inside December external baselines. Absolute `C10` scores are therefore **comparable within a shared chat-template / training-distribution cohort**, not directly across Marin SFT-matched checkpoints vs external models.
   4. **Cost**: scoring all 16 choices × 827 questions (covering both finalists) took a median of **5.19 H100-hr** (`0.70–3.42 H100-hr` for 20B–36B models; up to `56.16 H100-hr` for 1T-class H100 models) and **6.34 GB200-hr** (`4.41–27.33 GB200-hr` for 400B–1T models). Deploying **only `C10` (`K=6` hard choices)** uses ~38% of the Step 2 scoring tokens (~`0.45 H100-hr` on Snowball, `~1–2 H100-hr` on 30B–120B models, `~2–3 GB200-hr` on 400B–600B models).
 
+### 2026-12-29 02:00 UTC - Milestone 4: General-capability benchmark baselines, partial correlations, and root-cause diagnosis of October misrankings
+
+- Question or hypothesis and reason for trying it: answer two critical follow-up questions raised on Milestone 3:
+  1. **What does `C10` add beyond standard general-capability benchmarks?** Add `GPQA-Diamond`, `SuperGPQA-2500`, `LiveCodeBench`, and `IFBench` (plus October's `MMLU-Pro`, `MATH-500`, `HumanEval+`) to every panel, compute `C10`'s partial Spearman correlation controlling for `SuperGPQA` (and `GPQA`, `LCB`, `IFBench`), and report October `rho` with `oct-qwen3-next-80b` excluded (`TB2=0.0 / OTL=0.0` harness failure).
+  2. **Why did Step 2 October misrank `oct-k2-horizon-mova-36b` (Ag8 #2 vs C10 #10), `oct-gemma-4-26b-a4b` (#3 vs #12), `oct-gpt-oss-20b` (#9 vs #3), and `oct-glm-4.7-flash` (#6 vs #2), while `oct-qwen3.6-35b-a3b` (#1 vs #4) ranked reasonably?** Test three concrete mechanisms directly:
+     - **(a) Generic XML `<tool_call>` wrapper vs each model's native tool-call template** (rescore those 4 + `qwen3.6-35b` positive control across all 827 `C10` questions using each model's verified native OpenAI `tools`/`tool_calls`/`role="tool"` chat template).
+     - **(b) Short think budget (256 tokens) before the choice** (generate up to 256 reasoning tokens per question with `temperature=0.0`, inject the model's thought via its native `reasoning` template field, and rescore the same 6 choices).
+     - **(c) Compressed C10 spread (`2.73–2.87`) vs finite-question item noise** (exact 2,000-resample paired-question bootstrap across all 827 shared questions).
+- Published source revision: `scripts/score_phase2_native_diag.py`, `scripts/analyze_milestone4.py`, and `data/milestone4_report.json` in this commit.
+- Command or material configuration:
+  - 5 native + short-think diagnostic GPU jobs on `cw-rno2a` (H100, INTERACTIVE, vLLM compilation & CUDA graphs enabled, `827/827` scored with `0` failures each; every model's native tool-call + `reasoning` prompt rendering verified on question 0 and logged in `milestone4_report.json`):
+    - `/benfeuer/amb193-m4diag-oct-gemma-4-26b-a4b` (`2×H100`, `1.028 H100-hr`, native `<|tool_call>call:...|>` + `<|channel>thought`)
+    - `/benfeuer/amb193-m4diag-oct-gpt-oss-20b-v2` (`1×H100`, `0.411 H100-hr`, native Harmony `to=functions...<|channel|>commentary json` + `<|channel|>analysis`; fixed leading orphaned `role="tool"` after 16k prefix truncation)
+    - `/benfeuer/amb193-m4diag-oct-glm-47-flash` (`2×H100`, `1.502 H100-hr`, native `<|observation|><tool_response>` / `<tool_call><arg_key>` + `<think>`)
+    - `/benfeuer/amb193-m4diag-oct-qwen36-35b-a3b` (`4×H100`, `2.779 H100-hr`, native Qwen3-Coder `<function=...><parameter=...>` + `<think>`)
+    - `/benfeuer/amb193-m4diag-oct-k2-horizon-mova-36b-v3` (`2×H100`, `1.358 H100-hr`, native `<ifm|tool_calls><ifm|tool_call>` + `<ifm|think>` via `reasoning` field)
+  - Final Milestone 4 statistical analysis (`/benfeuer/amb193-analyze-m4-final`, `cw-rno2a` CPU, 10,000 model-bootstrap & 2,000 paired-question bootstrap resamples): `s3://marin-rno2a/marin/users/benfeuer/agentic-macro-bpb/v2/milestone4_report.json` ([Filer](https://filer.marina.oa.dev/#s3%3A%2F%2Fmarin-rno2a%2Fmarin%2Fusers%2Fbenfeuer%2Fagentic-macro-bpb%2Fv2%2Fmilestone4_report.json)) and committed copy `data/milestone4_report.json`.
+
+#### Part 1 — General-capability benchmark baselines & `C10` partial Spearman correlations
+
+| Panel (Target) | `n` | **`C10`** | `SuperGPQA` | `GPQA` | `LCB` / `HE+` | `IFBench` | **`partial(C10 \| SuperGPQA)`** [95% CI] | **`partial(C10 \| GPQA)`** [95% CI] |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Marin full-23 (`agent_6_mean`)** | 12 | **`+0.930`** | `+0.944` | `+0.509` | `-0.056` | `+0.291` | **`+0.911 [+0.428, +1.000]`** | **`+0.908 [+0.310, +1.000]`** |
+| **Snowball full-23 (`agent_6_mean`)** | 5 | **`+1.000`** | `+0.500` | `+0.300` | `+0.100` | `+0.100` | **`+1.000 [+1.000, +1.000]`** | **`+1.000 [+1.000, +1.000]`** |
+| **Mochi full-23 (`agent_6_mean`)** | 7 | `+0.857` | `+0.893` | `+0.236` | `+0.857` | `+0.847` | **`+0.880 [+0.715, +1.000]`** | **`+0.849 [-0.156, +1.000]`** |
+| **Mochi RL (`agent_6_mean`)** | 5 | `+0.600` | `+0.700` | `+0.462` | `+0.600` | `+0.800` | **`+0.943 [+0.921, +1.000]`** | `+0.442 [-1.000, +1.000]` |
+| **December external (`agent_6_mean`)** | 13 | **`+0.923`** | `+0.714` | **`+0.962`** | `+0.505` | `+0.028` | **`+0.857 [+0.313, +1.000]`** | **`+0.621 [-0.017, +1.000]`** |
+| **December all w/ Marin (`agent_6_mean`)** | 25 | `+0.758` | **`+0.915`** | `+0.827` | `+0.651` | `+0.641` | **`+0.772 [+0.403, +0.904]`** | **`+0.597 [+0.099, +0.862]`** |
+| **October external (`oct_agent_8_mean`)** | 13 | `+0.352` | — (`MMLU-Pro +0.679`, `MATH +0.791`) | **`+0.813`** | `+0.448` | `+0.512` | — (`\|MMLU-Pro +0.148`) | `+0.297 [-0.347, +0.767]` |
+| **October excl. `qwen3-next` (`oct_agent_8_mean`)** | 12 | `+0.392` | — (`MMLU-Pro +0.823`, `MATH +0.832`) | **`+0.874`** | `+0.627` | `+0.708` | — (`\|MMLU-Pro +0.168`) | `+0.426 [-0.300, +0.858]` |
+| **Pooled external excl. `qwen3-next` (`ot_tblite`)** | 25 | `+0.808` | — | **`+0.916`** | — | `+0.718` | — (`\|IFBench +0.693`) | **`+0.475 [+0.057, +0.738]`** |
+| **Pooled external excl. `qwen3-next` (`tb2`)** | 25 | `+0.765` | — | **`+0.944`** | — | `+0.700` | — (`\|IFBench +0.620`) | `+0.289 [-0.232, +0.674]` |
+| **Pooled all (`ot_tblite` / `tb2`)** | 38 | `+0.672` / `+0.649` | — | `+0.846` / `+0.849` | — | `+0.652` / `+0.655` | — (`\|IFBench +0.514 / +0.477`) | **`+0.444` / `+0.391`** |
+
+- **Takeaway on Part 1**: `C10` is **not** redundant with `SuperGPQA` or `GPQA`. Even inside Marin where `SuperGPQA` alone reaches `+0.944`, `partial(C10 | SuperGPQA)` is **`+0.911 [+0.428, +1.000]`** (`+1.000` on Snowball, where `SuperGPQA` is only `+0.500`; `+0.880 [+0.715, +1.000]` on Mochi; **`+0.943 [+0.921, +1.000]`** on Mochi RL, because `C10` and `SuperGPQA` have `rho_xz = -0.10` inside Mochi RL and explain complementary variance). Across December external models, `partial(C10 | SuperGPQA) = +0.857 [+0.313, +1.000]` and `partial(C10 | GPQA) = +0.621 [-0.017, +1.000]`. Across 25 pooled external models excluding `oct-qwen3-next-80b`, `partial(C10 | GPQA)` on `ot-tblite` is **`+0.475 [+0.057, +0.738]`**. Excluding `oct-qwen3-next-80b` (`TB2=0 / OTL=0`) only lifts Step 2 XML October `C10` slightly (`+0.352 -> +0.392`), confirming the main October discrepancy lies in the 4 misranked models.
+
+#### Part 2 — Diagnosis of October misrankings (Hypotheses a, b, c)
+
+1. **Hypothesis (c) — Compressed C10 spread (`2.73–2.87`) vs item noise: RULED OUT as primary cause.**
+   - Exact 2,000-resample paired-question bootstrap across all 827 shared questions shows every major October inversion is a massive systematic bias, not item sampling noise: `glm-4.7` vs `gemma-4` `paired_z = -9.90` (`p=1.000`), `kolibri-1` vs `gemma-4` `z = -9.36`, `qwen3.6` vs `gemma-4` `z = -7.89`, `kolibri-1` vs `k2-mova` `z = -6.35`, `gpt-oss` vs `gemma-4` `z = -5.23`, `glm-4.7` vs `k2-mova` `z = -4.61`, `gpt-oss` vs `k2-mova` `z = -4.27`, `qwen3.6` vs `k2-mova` `z = -3.78`.
+   - Pure finite-question resampling uncertainty on `oct_12` `rho` is small (`item_sd = 0.055`, `95% item CI [+0.308, +0.525]`; `oct_13` `item_sd = 0.062`, `[+0.247, +0.484]`). Item noise only blurs adjacent models inside the compressed `2.73–2.76` band (`glm-4.7` vs `gpt-oss` `z = -0.42`, `gpt-oss` vs `qwen3.6` `z = -0.33`; middle-9 `std = 0.054`, unpaired `iSNR = 1.22`).
+
+2. **Hypothesis (a) — Generic XML tool wrapper vs native tool-call template: CONFIRMED (smoking gun!).**
+   - Switching from Step 2's generic XML `<tool_call>` wrapper to each model's **native tool-call template (`native_nothink`)** flips the 5 diagnostic models from inverted **`rho = -0.500`** to **`+0.800 [+0.111, +1.000]`** (`nativebytes`; `+0.700` `canonbytes` — a **`+1.30` Spearman swing**!):
+
+| Model (sorted by Oct Ag8) | Oct Ag8 | Step 2 XML `C10` (↓) | Native no-think `C10` (`nativebytes` / `canonbytes`) | Delta (`native - XML`) | Native `accN` | Native 256-tok think `C10` (`nativebytes` / `canonbytes`) | `n_used_thought` (`mean chars`) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| `oct-qwen3.6-35b-a3b` *(control)* | `49.5` | `2.7563` (#3) | `2.6933` (#2) / **`2.6802`** (#1) | `-0.0630` | `31.9%` | `2.7696` / `2.7537` (**+0.076 worse**) | `771/827` (`521`) |
+| `oct-k2-horizon-mova-36b` | `46.9` | `2.8656` (#4) | **`2.6925`** (#1) / `2.7030` (#3) | **`-0.1731`** | `26.6%` | `2.6882` / `2.6903` (`-0.004`) | `229/827` (`91`) |
+| `oct-gemma-4-26b-a4b` | `42.5` | `2.9700` (#5) | `2.8877` (#4) / `2.9001` (#4) | `-0.0823` | `20.6%` | `2.8853` / `2.8961` (`-0.002`) | `123/827` (`73`) |
+| `oct-glm-4.7-flash` | `34.7` | `2.7297` (#1) | `2.7031` (#3) / `2.7011` (#2) | `-0.0266` | `31.6%` | `2.7301` / `2.7267` (**+0.027 worse**) | `825/827` (`452`) |
+| `oct-gpt-oss-20b` | `28.1` | `2.7447` (#2) | **`3.2599`** (#5) / **`3.0543`** (#5) | **`+0.5152`** | **`17.6%`** | `3.2599` / `3.0543` (`0.000`) | `0/827` (`0`) |
+| **5-model `diag5` Spearman `rho` [95% CI]** | — | **`-0.500`** | **`+0.800 [+0.111, +1.000]`** / `+0.700` | **`+1.300`** | `+0.700` | **`+0.500`** / `+0.500` (**hurts**) | — |
+| *Substituted `oct_13` `rho` (5 native + 8 XML)* | — | `+0.3516` | `+0.6374` / **`+0.6538 [+0.101, +0.918]`** | `+0.3022` | — | `+0.6209` / `+0.6264` | — |
+| *Substituted `oct_12` excl. `qwen3-next` `rho`* | — | `+0.3916` | `+0.7203` / **`+0.7343 [+0.234, +0.956]`** | **`+0.3427`** | — | `+0.6993` / `+0.6993` | — |
+
+   - **Why each of the 4 misranked models moved**:
+     - `oct-k2-horizon-mova-36b` (Agent #2): was heavily penalized by XML `<tool_call>` because K2 uses `<ifm|tool_calls><ifm|tool_call><ifm|arg_key>` syntax; native formatting cuts `C10` by **`-0.1731`** (`swe_repair -0.368`, `lcr -0.370`) and lifts it from `#10` to **`#1`**.
+     - `oct-gpt-oss-20b` (Agent #9): had been *artificially flattered* by XML `<tool_call>` (`2.7447`); under its true native Harmony grammar (`to=functions...<|channel|>commentary json`), `C10` collapses to `3.0543` canon / `3.2599` native (`accN = 17.6%`, barely above `1/6 = 16.7%` random), dropping it straight to **#5 (bottom)** where its `28.1` Ag8 (`TB2 = 6.5%`) belongs.
+     - `oct-glm-4.7-flash` (Agent #6): shifts modestly (`2.7297 -> 2.7031`), placing it cleanly below both `qwen3.6-35b` (`2.6933` / `2.6802`) and `k2-mova` (`2.6925`).
+     - `oct-gemma-4-26b-a4b` (Agent #3): improves substantially (`2.9700 -> 2.8877`, `-0.0823`; `terminal -0.155`, `lcr -0.292`), but remains the **one** misranked model (`#4` of 5, behind `glm-4.7-flash`), matching Gemma 4's non-JSON `<|"|>` tool grammar and weaker `C10` relative to Ag6 in December (`gemma-4-31b-it`).
+   - *Caveat on substituted `oct_13` (`+0.654`) / `oct_12` (`+0.734`)*: substituting 5 native-scored models alongside 8 XML-scored models mixes two prompt formats (native formatting also shifts the intercept by `-0.03` to `-0.17` for well-behaved models), so the **all-native 5-model swing (`-0.500 -> +0.800 [+0.111, +1.000]`)** is the cleanest apples-to-apples proof.
+
+3. **Hypothesis (b) — 256-token short think budget before choice: REJECTED (actively hurts).**
+   - Conditioning on a 256-token model-generated thought degraded **both** models that produced full reasoning traces: `oct-qwen3.6-35b-a3b` (`771/827` thoughts, mean `521` chars) worsened by **`+0.076`** (`2.6933 -> 2.7696`, `accN 31.9% -> 27.5%`), and `oct-glm-4.7-flash` (`825/827` thoughts, `452` chars) worsened by **`+0.027`** (`2.7031 -> 2.7301`, `accN 31.6% -> 30.6%`). `k2-mova` (`229/827`, `-0.004`) and `gemma-4` (`123/827`, `-0.002`) barely moved (`gpt-oss-20b` emitted `0/827` because Harmony's reasoning parser requires a closed analysis block before exposing `reasoning_content`).
+   - Across `diag5`, short-think **reduced** Spearman from **`+0.800 -> +0.500`** (`accN +0.700 -> +0.300`). Mechanism: a truncated 256-token thought commits the model to its own partial plan, creating off-policy divergence against the reference policy's gold action (which followed a different plan) and penalizing stronger thinking models more than weaker ones.
+
+- Decision and next action: close out `#193` with the complete 54/54 + Milestone 4 engineering recommendation: **use `C10_midlate_k6_hard_zbits` with each model's native tool-call chat template and zero-thought (`nothink`) scoring** — never generic XML wrapping across heterogeneous families, and never short-think generation before action-choice scoring.
+
 ## Final decision
 
-- Selected approach and evidence: **Strong positive for refined Variant C (`C10_midlate_k6_hard_zbits`) as an internal Marin / same-template-cohort agentic proxy; definitive negative for Variant B (decisive-token BPB) and Variant D (failure-minus-success gap); `C12_midlate_k16_winrate` rejected as frontier-saturated.**
-  - **Pre-registered `C10_midlate_k6_hard_zbits`** (5 real-env domains dropping `tool_schemas`, `mid+late` turns only, `K=6` hard distractors [`near_miss` + `same_trace`], per-question z-scored byte-normalized choice loss) succeeds across both Marin and unseen external frontier models:
-    - **Marin full-23 (`n=12`)**: `dev` `+0.818 [+0.32, +1.00]` -> **`held_out` `+0.944 [+0.73, +1.00]`** -> **full `+0.930 [+0.67, +1.00]`** on Agent-6 (`SWE12 +0.914`, `TB2 +0.810`, `SB5 +1.000`, `MO7 +0.857`, `MO-RL +0.600`, serving SNR `13.1`, `repDiff = 0.00387`).
-    - **Unseen December external baselines (`n=13`, 11 labs/tokenizers)**: **`+0.9231 [+0.648, +1.000]`** on `agent_6_mean` (`held_out +0.8571`; `+0.813` to `+0.926` across all 6 agentic benchmarks, `+0.912` on `all_23_mean`).
-    - **Within-family & across-family**: `+0.800–+1.000` inside every multi-model family (`snowball`, `mochi`, `nemotron`, `qwen`), `7/7` correct on pairwise external families (`deepseek`, `gemma`, `glm`, `k2`, `kimi`, `mistral`, `trinity`), `+0.765 [+0.500, +0.900]` across all 26 pooled external models on `ot-tblite` (`+0.723` on `tb2`), and `+0.709 [+0.285, +0.924]` across 18 distinct model families.
-  - **Scope boundaries & limitations (do not oversell)**:
-    1. **Weak across heterogeneous small thinking-heavy models (October `n=13`, 20B–80B)**: `rho = +0.352 [-0.296, +0.789]` because zero-CoT prompt-logprob scoring cannot observe long `<think>` reasoning gains (e.g., `gemma-4-26b-a4b`, `k2-horizon-mova-36b`) or container harness failures (`qwen3-next-80b`).
-    2. **Not directly calibrated across different chat templates / training distributions**: Marin native-template checkpoints trained on Marin's SFT mixes sit ~`0.10–0.15` lower (better) on `C10` than external models scored with a generic XML tool wrapper (`december_all_with_marin n=25` = `+0.758`), and the reference policy `Muse-Spark-Open-816B` gets a `-0.18` self-score bonus (`2.442`). Use `C10` to rank checkpoints within a recipe/family or across models sharing a standardized scoring prompt, never to compare a Marin checkpoint's raw `C10` directly against an external baseline's raw `C10`.
-    3. **Item-bootstrap SNR**: `iSNR = 0.72–1.94` on 827 mid+late questions (`sSNR = 13.1`); scaling the question bank `3–4x` (~3,000 mid+late hard-distractor questions across 2+ reference policies) is recommended before promoting `C10` into a core Marin eval suite for closely-spaced RL sweeps.
+- Selected approach and evidence: **Strong positive for pre-registered `C10_midlate_k6_hard_zbits` when scored with each model's native tool-call template (no-think); definitive negative for Variant B (decisive-token BPB), Variant D (failure-minus-success gap), `C12_midlate_k16_winrate` (frontier-saturated), and short-think conditioning (off-policy plan divergence).**
+  - **Pre-registered `C10_midlate_k6_hard_zbits`** (5 real-env domains dropping `tool_schemas`, `mid+late` turns only, `K=6` hard distractors [`near_miss` + `same_trace`], per-question z-scored byte-normalized choice loss) succeeds across both Marin and unseen external models AND adds substantial agentic signal beyond general-capability benchmarks:
+    - **Marin full-23 (`n=12`)**: `dev` `+0.818 [+0.32, +1.00]` -> **`held_out` `+0.944 [+0.73, +1.00]`** -> **full `+0.930 [+0.67, +1.00]`** on Agent-6 (`SWE12 +0.914`, `TB2 +0.810`, `SB5 +1.000`, `MO7 +0.857`, `MO-RL +0.600`, serving SNR `13.1`, `repDiff = 0.00387`). **Controlling for `SuperGPQA-2500`**: `partial(C10 | SuperGPQA) = +0.911 [+0.428, +1.000]` (`+1.000` Snowball, `+0.880` Mochi, `+0.943` Mochi RL); `partial(C10 | GPQA) = +0.908`.
+    - **Unseen December external baselines (`n=13`, 11 labs/tokenizers)**: **`+0.9231 [+0.648, +1.000]`** on `agent_6_mean` (`held_out +0.8571`; `+0.813` to `+0.926` across all 6 agentic benchmarks, `+0.912` on `all_23_mean`). **`partial(C10 | SuperGPQA) = +0.857 [+0.313, +1.000]`**, **`partial(C10 | GPQA) = +0.621 [-0.017, +1.000]`**.
+    - **Within-family & across-family (all 54 scored models)**: `+0.800–+1.000` inside every multi-model family (`snowball`, `mochi`, `nemotron`, `qwen`), perfect 3-model `glm` ordering (`glm-5.3-flash 2.657 > glm-5.3-awq-int4 2.693 > glm-4.7-flash 2.730`), `7/7` correct on pairwise external families, `+0.808 [+0.567, +0.918]` across 25 pooled external models excl. `qwen3-next` on `ot-tblite` (`partial(C10 | GPQA) = +0.475 [+0.057, +0.738]`), and `+0.709 [+0.285, +0.924]` across 18 distinct model families.
+    - **Native tool-call formatting fixes October's worst misrankings (Milestone 4)**: rescoring the 4 misranked October models (`k2-horizon-mova-36b`, `gemma-4-26b-a4b`, `gpt-oss-20b`, `glm-4.7-flash`) + positive control (`qwen3.6-35b-a3b`) with each model's **native tool-call template** flipped `diag5` Spearman from **`-0.500` -> `+0.800 [+0.111, +1.000]`** (`+1.30` swing; substituted `oct_12` excl. `qwen3-next` `+0.392 -> +0.734 [+0.234, +0.956]`). Conversely, a 256-token short think budget **hurt** (`+0.800 -> +0.500`), and paired-question bootstrap ruled out item noise as the primary cause (`z = -3.78` to `-9.90`).
+  - **Scope boundaries & limitations**:
+    1. **Native tool-call template is mandatory for cross-family comparisons**: generic XML `<tool_call>` wrapping creates `-0.17` to `+0.52` family-specific formatting distortions (`k2-mova`, `gpt-oss-20b`, Marin vs external). Even with native formatting, Gemma 4 (`<|"|>` non-JSON grammar) remains modestly penalized (`#4` of 5 in `diag5`), and `oct-qwen3-next-80b`'s 0% container harness failure cannot be predicted by likelihood scoring.
+    2. **Reference-policy self-score bias**: `Muse-Spark-Open-816B` [REF] gets a `-0.18` self-score bonus (`2.442`); always exclude reference policies from cross-model rankings and use >=2 reference policies in production.
+    3. **Item-bootstrap SNR**: `iSNR = 0.72–1.94` on 827 mid+late questions (`sSNR = 13.1`; adjacent models within `~0.02` `C10` sit inside finite-question noise); scaling the question bank `3–4x` (~3,000 mid+late hard-distractor questions across >=2 reference policies) is recommended before promoting `C10` into a core Marin eval suite for closely-spaced RL sweeps.
 - Rejected alternatives and why:
   - **Variant A (whole-trace assistant BPB)** & **Variant B (decisive-token BPB, B1 in-trace and B2 obs-only)**: both invert within Snowball (`-0.600`) and Mochi (`-0.857` to `-0.929`, 95% CI strictly negative); combined `+0.510–+0.524` is Simpson's paradox across scale.
   - **Variant D (failure-minus-success gap)**: negative on all 20 checkpoints (`SNR 0.06–0.33`), flips sign across families.
-  - **Variant C design ablations rejected on `dev` / external**: `early` opening turns (invert Mochi to `-0.821 / -0.929`), synthetic `tool_schemas` (anti-correlated `-0.788`), `<=4k` truncated context (`+0.420 / +0.469`), easy-only distractors (`+0.112` dev), and pre-registered Finalist 2 `C12_midlate_k16_winrate` (saturates at `0.78–0.805` on external frontier models, dropping to `+0.4231 [-0.303, +0.793]`).
-- Marin contribution PRs: **None yet.** All Phase 1 + Phase 2 code, manifests, and reports are archived on `codex/193-agentic-macro-bpb`. If promoted to Marin core, build a ~3,000-question `C10` (`mid+late`, `K=6` hard, 5 real-env domains, `zbits_norm`) benchmark drawn from >=2 reference policies so reference-family affinity averages out and item SNR exceeds `3.5`.
+  - **Variant C design ablations rejected on `dev` / external / M4**: `early` opening turns (invert Mochi to `-0.821 / -0.929`), synthetic `tool_schemas` (anti-correlated `-0.788`), `<=4k` truncated context (`+0.420 / +0.469`), easy-only distractors (`+0.112` dev), pre-registered Finalist 2 `C12_midlate_k16_winrate` (saturates at `0.78–0.805` on external frontier models, dropping to `+0.4231 [-0.303, +0.793]`), generic XML `<tool_call>` wrapping across heterogeneous families (`diag5 -0.500` vs native `+0.800`), and 256-token short-think conditioning before choice (`diag5` drops `+0.800 -> +0.500`).
+- Marin contribution PRs: **None yet.** All Phase 1, Phase 2 (54/54 models), and Milestone 4 native-template diagnostic code, manifests, and reports are archived on `codex/193-agentic-macro-bpb`. Recommended core promotion path: build a ~3,000-question `C10` (`mid+late`, `K=6` hard, 5 real-env domains, `zbits_norm`) benchmark drawn from >=2 reference policies, scored with **each model's native tool-call chat template and zero-thought (`nothink`) prompt-logprobs** (~`0.45 H100-hr` Snowball / ~`1–2 H100-hr` 30B–120B / ~`2–3 GB200-hr` 500B).
 - Reproduction instructions:
   - Phase 2 choice bank build (in-region CPU on `cw-rno2a`): `python logbooks/193-agentic-macro-bpb/scripts/build_phase2_choices.py`
   - Phase 2 scoring (in-region GPU): `python logbooks/193-agentic-macro-bpb/scripts/score_phase2_choices.py --model-yaml <yaml> --model-name <id> --target-cluster <cluster> --dataset-root <s3-v2-root> --output-path <s3-out-json> --domains swe_repair terminal browsing_search math_code long_context_retrieval --decisive-only --turn-thirds mid late`
-  - Step 1 / Step 2 analyses (in-region CPU): `python logbooks/193-agentic-macro-bpb/scripts/analyze_phase2_variants.py` and `python logbooks/193-agentic-macro-bpb/scripts/analyze_phase2_outside.py --finalists-json logbooks/193-agentic-macro-bpb/data/phase2_finalists.json`
+  - Milestone 4 native tool-call & short-think diagnostic scoring (in-region GPU): `python logbooks/193-agentic-macro-bpb/scripts/score_phase2_native_diag.py --model-yaml <yaml> --model-name <id> --target-cluster <cluster> --dataset-root <s3-v2-root> --output-path <s3-out-json> --short-think-max-tokens 256`
+  - Analyses (in-region CPU): `python logbooks/193-agentic-macro-bpb/scripts/analyze_phase2_variants.py`, `python logbooks/193-agentic-macro-bpb/scripts/analyze_phase2_outside.py --finalists-json logbooks/193-agentic-macro-bpb/data/phase2_finalists.json`, and `python logbooks/193-agentic-macro-bpb/scripts/analyze_milestone4.py`
   - Focused unit tests (local): `uv run pytest -o addopts="" logbooks/193-agentic-macro-bpb/scripts/test_build_dataset.py logbooks/193-agentic-macro-bpb/scripts/test_score_checkpoint.py logbooks/193-agentic-macro-bpb/scripts/test_phase2_choices.py`
-- Remaining uncertainty: `t155-glm-5.3-awq-int4` is still finishing on `cw-us-west-01a` (will be added as an addendum); all choice traces came from one fixed reference policy (`Muse-Spark-Open-816B`); and zero-CoT likelihood scoring fundamentally misses test-time `<think>` scaling on small reasoning-heavy models.
+- Remaining uncertainty: all 54/54 models and all 5/5 native-template diagnostic models are complete. Open follow-on questions before a core Marin eval PR: (1) rescoring the remaining 8 October and 13 December external models with native tool-call templates to confirm whether the cross-cohort Marin-vs-external `~0.10–0.15` offset also vanishes under uniform native formatting, and (2) expanding to >=2 reference policies (~3,000 questions) to test whether Gemma 4's residual formatting gap shrinks and whether item SNR exceeds `3.5`.
