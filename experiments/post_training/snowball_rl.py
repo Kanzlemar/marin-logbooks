@@ -29,6 +29,7 @@ from experiments.post_training.rl_agentic_recipe import (
     NO_AGENTIC_TASKS,
     NO_IMAGE_SANDBOX,
     ROLLOUT_DEFAULT_LIMITS,
+    TOOL_TURNS,
     agentic_limits,
     agentic_preset,
     shell_tool_preset,
@@ -508,6 +509,29 @@ _TRAIN_MEDIUM_TOOLS = shell_tool_preset(
     name="train-medium-tools",
 )
 
+# The workflow providers run entirely on the host. Keep shell machines and
+# image-grader credentials out of this pilot. Score its export on the frozen panel.
+_TRAIN_MEDIUM_WORKFLOWS = replace(
+    _TRAIN_MEDIUM_TOOLS,
+    name="train-medium-workflows",
+    recipe=replace(
+        _REPORTING_P40,
+        layout=replace(P40, name="p40-rno2a", cluster=_RENO_CLUSTER, priority="batch"),
+        config=_REPORTING_P40.config.merge(_CPU_OPTIMIZER_OFFLOAD).merge(
+            RecipePatch(
+                context_budget=_TRAIN_MEDIUM_TOOLS.recipe.config.context_budget,
+                environment=sections.Environment(task_sessions={"task_spec": {"session": {"max_turns": TOOL_TURNS}}}),
+            )
+        ),
+    ),
+    gaps=(*_TRAIN_MEDIUM_TOOLS.gaps, NO_IMAGE_SANDBOX),
+    evaluations=(),
+    checkpoints="latest",
+    checkpoint_every=10,
+    export="latest",
+    budget="40 H100s for 10 updates and export, runtime unmeasured",
+)
+
 _PRESETS = (
     _snowball(
         held_out_tasks=_DEFAULT_EVAL_LITE,
@@ -605,6 +629,7 @@ _PRESETS = (
         window=3,
     ),
     _TRAIN_MEDIUM_TOOLS,
+    _TRAIN_MEDIUM_WORKFLOWS,
     replace(
         _TRAIN_LONG,
         name="train-long-checkpoint-eval",

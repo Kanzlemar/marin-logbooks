@@ -34,3 +34,19 @@ Train on 2,651 cases. Freeze a panel with seed 17 and 40 cases each for applicat
 ## Open question
 
 Measure baseline completion before training. The matched comparison will distinguish improvements from regressions. Broad transfer remains uncertain even if all five festival cohorts improve.
+
+### 2026-12-29 14:18 UTC — Lock the pilot
+
+The historical development panel loader needed machine grader environments from other datasets. Instead, use the already materialized Snowball 100K full development panel and full EvalLite as exclusions. The selection retained all 2,651 examples with zero skips. The private selection is `festival@2026.12.29.10404920`, with content digest `d480c722ab287c0e68623146f6c27a341b9f4549ed7ca2c9b1c1303fdc97d37c`. Keep the input files and their storage locations outside this public archive.
+
+The US East baseline request never started. All H100s there were occupied at higher priority. Cancelled the queued request before handoff and moved evaluation to Reno after comparing both checkpoint manifests byte for byte. The eight-H100 worker completed CUDA graph capture and began serving model requests. The worker runs the rollout engine, makes loopback model requests and shuts down its server after the panel.
+
+The pilot keeps the ten updates and policy optimizer offload of `train-medium-tools`. Use a host-side tool configuration in place of the Daytona deployment. This avoids requesting credentials for unused machines. Keep a final export for paired evaluation and exclude evaluation cases from learning. The batch plan uses four policy nodes and one inference node with eight H100s each.
+
+```bash
+uv run python -m experiments.post_training.snowball_rl \
+    --preset train-medium-workflows --tasks festival --draft none \
+    --priority batch --version 2026.12.29 --plan
+```
+
+Use the private task-set definition and lock from the Marin checkout. Replace `--plan` with `--run --wait` under an authorized budget. Run `experiments.post_training.festival.measure` on each checkpoint with the same private archive and the initial score file as `--baseline` for the second run.
