@@ -1,0 +1,27 @@
+# Copyright The Marin Authors
+# SPDX-License-Identifier: Apache-2.0
+
+import pytest
+
+from .release_direct import Assessment
+from .release_distill import balanced, repeated_span
+
+
+def test_quartiles_are_defined_before_filtering_and_keep_scarce_long_questions():
+    rows = [Assessment(i, "usable", {"id": i}) for i in range(16)]
+    for i in (12, 13, 14):
+        rows[i] = Assessment(i, "cutoff")
+    selected, counts = balanced(rows, 10, "test")
+    assert counts == [3, 3, 3, 1]
+    ids = {item["id"] for item in selected}
+    assert 15 in ids and not ids.intersection({12, 13, 14})
+    assert len(ids) == 10
+    with pytest.raises(ValueError, match="Not enough"):
+        balanced(rows, 14, "test")
+
+
+def test_repetition_filter_counts_nonadjacent_spans():
+    phrase = list(range(12))
+    ids = [token for gap in range(5) for token in [*phrase, 100 + gap]]
+    assert repeated_span(ids)
+    assert not repeated_span(ids[:-2])

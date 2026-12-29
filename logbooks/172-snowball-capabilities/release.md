@@ -575,3 +575,38 @@ Use [sample_greedy](../../experiments/post_training/capabilities172/release_prac
 uv run --no-sync python -m experiments.post_training.capabilities172.release_direct \
     "$practice" --source greedy --compare equations
 ```
+
+### 2026-12-29 Greedy direct sampling passed both coverage thresholds
+
+The [Reno coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-greedy-37d589026f) completed all 768 requests under the [archived settings](https://github.com/marin-community/marin-logbooks/blob/a15449c6021aa4345ab9eea941481f3f31f542ef/logbooks/172-snowball-capabilities/release.md#2026-12-29-greedy-sampling-with-reasoning-markers-discouraged). Both counter intervals matched the first replies and native generation counts. The serving worker stopped during cleanup. Both groups cleared 75% on this arm alone.
+
+| Training group | Usable equations → greedy | Gained | Lost | Generated equations → greedy |
+| --- | ---: | ---: | ---: | ---: |
+| Algebra | 348 → 418 | 113 | 43 | 158,124 → 184,236 |
+| GSM8K | 162 → 216 | 73 | 19 | 39,558 → 31,064 |
+
+Greedy sampling removed all reasoning markers and increased collection cost from 197,682 to 215,300 generated tokens. Cutoffs rose from 11 to 43, accounting for 88,064 tokens in the greedy arm. A 12-token sequence occurred at least five times within 42 of those 43 replies, versus 4 of 11 in the previous arm. This diagnostic counts overlapping sequences. It cannot distinguish every valid repeated expression from a loop.
+
+| Group | Usable by length quartile, shortest first | Cutoffs | Format | Wrong value | Short prefix |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Algebra | 111, 115, 101, 91 of 128 each | 42 | 25 | 25 | 2 |
+| GSM8K | 56, 52, 53, 55 of 64 each | 1 | 27 | 12 | 0 |
+
+### 2026-12-29 Freeze a single checkpoint trained on direct solutions
+
+The [distillation recipe](../../experiments/post_training/capabilities172/release_distill.py) tests whether native direct solutions can teach concise reasoning while preserving the release answer format. Use the original questions without the collection instruction or decoding changes. Move algebra work into the reasoning span and retain the final box. Keep GSM8K in direct mode with the original reply. Retain the 128 general practice and 128 code examples from the worked run. Both prompt modes and the original shuffled order are preserved for retained questions.
+
+The first render included eight algebra replies flagged by the repetition diagnostic. Before training, exclude replies with any 12-token span repeated at least five times in the derivation or final answer. This extra selection rule leaves the coverage results above unchanged. Draw without replacement by cycling over the four original question length quartiles, skipping depleted bins. The final file has 99, 98, 98 and 89 algebra examples by quartile and 48 per quartile for GSM8K. Confirmed 832 unique questions, no held-out template collisions, 224,238 supervised tokens and a maximum rendered length of 1,485. All assistant masks and modes matched the expected text. Lint, type checks, 24 tests and the dry run passed.
+
+Start from the release with 26 updates of 32 unpacked sequences, context 2,048 and peak learning rate 1e-6. The lower peak and shorter schedule aim to limit drift after the worked model lost 48 answers. This tests the complete recipe. A correct final box does not guarantee a sound derivation.
+
+```bash
+umask 077
+module=experiments.post_training.capabilities172.release_distill
+sha=9f0fd352d4a4390f4ec311b4aeed3eb636f0b0b5abc172414abdc8b5b93d2517
+uv run --no-sync python -m "$module" prepare "$practice" "$distill"
+echo "$sha  $distill/verified.jsonl" | sha256sum -c -
+uv run --no-sync python -m "$module" train "$sha"
+```
+
+Use the worked run's Reno batch command with this module and digest, coordinator name `ih172-release28-distill-9f0fd352d4a4`, and input prefix `distill/$sha/`. Upload only the verified file and compare bytes before submission. Require coordinator and trainer success, four completed tasks, all 26 finite losses from one execution and a verified step-25 export. Reuse the 256 original release replies on the identical practice panel. Keep release decoding unchanged and compare paired outcomes before any benchmark evaluation.
