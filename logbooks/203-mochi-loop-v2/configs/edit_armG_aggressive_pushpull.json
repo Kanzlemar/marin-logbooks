@@ -1,0 +1,26 @@
+{
+  "arm_name": "armG-aggressive-pushpull",
+  "description": "Frontier test of static push-pull (19 heads = 0.82%): L46H02/03 x0.15, L46H00 x3.0, L46H01 x1.75 + L41H21/L45H24/L45H26 cuts + L45H27/L40H27/L31H02 brake boosts + aggressive L35/L39/L43 global edits.",
+  "head_o_proj_scale": [
+    {"layer": 46, "head": 2, "scale": 0.15},
+    {"layer": 46, "head": 3, "scale": 0.15},
+    {"layer": 46, "head": 0, "scale": 3.0},
+    {"layer": 46, "head": 1, "scale": 1.75},
+    {"layer": 41, "head": 21, "scale": 0.25},
+    {"layer": 45, "head": 26, "scale": 0.5},
+    {"layer": 45, "head": 24, "scale": 0.5},
+    {"layer": 45, "head": 27, "scale": 2.5},
+    {"layer": 40, "head": 27, "scale": 2.5},
+    {"layer": 43, "head": 0, "scale": 0.15},
+    {"layer": 35, "head": 2, "scale": 0.15},
+    {"layer": 35, "head": 3, "scale": 0.2},
+    {"layer": 39, "head": 1, "scale": 0.25},
+    {"layer": 39, "head": 2, "scale": 0.35},
+    {"layer": 39, "head": 3, "scale": 0.35},
+    {"layer": 35, "head": 1, "scale": 3.5},
+    {"layer": 35, "head": 0, "scale": 3.0},
+    {"layer": 43, "head": 3, "scale": 2.5},
+    {"layer": 31, "head": 2, "scale": 2.0}
+  ],
+  "router_bias_delta": []
+}

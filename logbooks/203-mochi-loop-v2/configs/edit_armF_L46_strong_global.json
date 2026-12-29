@@ -1,0 +1,23 @@
+{
+  "arm_name": "armF-L46-strong-global",
+  "description": "Follow-up 2a+2c: Stronger L46 push-pull (L46H02/03 x0.25, L46H00 x2.5) + neighboring local backup gas/brakes (L41H21 x0.5, L45H27/L40H27 x2.0) + Arm E global KV-group-0 edits (16 heads = 0.69%).",
+  "head_o_proj_scale": [
+    {"layer": 46, "head": 2, "scale": 0.25},
+    {"layer": 46, "head": 3, "scale": 0.25},
+    {"layer": 46, "head": 0, "scale": 2.5},
+    {"layer": 46, "head": 1, "scale": 1.5},
+    {"layer": 41, "head": 21, "scale": 0.5},
+    {"layer": 45, "head": 27, "scale": 2.0},
+    {"layer": 40, "head": 27, "scale": 2.0},
+    {"layer": 43, "head": 0, "scale": 0.25},
+    {"layer": 35, "head": 2, "scale": 0.25},
+    {"layer": 35, "head": 3, "scale": 0.35},
+    {"layer": 39, "head": 1, "scale": 0.5},
+    {"layer": 39, "head": 2, "scale": 0.5},
+    {"layer": 39, "head": 3, "scale": 0.5},
+    {"layer": 35, "head": 1, "scale": 3.0},
+    {"layer": 35, "head": 0, "scale": 2.5},
+    {"layer": 43, "head": 3, "scale": 2.0}
+  ],
+  "router_bias_delta": []
+}

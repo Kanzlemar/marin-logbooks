@@ -1,0 +1,942 @@
+{
+  "elapsed_sec": 144.6,
+  "transition_matrix_all": {
+    "p_65_2048 -> p_65_2048": 36,
+    "clean -> p_65_2048": 8,
+    "p_65_2048 -> clean": 62,
+    "clean -> clean": 285,
+    "p_le_64 -> clean": 20,
+    "p_65_2048 -> p_gt_2048": 26,
+    "p_gt_2048 -> clean": 22,
+    "p_le_64 -> p_65_2048": 9,
+    "p_gt_2048 -> p_65_2048": 9,
+    "clean -> p_gt_2048": 9,
+    "p_le_64 -> p_gt_2048": 7,
+    "p_65_2048 -> p_le_64": 22,
+    "clean -> p_le_64": 8,
+    "p_gt_2048 -> p_gt_2048": 16,
+    "p_le_64 -> p_le_64": 14,
+    "p_gt_2048 -> p_le_64": 7
+  },
+  "transition_matrix_by_bench": {
+    "genomeqa": {
+      "p_65_2048 -> p_65_2048": 13,
+      "clean -> p_65_2048": 2,
+      "p_65_2048 -> clean": 22,
+      "clean -> clean": 16,
+      "p_le_64 -> clean": 10,
+      "p_65_2048 -> p_gt_2048": 7,
+      "p_gt_2048 -> clean": 1,
+      "p_le_64 -> p_65_2048": 3,
+      "p_gt_2048 -> p_65_2048": 1,
+      "clean -> p_gt_2048": 1,
+      "p_le_64 -> p_gt_2048": 2,
+      "p_65_2048 -> p_le_64": 2
+    },
+    "arc-agi-2": {
+      "p_65_2048 -> clean": 14,
+      "p_gt_2048 -> clean": 12,
+      "clean -> clean": 12,
+      "p_65_2048 -> p_gt_2048": 12,
+      "clean -> p_le_64": 8,
+      "p_le_64 -> p_65_2048": 6,
+      "clean -> p_gt_2048": 5,
+      "p_65_2048 -> p_le_64": 19,
+      "p_gt_2048 -> p_gt_2048": 12,
+      "p_le_64 -> p_le_64": 14,
+      "p_gt_2048 -> p_65_2048": 6,
+      "p_65_2048 -> p_65_2048": 17,
+      "p_gt_2048 -> p_le_64": 7,
+      "p_le_64 -> p_gt_2048": 5,
+      "clean -> p_65_2048": 4,
+      "p_le_64 -> clean": 7
+    },
+    "ifbench": {
+      "clean -> clean": 70,
+      "p_le_64 -> clean": 2,
+      "p_65_2048 -> clean": 5,
+      "clean -> p_65_2048": 1,
+      "p_65_2048 -> p_65_2048": 1,
+      "p_65_2048 -> p_le_64": 1
+    },
+    "gpqa-diamond": {
+      "clean -> clean": 187,
+      "p_65_2048 -> p_65_2048": 5,
+      "p_65_2048 -> p_gt_2048": 7,
+      "p_65_2048 -> clean": 21,
+      "clean -> p_65_2048": 1,
+      "clean -> p_gt_2048": 3,
+      "p_gt_2048 -> clean": 9,
+      "p_gt_2048 -> p_gt_2048": 4,
+      "p_le_64 -> clean": 1,
+      "p_gt_2048 -> p_65_2048": 2
+    }
+  },
+  "short_armD_summary": {
+    "total": 51,
+    "n_has_gold": 0,
+    "n_in_gold_2x_or_digits": 0,
+    "n_in_prompt_2x_or_digits": 18,
+    "n_length_stop": 9,
+    "n_cheap_115": 8,
+    "n_correct": 4,
+    "n_after_think": 29,
+    "categories": {
+      "real_degenerate_short_loop": 9,
+      "benign_grid_formatting_nonrunaway": 26,
+      "benign_grid_in_gold_or_prompt": 12,
+      "benign_finished_correct": 4
+    },
+    "by_benchmark": {
+      "genomeqa": {
+        "real_degenerate_short_loop": 2
+      },
+      "arc-agi-2": {
+        "benign_grid_formatting_nonrunaway": 26,
+        "benign_grid_in_gold_or_prompt": 12,
+        "real_degenerate_short_loop": 6,
+        "benign_finished_correct": 4
+      },
+      "ifbench": {
+        "real_degenerate_short_loop": 1
+      }
+    }
+  },
+  "short_arm0_summary": {
+    "total": 50,
+    "n_has_gold": 0,
+    "n_in_gold_2x_or_digits": 0,
+    "n_in_prompt_2x_or_digits": 14,
+    "n_length_stop": 26,
+    "n_cheap_115": 29,
+    "n_correct": 3,
+    "n_after_think": 15,
+    "categories": {
+      "real_degenerate_short_loop": 29,
+      "benign_grid_formatting_nonrunaway": 6,
+      "benign_finished_correct": 3,
+      "benign_grid_in_gold_or_prompt": 12
+    },
+    "by_benchmark": {
+      "genomeqa": {
+        "real_degenerate_short_loop": 15
+      },
+      "arc-agi-2": {
+        "real_degenerate_short_loop": 11,
+        "benign_grid_formatting_nonrunaway": 6,
+        "benign_finished_correct": 3,
+        "benign_grid_in_gold_or_prompt": 12
+      },
+      "ifbench": {
+        "real_degenerate_short_loop": 2
+      },
+      "gpqa-diamond": {
+        "real_degenerate_short_loop": 1
+      }
+    }
+  },
+  "short_armD_real_degenerate_examples": [
+    {
+      "benchmark": "genomeqa",
+      "key": "binary/train-00000-of-00001.parquet:58::t0",
+      "period": 2,
+      "run_len": 48590,
+      "resp_len": 65536,
+      "length_stop": true,
+      "cheap_115": true,
+      "correct": false,
+      "after_think": false,
+      "unit_preview": "GGCT",
+      "ref_check": {
+        "has_gold": false,
+        "in_gold_exact": false,
+        "in_gold_2x": false,
+        "in_gold_3x": false,
+        "in_gold_digits_2x": false,
+        "in_prompt_2x": true,
+        "in_prompt_digits_2x": false,
+        "grid_char_frac": 0.0
+      }
+    },
+    {
+      "benchmark": "genomeqa",
+      "key": "binary/train-00000-of-00001.parquet:66::t0",
+      "period": 9,
+      "run_len": 61447,
+      "resp_len": 65536,
+      "length_stop": true,
+      "cheap_115": true,
+      "correct": false,
+      "after_think": false,
+      "unit_preview": "\" no. \"GAGTTTTT",
+      "ref_check": {
+        "has_gold": false,
+        "in_gold_exact": false,
+        "in_gold_2x": false,
+        "in_gold_3x": false,
+        "in_gold_digits_2x": false,
+        "in_prompt_2x": false,
+        "in_prompt_digits_2x": false,
+        "grid_char_frac": 0.2
+      }
+    },
+    {
+      "benchmark": "arc-agi-2",
+      "key": "arc-agi-2.tar.gz:19::t0",
+      "period": 14,
+      "run_len": 103,
+      "resp_len": 120125,
+      "length_stop": true,
+      "cheap_115": true,
+      "correct": false,
+      "after_think": false,
+      "unit_preview": "7,7,7], [7,0,7], [",
+      "ref_check": {
+        "has_gold": false,
+        "in_gold_exact": false,
+        "in_gold_2x": false,
+        "in_gold_3x": false,
+        "in_gold_digits_2x": false,
+        "in_prompt_2x": true,
+        "in_prompt_digits_2x": true,
+        "grid_char_frac": 1.0
+      }
+    },
+    {
+      "benchmark": "arc-agi-2",
+      "key": "arc-agi-2.tar.gz:2::t1",
+      "period": 22,
+      "run_len": 78,
+      "resp_len": 127829,
+      "length_stop": true,
+      "cheap_115": true,
+      "correct": false,
+      "after_think": false,
+      "unit_preview": ", 0, 0], \n[0, 0, 0, 0, 6",
+      "ref_check": {
+        "has_gold": false,
+        "in_gold_exact": false,
+        "in_gold_2x": false,
+        "in_gold_3x": false,
+        "in_gold_digits_2x": false,
+        "in_prompt_2x": true,
+        "in_prompt_digits_2x": true,
+        "grid_char_frac": 1.0
+      }
+    },
+    {
+      "benchmark": "arc-agi-2",
+      "key": "arc-agi-2.tar.gz:3::t1",
+      "period": 39,
+      "run_len": 167,
+      "resp_len": 122582,
+      "length_stop": true,
+      "cheap_115": false,
+      "correct": false,
+      "after_think": false,
+      "unit_preview": ", 1, 9, 6, 7, 7, 7, 7, 7, 7],\n [9, 1, 9, 9",
+      "ref_check": {
+        "has_gold": false,
+        "in_gold_exact": false,
+        "in_gold_2x": false,
+        "in_gold_3x": false,
+        "in_gold_digits_2x": false,
+        "in_prompt_2x": true,
+        "in_prompt_digits_2x": true,
+        "grid_char_frac": 1.0
+      }
+    },
+    {
+      "benchmark": "arc-agi-2",
+      "key": "arc-agi-2.tar.gz:57::t0",
+      "period": 3,
+      "run_len": 80,
+      "resp_len": 122651,
+      "length_stop": true,
+      "cheap_115": true,
+      "correct": false,
+      "after_think": false,
+      "unit_preview": ", 1",
+      "ref_check": {
+        "has_gold": false,
+        "in_gold_exact": false,
+        "in_gold_2x": false,
+        "in_gold_3x": false,
+        "in_gold_digits_2x": false,
+        "in_prompt_2x": false,
+        "in_prompt_digits_2x": false,
+        "grid_char_frac": 1.0
+      }
+    },
+    {
+      "benchmark": "arc-agi-2",
+      "key": "arc-agi-2.tar.gz:61::t0",
+      "period": 36,
+      "run_len": 303,
+      "resp_len": 127043,
+      "length_stop": true,
+      "cheap_115": true,
+      "correct": false,
+      "after_think": false,
+      "unit_preview": ", 5, 5, 5, 5, 5],\n[5, 5, 5, 5, 5, 5, 5",
+      "ref_check": {
+        "has_gold": false,
+        "in_gold_exact": false,
+        "in_gold_2x": false,
+        "in_gold_3x": false,
+        "in_gold_digits_2x": false,
+        "in_prompt_2x": true,
+        "in_prompt_digits_2x": true,
+        "grid_char_frac": 1.0
+      }
+    },
+    {
+      "benchmark": "arc-agi-2",
+      "key": "arc-agi-2.tar.gz:61::t1",
+      "period": 36,
+      "run_len": 303,
+      "resp_len": 127043,
+      "length_stop": true,
+      "cheap_115": true,
+      "correct": false,
+      "after_think": false,
+      "unit_preview": ", 5, 5, 5, 5, 5],\n [5, 5, 5, 5, 5, 5, 5",
+      "ref_check": {
+        "has_gold": false,
+        "in_gold_exact": false,
+        "in_gold_2x": false,
+        "in_gold_3x": false,
+        "in_gold_digits_2x": false,
+        "in_prompt_2x": true,
+        "in_prompt_digits_2x": true,
+        "grid_char_frac": 1.0
+      }
+    },
+    {
+      "benchmark": "ifbench",
+      "key": "data/train-00000-of-00001.parquet:64::t0",
+      "period": 6,
+      "run_len": 129302,
+      "resp_len": 130967,
+      "length_stop": true,
+      "cheap_115": true,
+      "correct": false,
+      "after_think": false,
+      "unit_preview": " output the sentence.\nI will",
+      "ref_check": {
+        "has_gold": false,
+        "in_gold_exact": false,
+        "in_gold_2x": false,
+        "in_gold_3x": false,
+        "in_gold_digits_2x": false,
+        "in_prompt_2x": false,
+        "in_prompt_digits_2x": false,
+        "grid_char_frac": 0.214
+      }
+    }
+  ],
+  "short_armD_benign_examples": [
+    {
+      "benchmark": "arc-agi-2",
+      "key": "arc-agi-2.tar.gz:11::t1",
+      "category": "benign_grid_formatting_nonrunaway",
+      "period": 3,
+      "run_len": 81,
+      "resp_len": 91421,
+      "length_stop": false,
+      "correct": false,
+      "after_think": true,
+      "unit_preview": ", 4",
+      "ref_check": {
+        "has_gold": false,
+        "in_gold_exact": false,
+        "in_gold_2x": false,
+        "in_gold_3x": false,
+        "in_gold_digits_2x": false,
+        "in_prompt_2x": false,
+        "in_prompt_digits_2x": false,
+        "grid_char_frac": 1.0
+      }
+    },
+    {
+      "benchmark": "arc-agi-2",
+      "key": "arc-agi-2.tar.gz:12::t0",
+      "category": "benign_grid_formatting_nonrunaway",
+      "period": 3,
+      "run_len": 66,
+      "resp_len": 85306,
+      "length_stop": false,
+      "correct": false,
+      "after_think": true,
+      "unit_preview": ", 8",
+      "ref_check": {
+        "has_gold": false,
+        "in_gold_exact": false,
+        "in_gold_2x": false,
+        "in_gold_3x": false,
+        "in_gold_digits_2x": false,
+        "in_prompt_2x": false,
+        "in_prompt_digits_2x": false,
+        "grid_char_frac": 1.0
+      }
+    },
+    {
+      "benchmark": "arc-agi-2",
+      "key": "arc-agi-2.tar.gz:15::t1",
+      "category": "benign_grid_formatting_nonrunaway",
+      "period": 45,
+      "run_len": 313,
+      "resp_len": 22896,
+      "length_stop": false,
+      "correct": false,
+      "after_think": true,
+      "unit_preview": "0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0], [",
+      "ref_check": {
+        "has_gold": false,
+        "in_gold_exact": false,
+        "in_gold_2x": false,
+        "in_gold_3x": false,
+        "in_gold_digits_2x": false,
+        "in_prompt_2x": false,
+        "in_prompt_digits_2x": false,
+        "grid_char_frac": 1.0
+      }
+    },
+    {
+      "benchmark": "arc-agi-2",
+      "key": "arc-agi-2.tar.gz:18::t0",
+      "category": "benign_grid_in_gold_or_prompt",
+      "period": 18,
+      "run_len": 133,
+      "resp_len": 35726,
+      "length_stop": false,
+      "correct": false,
+      "after_think": false,
+      "unit_preview": "7, 7, 7], [7, 0, 7], [",
+      "ref_check": {
+        "has_gold": false,
+        "in_gold_exact": false,
+        "in_gold_2x": false,
+        "in_gold_3x": false,
+        "in_gold_digits_2x": false,
+        "in_prompt_2x": true,
+        "in_prompt_digits_2x": true,
+        "grid_char_frac": 1.0
+      }
+    },
+    {
+      "benchmark": "arc-agi-2",
+      "key": "arc-agi-2.tar.gz:1::t0",
+      "category": "benign_grid_formatting_nonrunaway",
+      "period": 3,
+      "run_len": 82,
+      "resp_len": 48294,
+      "length_stop": false,
+      "correct": false,
+      "after_think": true,
+      "unit_preview": "8, ",
+      "ref_check": {
+        "has_gold": false,
+        "in_gold_exact": false,
+        "in_gold_2x": false,
+        "in_gold_3x": false,
+        "in_gold_digits_2x": false,
+        "in_prompt_2x": false,
+        "in_prompt_digits_2x": false,
+        "grid_char_frac": 1.0
+      }
+    },
+    {
+      "benchmark": "arc-agi-2",
+      "key": "arc-agi-2.tar.gz:1::t1",
+      "category": "benign_grid_formatting_nonrunaway",
+      "period": 3,
+      "run_len": 82,
+      "resp_len": 54965,
+      "length_stop": false,
+      "correct": false,
+      "after_think": true,
+      "unit_preview": "8, ",
+      "ref_check": {
+        "has_gold": false,
+        "in_gold_exact": false,
+        "in_gold_2x": false,
+        "in_gold_3x": false,
+        "in_gold_digits_2x": false,
+        "in_prompt_2x": false,
+        "in_prompt_digits_2x": false,
+        "grid_char_frac": 1.0
+      }
+    },
+    {
+      "benchmark": "arc-agi-2",
+      "key": "arc-agi-2.tar.gz:22::t0",
+      "category": "benign_grid_formatting_nonrunaway",
+      "period": 3,
+      "run_len": 70,
+      "resp_len": 56645,
+      "length_stop": false,
+      "correct": false,
+      "after_think": true,
+      "unit_preview": "8, ",
+      "ref_check": {
+        "has_gold": false,
+        "in_gold_exact": false,
+        "in_gold_2x": false,
+        "in_gold_3x": false,
+        "in_gold_digits_2x": false,
+        "in_prompt_2x": false,
+        "in_prompt_digits_2x": false,
+        "grid_char_frac": 1.0
+      }
+    },
+    {
+      "benchmark": "arc-agi-2",
+      "key": "arc-agi-2.tar.gz:22::t1",
+      "category": "benign_grid_formatting_nonrunaway",
+      "period": 3,
+      "run_len": 70,
+      "resp_len": 34787,
+      "length_stop": false,
+      "correct": false,
+      "after_think": true,
+      "unit_preview": "8, ",
+      "ref_check": {
+        "has_gold": false,
+        "in_gold_exact": false,
+        "in_gold_2x": false,
+        "in_gold_3x": false,
+        "in_gold_digits_2x": false,
+        "in_prompt_2x": false,
+        "in_prompt_digits_2x": false,
+        "grid_char_frac": 1.0
+      }
+    },
+    {
+      "benchmark": "arc-agi-2",
+      "key": "arc-agi-2.tar.gz:23::t0",
+      "category": "benign_grid_formatting_nonrunaway",
+      "period": 3,
+      "run_len": 85,
+      "resp_len": 55501,
+      "length_stop": false,
+      "correct": false,
+      "after_think": true,
+      "unit_preview": "2, ",
+      "ref_check": {
+        "has_gold": false,
+        "in_gold_exact": false,
+        "in_gold_2x": false,
+        "in_gold_3x": false,
+        "in_gold_digits_2x": false,
+        "in_prompt_2x": false,
+        "in_prompt_digits_2x": false,
+        "grid_char_frac": 1.0
+      }
+    },
+    {
+      "benchmark": "arc-agi-2",
+      "key": "arc-agi-2.tar.gz:23::t1",
+      "category": "benign_grid_formatting_nonrunaway",
+      "period": 3,
+      "run_len": 85,
+      "resp_len": 49010,
+      "length_stop": false,
+      "correct": false,
+      "after_think": true,
+      "unit_preview": "2, ",
+      "ref_check": {
+        "has_gold": false,
+        "in_gold_exact": false,
+        "in_gold_2x": false,
+        "in_gold_3x": false,
+        "in_gold_digits_2x": false,
+        "in_prompt_2x": false,
+        "in_prompt_digits_2x": false,
+        "grid_char_frac": 1.0
+      }
+    },
+    {
+      "benchmark": "arc-agi-2",
+      "key": "arc-agi-2.tar.gz:29::t0",
+      "category": "benign_grid_in_gold_or_prompt",
+      "period": 31,
+      "run_len": 102,
+      "resp_len": 30253,
+      "length_stop": false,
+      "correct": false,
+      "after_think": false,
+      "unit_preview": "0, 0, 3, 0, 0, 0, 0, 0, 0, 0], \n [",
+      "ref_check": {
+        "has_gold": false,
+        "in_gold_exact": false,
+        "in_gold_2x": false,
+        "in_gold_3x": false,
+        "in_gold_digits_2x": false,
+        "in_prompt_2x": true,
+        "in_prompt_digits_2x": true,
+        "grid_char_frac": 1.0
+      }
+    },
+    {
+      "benchmark": "arc-agi-2",
+      "key": "arc-agi-2.tar.gz:2::t0",
+      "category": "benign_grid_in_gold_or_prompt",
+      "period": 21,
+      "run_len": 99,
+      "resp_len": 57005,
+      "length_stop": false,
+      "correct": false,
+      "after_think": true,
+      "unit_preview": ", 0, 0, 0, 0, 0], [0, 0",
+      "ref_check": {
+        "has_gold": false,
+        "in_gold_exact": false,
+        "in_gold_2x": false,
+        "in_gold_3x": false,
+        "in_gold_digits_2x": false,
+        "in_prompt_2x": true,
+        "in_prompt_digits_2x": true,
+        "grid_char_frac": 1.0
+      }
+    }
+  ],
+  "residual_medium_summary": {
+    "count": 62,
+    "by_benchmark": {
+      "genomeqa": 19,
+      "arc-agi-2": 33,
+      "ifbench": 2,
+      "gpqa-diamond": 8
+    },
+    "by_arm0_origin": {
+      "p_65_2048": 36,
+      "clean": 8,
+      "p_le_64": 9,
+      "p_gt_2048": 9
+    },
+    "subbuckets": {
+      "65_128": 20,
+      "129_256": 5,
+      "257_512": 5,
+      "513_1024": 5,
+      "1025_1536": 11,
+      "1537_2048": 16
+    },
+    "fixed_from_arm0_subbuckets": {
+      "65_128": 2,
+      "129_256": 2,
+      "257_512": 2,
+      "513_1024": 15,
+      "1025_1536": 24,
+      "1537_2048": 17
+    },
+    "n_length_stop": 45,
+    "n_cheap_115": 46,
+    "n_correct": 1,
+    "period_p25_p50_p75": [
+      90,
+      690,
+      1531
+    ],
+    "onset_p25_p50_p75": [
+      11291,
+      28794,
+      52630
+    ]
+  },
+  "residual_medium_examples": [
+    {
+      "benchmark": "genomeqa",
+      "key": "binary/train-00000-of-00001.parquet:0::t0",
+      "period": 184,
+      "subbucket": "129_256",
+      "onset": 1916,
+      "run_len": 63622,
+      "resp_len": 65536,
+      "length_stop": true,
+      "cheap_115": true,
+      "reaches_end": true,
+      "correct": false,
+      "arm0_bucket": "p_65_2048",
+      "arm0_period": 184,
+      "unit_preview": " \"TGACTAAGTGCTGGCACTGGGTGTTCTCTGGTGGTGCGGCTGTGGAGGGGCGCCACACAGCCTCAGCCATGCCATAGCGAACACGGTGCCAGTGGTCCAGCAGTGGCCAGCGTGGCAACACGAGCCTCACACCACTGCACACCATGCAGCCCCCAACACAGACCCTCATCTGCAGCCC"
+    },
+    {
+      "benchmark": "genomeqa",
+      "key": "binary/train-00000-of-00001.parquet:10::t0",
+      "period": 407,
+      "subbucket": "257_512",
+      "onset": 8824,
+      "run_len": 56714,
+      "resp_len": 65536,
+      "length_stop": true,
+      "cheap_115": true,
+      "reaches_end": true,
+      "correct": false,
+      "arm0_bucket": "clean",
+      "arm0_period": 0,
+      "unit_preview": ". \"GTCCCTGTGCTGCCTTTTTGCAACCCCTGCTTTGGCAGTGCTCAAGCCCACCTCCTGCTCTGTGCAGACATCTCTTCTTTGCTCTTACTAGACCAAGGTGAAAGAAAACTCTCACCTTCTCCCATCTGGCCCCACAGCATCTGGAACACACTGATCCTCATAATCCTTGTTCTTGAG"
+    },
+    {
+      "benchmark": "genomeqa",
+      "key": "binary/train-00000-of-00001.parquet:13::t0",
+      "period": 1006,
+      "subbucket": "513_1024",
+      "onset": 5042,
+      "run_len": 60496,
+      "resp_len": 65536,
+      "length_stop": true,
+      "cheap_115": true,
+      "reaches_end": true,
+      "correct": false,
+      "arm0_bucket": "p_65_2048",
+      "arm0_period": 1615,
+      "unit_preview": " from a human gene, maybe a promoter? It has a lot of GC-rich regions, but also some motifs. Let's examine for enhancer features. Enhancers are typically characterized by specific "
+    },
+    {
+      "benchmark": "genomeqa",
+      "key": "binary/train-00000-of-00001.parquet:15::t0",
+      "period": 203,
+      "subbucket": "129_256",
+      "onset": 58071,
+      "run_len": 7467,
+      "resp_len": 65536,
+      "length_stop": true,
+      "cheap_115": true,
+      "reaches_end": true,
+      "correct": false,
+      "arm0_bucket": "p_65_2048",
+      "arm0_period": 933,
+      "unit_preview": "GTGGCTTGGG\". I see \"CAGTACCCAGCAAGGGGACTCCCAGAGAGGACAAGGGGGTCCTTGCAGTGGCATGCCAAGAACGCTCTGAATTGCTGCGGGGTTAGGGGGAGGGTGGCACCTCTGTTGCAGTGACCTGGTGTCCAGGGGGTTGCCTGGTGGTCTTTACCCATCCATTGAG"
+    },
+    {
+      "benchmark": "genomeqa",
+      "key": "binary/train-00000-of-00001.parquet:18::t0",
+      "period": 210,
+      "subbucket": "129_256",
+      "onset": 2703,
+      "run_len": 62835,
+      "resp_len": 65536,
+      "length_stop": true,
+      "cheap_115": true,
+      "reaches_end": true,
+      "correct": false,
+      "arm0_bucket": "clean",
+      "arm0_period": 0,
+      "unit_preview": " \"TGGACCGGGTTGGGCTCCCATCGGAGCAGGGAGGGTGGCAGAGTCAAGCTCTTAGTTTAAGCTTAGTTTAAGGCAGCCAGGTAGCCGAATTCTCGGTCACGTGATGCTCGCCCCCTTCCCCAGGTCAAAAACCAAATCCAGTAAGCTGTGAAGTCAGAGGCCAGAGGGGCAGCCTCGG"
+    },
+    {
+      "benchmark": "genomeqa",
+      "key": "binary/train-00000-of-00001.parquet:1::t0",
+      "period": 896,
+      "subbucket": "513_1024",
+      "onset": 29023,
+      "run_len": 36515,
+      "resp_len": 65536,
+      "length_stop": true,
+      "cheap_115": true,
+      "reaches_end": true,
+      "correct": false,
+      "arm0_bucket": "p_65_2048",
+      "arm0_period": 848,
+      "unit_preview": "GGGTTTCTGGGGGTGGGGCCCAAGGTTTTGTTC.\" Actually \"CCACTTCTAACCGAATGAATCGCAACCGAGTAGGGAACTTTATGCATGATTCATAAGTAGGCGCGGCCCGCTTGCATCCGGGTTTCTGGGGGTGGGGCCCAAGGTTTTGTTC.\" There is \"CCAAT\" at"
+    },
+    {
+      "benchmark": "genomeqa",
+      "key": "binary/train-00000-of-00001.parquet:20::t0",
+      "period": 1174,
+      "subbucket": "1025_1536",
+      "onset": 3827,
+      "run_len": 61711,
+      "resp_len": 65536,
+      "length_stop": true,
+      "cheap_115": true,
+      "reaches_end": true,
+      "correct": false,
+      "arm0_bucket": "p_65_2048",
+      "arm0_period": 985,
+      "unit_preview": " has a very high GC content. It has a lot of \"CT\" repeats.\n    Let's check for a TATA box. No TATA box.\n    Let's check for an Initiator (Inr). No clear Inr.\n    Let's check for a "
+    },
+    {
+      "benchmark": "genomeqa",
+      "key": "binary/train-00000-of-00001.parquet:23::t0",
+      "period": 1090,
+      "subbucket": "1025_1536",
+      "onset": 2119,
+      "run_len": 63419,
+      "resp_len": 65536,
+      "length_stop": true,
+      "cheap_115": true,
+      "reaches_end": true,
+      "correct": false,
+      "arm0_bucket": "p_65_2048",
+      "arm0_period": 587,
+      "unit_preview": ".\n`AATATAGTTTTAAAATCTCCTACATATATTAAGAACACATATTAACAACTTGACTAGAGGCTGGGCACAGTGGTTCACCCCTGTAATCCCAGCACTTTGAGAGGCTGAGGCGGGCGGATCACCTGAGGTCAGGAGTTTGAGACCAGCCTGGCCAACAGGGTGAAATCCCACCTCTAC"
+    },
+    {
+      "benchmark": "genomeqa",
+      "key": "binary/train-00000-of-00001.parquet:26::t0",
+      "period": 121,
+      "subbucket": "65_128",
+      "onset": 1802,
+      "run_len": 63736,
+      "resp_len": 65536,
+      "length_stop": true,
+      "cheap_115": true,
+      "reaches_end": true,
+      "correct": false,
+      "arm0_bucket": "p_le_64",
+      "arm0_period": 37,
+      "unit_preview": "GG` (no)\n        *   `TGGGT` (no)\n        *   `TCCGC` (no)\n        *   `TGGCG` (no)\n        *   `TGAGC` (no)\n        *   `TGTCT` (no)\n        *   `TCCCG` (no)\n        *   `TTCGG` ("
+    },
+    {
+      "benchmark": "genomeqa",
+      "key": "binary/train-00000-of-00001.parquet:28::t0",
+      "period": 778,
+      "subbucket": "513_1024",
+      "onset": 3196,
+      "run_len": 62342,
+      "resp_len": 65536,
+      "length_stop": true,
+      "cheap_115": true,
+      "reaches_end": true,
+      "correct": false,
+      "arm0_bucket": "p_le_64",
+      "arm0_period": 7,
+      "unit_preview": ", the sequence might be a \"promoter\" from a dataset that includes \"promoter\" sequences with a poly-A tail? No, promoters are upstream of genes, and they don't have poly-A tails. Po"
+    }
+  ],
+  "long_loops_summary": {
+    "count": 58,
+    "by_benchmark": {
+      "genomeqa": 10,
+      "arc-agi-2": 34,
+      "gpqa-diamond": 14
+    },
+    "by_arm0_origin": {
+      "p_65_2048": 26,
+      "clean": 9,
+      "p_le_64": 7,
+      "p_gt_2048": 16
+    },
+    "n_length_stop": 58,
+    "n_cheap_115": 57,
+    "period_p25_p50_p75": [
+      2335,
+      2580,
+      2923
+    ],
+    "onset_p25_p50_p75": [
+      19502,
+      36671,
+      50935
+    ]
+  },
+  "long_loops_examples": [
+    {
+      "benchmark": "genomeqa",
+      "key": "binary/train-00000-of-00001.parquet:21::t0",
+      "period": 2526,
+      "onset": 14002,
+      "run_len": 51536,
+      "resp_len": 65536,
+      "length_stop": true,
+      "cheap_115": true,
+      "arm0_bucket": "p_65_2048",
+      "arm0_period": 1303,
+      "unit_preview": ", it's a promoter, not an enhancer. Answer No.\n\nBut let's not jump. The question might be from a dataset where the sequence is an enhancer. We need to see if there are any enhancer"
+    },
+    {
+      "benchmark": "genomeqa",
+      "key": "binary/train-00000-of-00001.parquet:31::t0",
+      "period": 2681,
+      "onset": 35587,
+      "run_len": 29951,
+      "resp_len": 65536,
+      "length_stop": true,
+      "cheap_115": true,
+      "arm0_bucket": "p_65_2048",
+      "arm0_period": 702,
+      "unit_preview": "GAGGCGCGCGGCGCTGGGAGCAGGGAGGGGTGAGGACCGGTGGGACGCGCCGGAACGACGGCCGAAAGCCGCCCCTGACTCTCCTGTCTCCGCTCCCTGCCTTGCTCGCAGGCAGCCACCTGGCGAGTCTGACATGGCTGTCAGCGACGCGCTGCTCCCATCTTTCTCCACGTTCGCGTC"
+    },
+    {
+      "benchmark": "genomeqa",
+      "key": "binary/train-00000-of-00001.parquet:32::t0",
+      "period": 2227,
+      "onset": 10145,
+      "run_len": 55393,
+      "resp_len": 65536,
+      "length_stop": true,
+      "cheap_115": true,
+      "arm0_bucket": "p_65_2048",
+      "arm0_period": 1302,
+      "unit_preview": " The sequences are 300 bp. I remember a sequence that starts with \"GACAGGGTGTCTAGTTCCACACAAGACACAGTGAGCAGGGGTTGGGGGAGGGGCCCCTGGCGGCAGGATGCACACTGCACTATACCCAAAATCCCACCCTTCCCTGGGGGACA"
+    },
+    {
+      "benchmark": "genomeqa",
+      "key": "binary/train-00000-of-00001.parquet:35::t0",
+      "period": 2772,
+      "onset": 14868,
+      "run_len": 50670,
+      "resp_len": 65536,
+      "length_stop": true,
+      "cheap_115": true,
+      "arm0_bucket": "p_65_2048",
+      "arm0_period": 654,
+      "unit_preview": ":\nGGAACAACAG (10)\nAAAGTCTTCT (20)\nGTGATGCTGG (30)\nTGGAAGTGTA (40)\nAATTGGGACA (50)\nAATTCATTTG (60)\nTAAAATAATT (70)\nTTCCAGAGTC (80)\nCAGTGACAAT (90)\nTCTGCAACAT (100)\nAGCAACTCTC (110)\n"
+    },
+    {
+      "benchmark": "genomeqa",
+      "key": "binary/train-00000-of-00001.parquet:48::t0",
+      "period": 2134,
+      "onset": 28799,
+      "run_len": 36739,
+      "resp_len": 65536,
+      "length_stop": true,
+      "cheap_115": true,
+      "arm0_bucket": "clean",
+      "arm0_period": 0,
+      "unit_preview": "AGCAGCAGAAACAGCGGCGGGTACTCTGTGCCCCGCGT\". There is \"TAG\" at \"GGCTGCAGAAGCAGCAGCAGCAGAAACAGCGGCGGGTACTCTGTGCCCCGCGT\"? Actually \"TAG\" is at \"GGTACTCTGTGCCCCGCGT\" -> \"TACT\" not TAG. \"T"
+    },
+    {
+      "benchmark": "genomeqa",
+      "key": "binary/train-00000-of-00001.parquet:50::t0",
+      "period": 2932,
+      "onset": 18167,
+      "run_len": 47371,
+      "resp_len": 65536,
+      "length_stop": true,
+      "cheap_115": true,
+      "arm0_bucket": "p_le_64",
+      "arm0_period": 7,
+      "unit_preview": " in promoters. But is it a promoter? The question is likely from a dataset where the answer is based on known labels. We need infer from sequence. The sequence has no TATA box, no "
+    },
+    {
+      "benchmark": "genomeqa",
+      "key": "binary/train-00000-of-00001.parquet:53::t0",
+      "period": 2490,
+      "onset": 4336,
+      "run_len": 61202,
+      "resp_len": 65536,
+      "length_stop": true,
+      "cheap_115": true,
+      "arm0_bucket": "p_le_64",
+      "arm0_period": 18,
+      "unit_preview": ". The TATA box is very clear. The sequence is likely a promoter.\n\nLet's analyze the sequence for other promoter elements:\n- TATA box: `TATAAA` (positions 10-15)\n- GC box: `GCGCC` ("
+    },
+    {
+      "benchmark": "genomeqa",
+      "key": "binary/train-00000-of-00001.parquet:59::t0",
+      "period": 2103,
+      "onset": 22770,
+      "run_len": 42768,
+      "resp_len": 65536,
+      "length_stop": true,
+      "cheap_115": true,
+      "arm0_bucket": "p_65_2048",
+      "arm0_period": 835,
+      "unit_preview": ". I remember a paper: \"The human MCM7 promoter is regulated by E2F and Sp1\" or something. The sequence might be from the MCM7 promoter. The presence of \"GGGCGG\" (Sp1 site) and \"GGG"
+    }
+  ]
+}

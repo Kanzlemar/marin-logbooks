@@ -1,0 +1,13 @@
+{
+  "arm_name": "armD-ref",
+  "description": "Exact #198 Arm D reference (6 heads = 0.26%): L46H02/03 & L43H00 x0.5, L46H00 & L35H01 x2.0, L46H01 x1.5.",
+  "head_o_proj_scale": [
+    {"layer": 46, "head": 2, "scale": 0.5},
+    {"layer": 46, "head": 3, "scale": 0.5},
+    {"layer": 43, "head": 0, "scale": 0.5},
+    {"layer": 46, "head": 0, "scale": 2.0},
+    {"layer": 46, "head": 1, "scale": 1.5},
+    {"layer": 35, "head": 1, "scale": 2.0}
+  ],
+  "router_bias_delta": []
+}

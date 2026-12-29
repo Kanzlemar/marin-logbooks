@@ -1,0 +1,20 @@
+{
+  "arm_name": "armE-global-stack",
+  "description": "Follow-up 2a: Stack OV-signed global KV-group-0 edits (L35/L39/L43, targeting P>2048) onto exact Arm D L46 settings (13 heads = 0.56%).",
+  "head_o_proj_scale": [
+    {"layer": 46, "head": 2, "scale": 0.5},
+    {"layer": 46, "head": 3, "scale": 0.5},
+    {"layer": 46, "head": 0, "scale": 2.0},
+    {"layer": 46, "head": 1, "scale": 1.5},
+    {"layer": 43, "head": 0, "scale": 0.25},
+    {"layer": 35, "head": 2, "scale": 0.25},
+    {"layer": 35, "head": 3, "scale": 0.35},
+    {"layer": 39, "head": 1, "scale": 0.5},
+    {"layer": 39, "head": 2, "scale": 0.5},
+    {"layer": 39, "head": 3, "scale": 0.5},
+    {"layer": 35, "head": 1, "scale": 3.0},
+    {"layer": 35, "head": 0, "scale": 2.5},
+    {"layer": 43, "head": 3, "scale": 2.0}
+  ],
+  "router_bias_delta": []
+}
