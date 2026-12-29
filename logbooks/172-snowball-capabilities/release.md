@@ -898,3 +898,9 @@ uv run --no-sync python -m "$module" train "$sha" --arm mathonly
 ```
 
 Verify uploaded bytes under `mathonly/$sha/`. Use the same Reno batch command with name `ih172-release28-mathonly-945cb0f557f6` and arguments `train "$sha" --arm mathonly --run`. Require successful coordinator and four trainer tasks, 24 finite losses and a verified step-23 export before scoring. Compare with release and the higher peak fit on the frozen practice panel. Require complete accounting, at least 244 correct, at most 40,700 generated and 30,704 reasoning tokens to advance.
+
+### 2026-12-29 The math-only checkpoint passed export checks
+
+The Reno coordinator and all four trainer tasks succeeded without failures or preemptions. Finelog recorded 24 finite losses in a single execution, from 0.563625 to 0.181193. All four workers finished saving before the shutdown connection warnings. The step-23 export matched the release architecture and tensor names. All 79 indexed shards were nonempty and totaled 268,315,593,568 bytes. The private manifest has SHA-256 `5c7fb0ded181d41342b7115ff9431c8bcb2336889c09e6068aed3daa646dd50f`.
+
+Evaluate the math-only checkpoint in Reno at batch priority under the [frozen practice protocol](#2026-12-29-practice-protocol-before-seeing-candidate-grades). The 256 saved release replies and 256 higher peak replies matched their respective receipts. The preview verified 256 distinct requests with the pinned evaluation code, tokenizer revision and generation settings. Compare the count and token cost of algebra replies over 512 tokens with the higher peak fit (13 replies using 16,195 tokens). Also compare unmatched GSM8K markers with its 16. Retain the release accuracy and token thresholds.
