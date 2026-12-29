@@ -38,3 +38,9 @@ Run `MARIN_CLI=/path/to/current/marin bash logbooks/199-belay-calibration/launch
 ## Remaining validation
 
 Hold out D1280 for transfer, then test SFT packing, serving prefill/decode and memory at held-out concurrency, RL update and scoring pass counts, the actual search-to-learning FLOP ratio, and a short end-to-end workload against a ledger of allocated GPU time. The model should reproduce disabled-stage parity and avoid double-counting simultaneous work.
+
+### 2026-12-29 05:48 UTC — Fix the pilot environment
+
+Both 4K jobs at e3cd118ef272a0e3da2e65fc9322a740a7b62d18 (bc199-aug-4096-pilot-1 and bc199-s7n-4096-pilot-1) failed during imports. Restricting installation to marin-core omitted dupekit, which the original ladder launcher imports through the dataset configuration. Both stopped before the first update. The two 39.02-second task attempts consumed 0.087 GB200-hours combined. Exclude them from successful launch calibration and retain them in total experiment cost.
+
+Use the standard workspace GPU install. A frozen dependency dry run includes marin-dupekit and marin-dupekit-native. The corrected jobs carry suffix 2. Hardware, workload, batch priority and time limits are unchanged.
