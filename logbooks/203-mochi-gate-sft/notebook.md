@@ -108,8 +108,74 @@ Key structural insight:
 | **z-loss / regularizers** | `z_loss=1e-4`, `clip=1.0` (from step 356k), router bias `UPDATE` | `z_loss=1e-4`, `clip=1.0`, router bias `UPDATE` | `z_loss=1e-4`, `clip=1.0`, `router_bias=FROZEN`, `CF=1.625` (0.58–0.94% drops), special-token LM-head LR `√32×` | `z_loss=1e-4`, `clip=1.0`, `router_bias=FROZEN`, `CF=1.625`, `reseed_special_tokens=False` | TIS off-policy correction, `moe_router_replay=True`, no clip |
 | **Tokens / Epochs** | 18T tokens (`<= 8` epochs/cell) | 149.5B tokens (3,240 × 176 × 262k) | 319.1B tokens (6,916 × 176 × 262k): **1.0 epoch** of 216 10.05 stores (79.6%) + 20.4% Harrier replay | 36.27B tokens (4,324 × 32 × 262k): **5.17 epochs** of 6.32B unique SFT tokens (90%) + 0.30 epochs clean books (10%) | 200 RL updates (online rollouts) |
 
-- **Next action:** Complete SFT1/SFT2 data scan (`/benfeuer/gatesft-scan-sft-data-v2`), rank all hypotheses by evidence, and propose 1–3 cheap SFT continuation tests.
+- **Next action:** Complete SFT1/SFT2 data scan (`/benfeuer/gatesft-scan-sft-data-v3`), rank all hypotheses by evidence, and propose 1–3 cheap SFT continuation tests.
+
+### 2026-12-29 13:05 UTC - Milestone 2: SFT1 & SFT2 data audit, ranked hypotheses, and proposed continuation tests
+
+- **Question:** How much verbatim looping, length truncation, and duplication exists per source in SFT1 and SFT2? Putting lineage measurements, recipe diffs, and data scans together, which mechanisms explain the `attn_gate` imbalance, and what 1–3 cheap SFT continuation tests should be run next?
+- **Published source revision:** `6e5833320e5` (`scripts/scan_sft_data.py`, 24-worker parallelized exact `#198` period detector `detect_strict_loop`, `max_period=4096, min_repeats=3.0, min_run_tokens=64`).
+- **Job executed:** `/benfeuer/gatesft-scan-sft-data-v3` (`cw-us-east-08a` 32 CPU, BATCH, succeeded in `225.6s`) -> `s3://marin-us-east-08a/marin/experiments/mochi-gate-sft/data_audit/sft_data_audit_v1.json`.
+  - Scanned all 7/7 SFT2 components (`100%` of mix, up to 2,000 docs/source = 14,000 docs) and top 25/216 SFT1 stores (`77.9%` of SFT1 packed sequences, 400 docs/store = 10,000 docs).
+
+#### Result 4: Per-source SFT2 data audit (`100%` of mix)
+
+| SFT2 Source | Mix Share | Epochs | Schema | Full-Doc Verbatim Loop | Assistant-Turn Loop (Tail) | Missing EOT / Unclosed Think | Within-Source Near-Dup (MinHash ≥0.8) | Same-128-Tok Prefix |
+|---|---:|---:|---|---:|---:|---:|---:|---:|
+| `phase3-pooled-nmax` | `48.79%` | `5.17×` | `input_ids + assistant_masks` | `4.85%` | `0.10%` (`0.00%`) | `0.00%` / `0.00%` | `0.00%` | `21.65%` |
+| `lean-arm3-goedel` | `13.12%` | `5.17×` | `input_ids + assistant_masks` | `8.10%` | `0.50%` (`0.00%`) | `0.50%` / `0.00%` | `0.00%` | `100.00%` |
+| `phase3-terminal-bench` | `10.55%` | `5.17×` | `input_ids + assistant_masks` | `11.60%` | `0.20%` (`0.00%`) | `0.00%` / `0.00%` | `0.00%` | `100.00%` |
+| `replay/clean-books` | `10.00%` | `0.30×` | `input_ids` | `0.00%` | — | `0.00%` / `0.00%` | `0.00%` | `0.20%` |
+| `lean-arm3-nemotron` | `8.63%` | `5.17×` | `input_ids + assistant_masks` | `0.60%` | `0.40%` (`0.05%`) | `0.00%` / `0.00%` | `0.00%` | `1.60%` |
+| `phase3-tb-science-lite` | `8.08%` | `5.17×` | `input_ids + assistant_masks` | `20.70%` | `0.10%` (`0.00%`) | `0.00%` / `0.00%` | `0.00%` | `100.00%` |
+| `bigmochi-trace-repair` | `0.82%` | `5.17×` | `input_ids + assistant_masks` | `5.90%` | `1.60%` (`0.00%`) | `0.00%` / `0.05%` | `0.00%` | `79.55%` |
+| **SFT2 Weighted Total (90% SFT)** | **`100%` (`90%`)** | **`5.17×` SFT** | **Masked (`assistant_masks`)** | **`6.43%` (`7.14%`)** | **`0.21%` (`0.005%` tail)** | **`0.07%` / `0.00%`** | **`0.00%`** | **`43.1%` (`47.9%`)** |
+
+*Note: `100%` prefix-128 sharing on `lean-arm3-goedel`, `phase3-terminal-bench`, and `phase3-tb-science-lite` reflects shared system prompts; exact-doc and MinHash-0.80 near-dups within each source are `0.00%`, while **cross-epoch repeats are `5.17×` across 100% of the 90% SFT pool**. `61.4%` of SFT2 docs are `>= 16k` tokens and `51.2%` are `>= 32k` tokens (vs `50.2%` / `31.0%` in SFT1).*
+
+#### Result 5: Per-source SFT1 data audit (top 25/216 stores = `77.9%` of packed sequences; **ALL 25 stores have ONLY `input_ids` and trained with ALL-POSITION LOSS!**)
+
+| SFT1 Store (selected highlights + weighted total) | SFT1 Share | Full-Doc Loop (**trained on!**) | Assistant-Turn Loop | Missing EOT / Unclosed Think | Near-Dup (MinHash ≥0.8) |
+|---|---:|---:|---:|---:|---:|
+| `nemotron_sft_v3/math_v3/train` | `20.36%` | `0.75%` | `0.00%` | `0.00%` / `0.00%` | `0.00%` |
+| `nemotron_sft_v3/math_v2/high` | `6.93%` | `0.25%` | `0.00%` | `0.00%` / `0.00%` | `0.00%` |
+| `nemotron_sft_v3/competitive_programming_v2/python` | `5.86%` | `0.25%` | `0.25%` | `0.00%` / `0.00%` | `0.00%` |
+| `nemotron_sft_v3/competitive_programming_v2/cpp` | `5.82%` | `0.00%` | `0.00%` | `0.00%` / `0.00%` | `0.00%` |
+| `nemotron_sft_v3/math_proofs_v1/lean` | `4.03%` | `2.50%` | `1.75%` (`0.25%` tail) | `0.00%` / `0.00%` | `0.00%` |
+| **`nemotron_sft_v3/finance_v1/train`** | **`3.94%`** | **`69.75%`** | `0.50%` | `0.00%` / `0.00%` | **`11.75%`** |
+| `nemotron_sft_v3/science_v2/vendor` | `3.68%` | `0.00%` | `0.00%` | `0.00%` / `0.00%` | `0.00%` |
+| `agenttrove` | `2.06%` | `3.75%` | `0.75%` (`0.25%` tail) | `0.00%` / `0.00%` | `0.00%` |
+| **`openthoughts4-code-glm-5.2-n4`** | `1.73%` | `4.25%` | **`4.00%`** | `0.00%` / `0.00%` | `0.00%` |
+| **`open_swe_traces` (6 top stores combined)** | **`7.97%`** | **`10.25%–41.75%`** | `0.00%–0.75%` | `0.00%` / `0.00%` | `0.00%` |
+| **`nemotron_sft_v3/swe_v1/r2e_gym` + `swe_v2/openhands_swe`** | **`1.95%`** | **`27.50%–30.25%`** | `0.00%` | `0.00%` / `0.00%` | `0.00%` |
+| **SFT1 Top-25 Weighted (`77.9%` coverage, 1.0× epoch)** | **`77.87%`** | **`7.45%`** (`8.44%` doc-tok) | **`0.28%`** (`0.02%` tail) | **`0.00%` / `0.00%`** | **`0.59%`** |
+
+Key data finding: In BOTH SFT1 and SFT2, assistant turns have very few exact verbatim loops (`0.28%` SFT1, `0.21%` SFT2; `<= 0.02%` terminal) and essentially zero length truncation (`0.00%` SFT1, `0.07%` SFT2). However, **user/tool observations contain heavy verbatim repeats (`7.45%` weighted across SFT1; `69.75%` in `finance_v1`, `10%–42%` across SWE/agent traces)** — and **SFT1 charged full next-token loss on ALL of those tokens** because it trained with `TextLmDatasetFormat()` and zero `assistant_masks`! Meanwhile, SFT2 masked those turns out properly, but repeated its long synthetic traces (`51.2% >= 32k` tokens) **`5.17×` epochs**.
+
+#### Result 6: Ranked Hypotheses by Evidence
+
+1. **[Rank 1 — Primary origin, ~86% of gate DiD] 18T-token pretraining naturally builds the copier-open / brake-close `attn_gate` circuit.**
+   - *Evidence:* Pre-LCE base `step-390251` already shows `L46H02 +0.257`, 4 brakes `-0.28..-0.43`, core asymmetry `+0.583` (`86%` of SFT2's `+0.680`), in-loop gap `L46H02 − L46H00 = +0.815`, `in_loop` entropy `0.0090`, and `r = 0.944` correlation with SFT2 across all 2,304 heads. Next-token cross-entropy on web/code repetitions directly rewards opening the copier gate and closing anti-copy brakes whenever verbatim text repeats.
+2. **[Rank 2 — Primary SFT1 amplifier] SFT1's `4.33×` elevated `adam_lr` (`3.29e-5 = muon_lr`, `warmup=0`, `WD=0`) + ALL-POSITION loss on `7.45%` verbatim-repeating user/tool/table traces.**
+   - *Evidence:* `post_lce -> sft1` produced the largest single-stage Layer 46 `attn_gate.weight` shift (`14.9%–20.1%`, `4×` larger than LCE/SFT2), the largest `L46H02` DiD jump (`+0.048`, `p = 2.5e-5`), the largest `BRIEF_asym` jump (`+0.045`, `p = 1.6e-3`), and the largest global `P > 2,048` shift (`+0.058`, `p = 1.9e-5`). All 25 top SFT1 caches lacked `assistant_masks`, so SFT1 directly trained `attn_gate` on verbatim repeated spans in `finance_v1` (`69.8%`) and SWE logs (`10%–42%`).
+3. **[Rank 3 — Primary SFT2 amplifier] Multi-epoch over-sharpening (`5.17` epochs, `WD=0`) on ultra-long (`51.2% >= 32k`) synthetic reasoning traces.**
+   - *Evidence:* Despite fixing `adam_lr` (`10.2×` lower), warmup, and assistant-only loss (`0.21%` assistant loops, `0.00%` within-source near-dups), and barely rotating `attn_gate.weight` (`4.7%`), SFT2 cut `in_loop` entropy in half (`0.0086 -> 0.0045`, `p = 2.5e-7`), drove the absolute in-loop gap `L46H02 − L46H00` to its lineage worst (`+0.844` vs `+0.712` in SFT1), shifted onset asymmetry `+0.040`, and pushed global `P > 2,048` asymmetry another `+0.046` (`p = 1.4e-4`).
+4. **[Rank 4 — Secondary] Long-context extension (`262K` vs `SW = 2,048`) and zero `gate_router_weight_decay` post-pretraining.**
+   - *Evidence:* LCE added a modest local bump (`BRIEF_asym +0.026`, `p = 2.3e-11`, `L46` weight shift `6.2%`). Zero WD after step 390,251 did not blow up global gate norms (`309.00 -> 309.09`), though `L45–L46` norms rose `+2%–3.5%` in SFT1.
+5. **[Rank 5 — Ruled out] Cross-document attention leakage in packing & truncated/looping assistant SFT traces.**
+   - *Evidence:* `block_cross_document_attention=True` isolated documents in both attention and ShortConv across pretraining, LCE, SFT1, and SFT2. Assistant-turn strict loops are `<= 0.28%` (`<= 0.02%` terminal) and length truncation is `<= 0.07%`.
+
+#### Result 7: Three Cheap Proposed Tests (no training launched without approval)
+
+All three tests run as short 2-rack (128× GB200) continuations from pre-SFT `step-393491` (or `step-400407` for Test 2), evaluated via the 6-minute `#198` teacher-forced forward pass (`BRIEF_asym`, `L46H02 − L46H00` operating gap, `in_loop` entropy, `global P>2k`) plus `#198`'s 4-benchmark core eval panel (`genomeqa`, `arc-agi-2`, `ifbench`, `gpqa-diamond`):
+
+1. **Test 1 (SFT1 fix — highest priority): Assistant-only loss (`SerializedChatLmDatasetFormat`) + matched `adam_lr = muon_lr / 4.333` + 2% warmup vs SFT1 control (`TextLmDatasetFormat` + `adam_lr = muon_lr`, `warmup=0`) from `step-393491` (500 updates, ~3.5h on 2 racks).**
+   - *What it decides:* Separates whether SFT1's `19.5%` Layer 46 gate rotation and `+0.045 / +0.058` local/global asymmetry jump were driven by all-position loss + `4.33×` Adam LR.
+2. **Test 2 (SFT2 epoch-sharpening test — includes a zero-training prerequisite!): First measure existing saved SFT2 intermediate checkpoints (`step-401000` ~0.7 epochs and `step-402569` = 2.59 epochs, already on `s3://marin-us-east-02a/marin/grug/mochi-sft2-ricardo-lean-repair-books/2026.12.21/...`) to plot the exact epoch curve of `in_loop` entropy and `L46H02 − L46H00`; then test 1-epoch fresh data vs 5-epoch repeated data at matched updates from `step-400407` (500–1,000 updates).**
+   - *What it decides:* Confirms whether multi-epoch over-sharpening (`5.17×`) caused SFT2's `2×` entropy collapse and brake re-closing (`L46H00` `0.911 -> 0.828`, `L45H27` `-0.288 -> -0.352`), and sets a safe epoch cap for future SFT mixes.
+3. **Test 3 (Gate regularization / freezing during SFT): Re-enable `gate_router_weight_decay = 0.02` (or freeze `attn_gate` / `0.1×` LR on `attn_gate`) vs `WD = 0.0` from `step-393491` (500 updates, ~3.5h on 2 racks).**
+   - *What it decides:* Tests whether constraining `attn_gate` directly during SFT prevents gate-asymmetry growth — or whether (as `rl_200`'s `0.44%` weight shift with `-0.224` operating-gap improvement implies) upstream residual-stream changes dominate even when `attn_gate` is frozen.
 
 ## Final decision
 
-Pending SFT data scan completion and hypothesis synthesis.
+- **Summary answer:** Pretraining (`step-390251`) already accounts for ~86% of Mochi's copier-vs-brake `attn_gate` loop swing (`+0.583` of SFT2's `+0.680`). SFT1 amplified it most strongly (`+0.609 -> +0.654`, `19.5%` L46 weight rotation, `+0.058` global `P > 2k`) due to a `4.33×` Adam LR jump (`warmup=0`, `WD=0`) plus all-position loss across `7.45%` verbatim-repeating user/tool traces (`69.8%` in `finance_v1`, `10%–42%` in SWE logs). SFT2 fixed Adam LR and assistant masking, but `5.17` epochs on ultra-long (`51.2% >= 32k`) synthetic reasoning traces halved `in_loop` entropy (`0.0086 -> 0.0045`), pushed `L46H02 − L46H00` to its worst operating point (`+0.844`), and added `+0.046` on global `P > 2k` layers. Big Mochi RL-200 reversed the operating point (`+0.488`, `2.16×` higher entropy, `3×` fewer strict loops) with only `0.44%` L46 gate-weight change by shifting the upstream residual stream.
+- **Next step awaiting approval:** Zero-training check of SFT2 midpoint checkpoint `step-402569` (2.59 epochs) + Tests 1–3 above (no training launched without coordinator/user approval).
