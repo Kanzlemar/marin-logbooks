@@ -4,7 +4,7 @@
 import pytest
 
 from .release_direct import Assessment
-from .release_distill import balanced, mode_pair, repeated_span
+from .release_distill import balanced, check_terse_coverage, mode_pair, repeated_span
 
 
 def test_quartiles_are_defined_before_filtering_and_keep_scarce_long_questions():
@@ -45,3 +45,15 @@ def test_mode_pair_separates_the_final_box_and_preserves_the_same_work():
 def test_mode_pair_excludes_direct_answers_without_work():
     question = {"role": "user", "content": "How many wheels do three cars have?"}
     assert mode_pair({"messages": [question, {"role": "assistant", "content": r"\boxed{12}"}]}) is None
+
+
+def test_coverage_gain_cannot_hide_higher_joint_token_use():
+    missing = Assessment(10, "cutoff")
+    original = Assessment(10, "usable", {"id": 1}, 100)
+    shorter = Assessment(10, "usable", {"id": 1}, 85)
+    new = Assessment(10, "usable", {"id": 2}, 30)
+    check_terse_coverage([original, missing], [shorter, new], 2)
+    with pytest.raises(ValueError, match="Insufficient usable"):
+        check_terse_coverage([original, missing], [shorter, missing], 2)
+    with pytest.raises(ValueError, match="No token savings"):
+        check_terse_coverage([shorter, missing], [original, new], 2)

@@ -641,7 +641,7 @@ Checked 384 paired questions, 64 single general examples and no held-out templat
 umask 077
 module=experiments.post_training.capabilities172.release_distill
 sha=ecc34b13c0c2ee61c5a675dd564df0628abef71a33705d6c1a4d547cbe16ab4a
-uv run --no-sync python -m "$module" prepare "$practice" "$modes" --modes-from "$distill/verified.jsonl"
+uv run --no-sync python -m "$module" prepare "$practice" "$modes" --arm modes
 echo "$sha  $modes/verified.jsonl" | sha256sum -c -
 uv run --no-sync python -m "$module" train "$sha" --arm modes
 ```
@@ -680,3 +680,31 @@ uv run --no-sync python -m experiments.post_training.capabilities172.release_dir
 ```
 
 Lint and type checks passed, along with 28 focused tests. The revised audit reproduced the previous greedy versus equation coverage and rejection counts. For the 305 algebra questions usable in both earlier collections, the equation and greedy arms used 56,774 and 58,188 tokens respectively. The corresponding totals for 143 GSM8K questions were 16,066 and 15,295.
+
+### 2026-12-29 Shorter equations improved coverage and cut training data costs
+
+The [Reno coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-terse-37d589026f) completed all 768 training questions before the inference worker stopped. Both counter windows matched the first replies. The [shorter instruction](https://github.com/marin-community/marin-logbooks/blob/b6d41ffd58e1ed5140cb7b088364886b5eabcc1e/experiments/post_training/capabilities172/release_practice.py) passed the coverage and paired length checks. Collection used 131,020 generated tokens versus 215,300 previously, down 39.1%. The reduction includes fewer cutoffs.
+
+| Group | Usable, greedy → shorter | Gains | Losses | All generated tokens | Usable in both | Generated tokens on jointly usable questions |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Algebra | 418 → 447 | 68 | 39 | 184,236 → 110,798 | 379 | 73,663 → 51,431 |
+| GSM8K | 216 → 237 | 34 | 13 | 31,064 → 20,222 | 203 | 21,791 → 15,668 |
+
+Among questions usable in both collections, generation fell 30.2% for algebra and 28.1% for GSM8K. Algebra yielded 110, 121, 116 and 100 usable solutions per 128 questions in order of increasing question length. First rejections included 19 cutoffs, four format errors, 27 wrong boxes and 15 short derivations. GSM8K yielded 60, 61, 60 and 56 per 64 questions. All 19 rejections had wrong values. Neither group emitted reasoning markers. Screening for paired modes removed one repetitive algebra solution and four GSM8K replies with insufficient work, leaving 446 and 233 eligible.
+
+### 2026-12-29 Train on shorter equations in both modes
+
+The [training module](../../experiments/post_training/capabilities172/release_distill.py) checks the coverage and joint token gates against the two verified collections. Use only the shorter collection for math targets. Exclude missing derivations and any 12-token span repeated five times in the source or paired work. Apply the prior quartile selection, shuffle and paired format. Select 384 algebra and 192 GSM8K candidates before taking the shortest eligible solutions within each question length quartile for 256 algebra and 128 GSM8K pairs. Keep the same 64 general examples. Only 250 of 384 selected math questions overlap with the earlier fit, so the comparison includes a change in question selection.
+
+Median direct target lengths fell from 123.5 to 90 tokens for algebra and from 84 to 63 for GSM8K. All 832 rows passed the mode and assistant mask checks. No training template overlapped with the held-out practice panel. The file contains 89,662 supervised tokens versus 114,094 previously, with a maximum rendered length of 838. The updated preparation command reproduced the previous paired file byte for byte. Lint, type checks, 29 focused tests and the training preview passed.
+
+```bash
+umask 077
+module=experiments.post_training.capabilities172.release_distill
+sha=7598821abca72d06ee862e7178589d0bb8536912331bc7bb6d47751f737cb629
+uv run --no-sync python -m "$module" prepare "$practice" "$tersepairs" --arm tersepairs
+echo "$sha  $tersepairs/verified.jsonl" | sha256sum -c -
+uv run --no-sync python -m "$module" train "$sha" --arm tersepairs
+```
+
+Verify uploaded bytes under `tersepairs/$sha/`. Use the same Reno batch command with name `ih172-release28-tersepairs-7598821abca7` and arguments `train "$sha" --arm tersepairs --run`. Start from the release with 26 updates of 32 unpacked sequences, 2,048 context and 1e-6 peak learning rate. Require coordinator and four trainer successes, 26 finite losses and the step-25 export checks before comparing with the original 256 release replies. Keep the evaluation prompts and decoding fixed. Training data savings alone cannot establish any release savings.

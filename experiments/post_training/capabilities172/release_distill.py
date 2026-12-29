@@ -39,6 +39,7 @@ MODE_COUNTS = {"algebra": 256, "gsm": 128, "general": 64}
 class Arm(StrEnum):
     DISTILL = "distill"
     MODES = "modes"
+    TERSE_PAIRS = "tersepairs"
 
 
 def balanced(rows: list[release_direct.Assessment], count: int, seed: str) -> tuple[list[dict], list[int]]:
@@ -72,9 +73,25 @@ def repeated_span(ids: list[int]) -> bool:
     return max(counts.values(), default=0) >= REPEATS
 
 
-def training_rows(directory: Path, tok) -> tuple[list[dict], dict[str, list[int]]]:
+def check_terse_coverage(
+    baseline: list[release_direct.Assessment], rows: list[release_direct.Assessment], minimum: int
+) -> None:
+    """Require sufficient coverage and fewer tokens on the same usable questions."""
+    paired = release_direct.paired_coverage(baseline, rows)
+    if paired["joint"] + paired["gained"] < minimum:
+        raise ValueError("Insufficient usable terse solutions")
+    if paired["joint_after_tokens"] >= paired["joint_before_tokens"]:
+        raise ValueError("No token savings on jointly usable questions")
+
+
+def training_rows(directory: Path, tok, arm: Arm) -> tuple[list[dict], dict[str, list[int]]]:
     """Replace only selected math replies and keep the initial shuffled ordering."""
     groups = release_direct.audit(directory, tok, release_direct.Source.GREEDY)
+    if arm == Arm.TERSE_PAIRS:
+        terse = release_direct.audit(directory, tok, release_direct.Source.TERSE)
+        for family, minimum in release_direct.MINIMUM.items():
+            check_terse_coverage(groups[family], terse[family], minimum)
+        groups = terse
     raw = (directory / compact_sft.TRAIN_FILE).read_bytes()
     math = {item["question"] for item in release_practice.training_questions(raw)}
     selected = {}
@@ -85,6 +102,12 @@ def training_rows(directory: Path, tok) -> tuple[list[dict], dict[str, list[int]
             if item.row is not None:
                 reply = item.row["messages"][-1]
                 spans = [reply.get("reasoning_content", ""), reply["content"]]
+                if arm == Arm.TERSE_PAIRS:
+                    pair = mode_pair(item.row)
+                    if pair is None:
+                        candidates.append(release_direct.Assessment(item.question_length, "missing_work"))
+                        continue
+                    spans.extend([pair[0]["messages"][-1]["reasoning_content"], pair[1]["messages"][-1]["content"]])
                 if any(repeated_span(tok.encode(text, add_special_tokens=False)) for text in spans):
                     item = release_direct.Assessment(item.question_length, "repeated")
             candidates.append(item)
@@ -124,13 +147,11 @@ def mode_pair(row: dict) -> tuple[dict, dict] | None:
     )
 
 
-def mode_rows(raw: bytes, worked: bytes, tok) -> list[dict]:
+def mode_rows(screened: list[dict], worked: bytes, tok) -> list[dict]:
     """Take the shortest responses within each question length quartile of the frozen training mix."""
-    if hashlib.sha256(raw).hexdigest() != DISTILL_SHA:
-        raise ValueError("Expected the screened distillation input")
     families = {item["question"]: item["family"] for item in release_practice.training_questions(worked)}
     groups: dict[str, list[dict]] = {family: [] for family in MODE_COUNTS}
-    for row in map(json.loads, raw.splitlines()):
+    for row in screened:
         groups[families.get(row["messages"][0]["content"], "general")].append(row)
 
     def length(text: str) -> int:
@@ -186,21 +207,23 @@ def cli():
 @click.argument("directory", type=click.Path(path_type=Path, exists=True))
 @click.argument("output", type=click.Path(path_type=Path, exists=True))
 @click.option("--tokenizer", default="scratch/tokenizer")
-@click.option("--modes-from", type=click.Path(path_type=Path, exists=True, dir_okay=False))
-def prepare(directory: Path, output: Path, tokenizer: str, modes_from: Path | None):
+@click.option("--arm", type=click.Choice([a.value for a in Arm]), default=Arm.DISTILL.value)
+def prepare(directory: Path, output: Path, tokenizer: str, arm: str):
     if hashlib.sha256((Path(tokenizer) / "tokenizer.json").read_bytes()).hexdigest() != practice_report.TOKENIZER_SHA:
         raise ValueError("Unexpected tokenizer")
     tok = load_tokenizer(tokenizer)
-    if modes_from is None:
-        arm = Arm.DISTILL
-        rows, counts = training_rows(directory, tok)
-    else:
-        arm = Arm.MODES
-        rows = mode_rows(modes_from.read_bytes(), (directory / compact_sft.TRAIN_FILE).read_bytes(), tok)
+    recipe = Arm(arm)
+    rows, counts = training_rows(directory, tok, recipe)
+    if recipe == Arm.MODES:
+        screened = "".join(json.dumps(row) + "\n" for row in rows).encode()
+        if hashlib.sha256(screened).hexdigest() != DISTILL_SHA:
+            raise ValueError("Expected the screened distillation input")
+    if recipe in (Arm.MODES, Arm.TERSE_PAIRS):
+        rows = mode_rows(rows, (directory / compact_sft.TRAIN_FILE).read_bytes(), tok)
         counts = {family: [n // release_direct.GROUPS] * release_direct.GROUPS for family, n in MODE_COUNTS.items()}
     raw = "".join(json.dumps(row) + "\n" for row in rows).encode()
     digest = hashlib.sha256(raw).hexdigest()
-    stats = compact_sft.render_stats(preset(digest, arm).recipe, rows, ".", tokenizer, tok, digest, arm.value)
+    stats = compact_sft.render_stats(preset(digest, recipe).recipe, rows, ".", tokenizer, tok, digest, recipe.value)
     path = output / compact_sft.TRAIN_FILE
     if path.exists():
         if path.read_bytes() != raw:
