@@ -1406,6 +1406,38 @@ def _guard_vllm_eager_args(extra_cli_args: list[str] | None) -> list[str]:
     return args
 
 
+def _maybe_stage_mochi_loop_hook(extra_cli_args: list[str], dest_dir: str) -> str | None:
+    """In-region S3 staging for logbooks#203 Arms F1/F2 runtime hook .npz (no-op for other models)."""
+    served_name = None
+    for idx, arg in enumerate(extra_cli_args):
+        if arg == "--served-model-name" and idx + 1 < len(extra_cli_args):
+            served_name = extra_cli_args[idx + 1]
+            break
+        if arg.startswith("--served-model-name="):
+            served_name = arg.split("=", 1)[1]
+            break
+    if not served_name or not (
+        served_name.startswith("mochi-sft2-armF1") or served_name.startswith("mochi-sft2-armF2")
+    ):
+        return None
+    import rigging.filesystem.factory as fs_factory
+
+    hooks_s3 = "s3://marin-us-east-08a/marin/experiments/mochi-loop-v2/hooks"
+    fs, prefix = fs_factory.url_to_fs(hooks_s3)
+    candidates = [served_name]
+    for suf in ("-s0", "-s1", "-s2"):
+        if served_name.endswith(suf):
+            candidates.append(served_name[: -len(suf)])
+    for cand in candidates:
+        remote = f"{prefix}/{cand}.npz"
+        if fs.exists(remote):
+            local = os.path.join(dest_dir, f"{cand}.npz")
+            fs.get_file(remote, local)
+            logger.info("Staged mochi_loop_hook %s -> %s", remote, local)
+            return local
+    raise FileNotFoundError(f"Expected mochi_loop_hook .npz for {served_name!r} under {hooks_s3}")
+
+
 def _start_vllm_native_process(
     *,
     model_name_or_path: str,
@@ -1428,12 +1460,16 @@ def _start_vllm_native_process(
     )
     logger.info("vLLM runtime: %s", launcher.cache_identity())
     log_dir = tempfile.mkdtemp(prefix=log_prefix)
+    hook_file = _maybe_stage_mochi_loop_hook(extra_cli_args, log_dir)
+    eff_cache_mode = VllmCompilationCacheMode.DISABLED if hook_file is not None else compilation_cache_mode
     cache, native_env = _prepare_vllm_compilation_cache(
         model_name_or_path=model_name_or_path,
         extra_cli_args=extra_cli_args,
         launcher=launcher,
-        mode=compilation_cache_mode,
+        mode=eff_cache_mode,
     )
+    if hook_file is not None:
+        native_env = {**native_env, "MOCHI_LOOP_HOOK_FILE": hook_file}
     try:
         if on_compilation_cache_ready is not None:
             on_compilation_cache_ready(cache.reference())
