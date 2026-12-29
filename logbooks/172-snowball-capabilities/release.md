@@ -867,3 +867,34 @@ Verify uploaded bytes under `shortwork/$sha/`. Use the same Reno batch command w
 The Reno coordinator and all four trainer tasks succeeded without failures or preemptions. Finelog recorded 26 finite losses in a single execution, from 0.483793 to 0.240444. All four workers finished saving before the shutdown connection warnings. The step-25 export matched the release architecture and tensor names. All 79 indexed shards were nonempty and totaled 268,315,593,568 bytes. The private manifest has SHA-256 `c229441727947094ffa4585965a77565663439c4707ba52a6596a9f15dbf302b`.
 
 Evaluate the shorter reasoning checkpoint in Reno at batch priority under the [frozen practice protocol](#2026-12-29-practice-protocol-before-seeing-candidate-grades). The 256 saved release replies and 256 higher peak replies matched their respective receipts. The preview verified 256 distinct requests with the pinned evaluation code, tokenizer revision and generation settings. Compare algebra reasoning tokens with 37,430 for the higher peak fit and report unmatched GSM8K markers relative to 16. Retain the release accuracy and token thresholds.
+
+### 2026-12-29 Shorter reasoning targets increased total generation
+
+The Reno coordinator succeeded. The inference worker served both groups before shutdown. All 256 first replies matched their claims and the frozen release prompt lengths. Native counters agreed after excluding a one-token request before the panel. No practice reply hit the limit.
+
+| Group | Correct, release → shorter targets | Gained / lost | Generated, release → shorter targets | Reasoning, release → shorter targets |
+| --- | ---: | ---: | ---: | ---: |
+| Algebra | 128 → 122 | 0 / 6 | 95,366 → 41,145 | 92,114 → unknown |
+| GSM8K | 116 → 108 | 3 / 11 | 26,736 → 21,734 | 0 → unknown |
+| All | 244 → 230 | 3 / 17 | 122,102 → 62,879 | 92,114 → unknown |
+
+Generation fell 1.94× versus release and 1.93× on 227 joint successes (105,275 → 54,550). Reasoning fell 2.09× on 122 joint algebra successes (81,997 → 39,158). Three algebra replies left reasoning open without a usable final answer. A fourth had six closing markers for one opening marker. Ten GSM8K replies had unmatched closing markers, including eight joint successes. These marker errors prevent a complete reasoning count. Reject this checkpoint for the full suite.
+
+Compared with the higher peak fit on the original paired data, each group gained three correct answers and lost six. Total generation rose from 56,469 to 62,879, and from 49,017 to 53,956 on the 224 shared successes. Algebra median generation fell from 174 to 158.5 tokens, but the eight longest replies grew from 13,061 to 16,950 tokens in total. Fourteen replies above 512 tokens used 21,111 tokens, over half of algebra generation. GSM8K median generation rose from 109 to 128 and the total rose from 17,881 to 21,734 despite fewer unmatched markers (16 → 10).
+
+### 2026-12-29 Remove the unpaired general examples
+
+The 64 general examples contributed 23,506 of the 65,435 reasoning tokens in the original paired fit. Test whether removing them reduces long algebra replies and stray closing markers in direct responses. This may hurt performance outside math. The practice panel can screen for failure but cannot establish generalization.
+
+The [training module](../../experiments/post_training/capabilities172/release_distill.py) verifies the original paired file digest and keeps prompts with both modes. All 768 retained rows matched the original bytes in order. The 256 algebra and 128 GSM8K pairs retain 64 and 32 pairs per quartile respectively. Rendering verified both modes and assistant masks, with 90,332 supervised tokens and a maximum sequence length of 944. Start from release at the same 2e-6 peak, with 32 unpacked sequences of length 2,048 per update. One pass now takes 24 updates instead of 26. Batch composition and the learning rate schedule also change, limiting attribution to the removed examples alone.
+
+```bash
+umask 077
+module=experiments.post_training.capabilities172.release_distill
+sha=945cb0f557f646765a4f3aa23ffa8b497b1d05951c50a0784af2c5d9570e8606
+uv run --no-sync python -m "$module" prepare "$modes" "$mathonly" --arm mathonly
+echo "$sha  $mathonly/verified.jsonl" | sha256sum -c -
+uv run --no-sync python -m "$module" train "$sha" --arm mathonly
+```
+
+Verify uploaded bytes under `mathonly/$sha/`. Use the same Reno batch command with name `ih172-release28-mathonly-945cb0f557f6` and arguments `train "$sha" --arm mathonly --run`. Require successful coordinator and four trainer tasks, 24 finite losses and a verified step-23 export before scoring. Compare with release and the higher peak fit on the frozen practice panel. Require complete accounting, at least 244 correct, at most 40,700 generated and 30,704 reasoning tokens to advance.

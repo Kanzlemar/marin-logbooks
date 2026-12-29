@@ -43,6 +43,7 @@ class Arm(StrEnum):
     DISTILL = "distill"
     MODES = "modes"
     MODES_2X = "modes2x"
+    MATH_ONLY = "mathonly"
     GSM_WORK = "gsmwork"
     SHORT_WORK = "shortwork"
     TERSE_PAIRS = "tersepairs"
@@ -118,15 +119,25 @@ def framed_rows(rows: list[dict]) -> list[dict]:
     return result
 
 
+def paired_only(rows: list[dict]) -> list[dict]:
+    """Retain each direct example and its thinking counterpart in training order."""
+    prompts = {row["messages"][0]["content"] for row in rows if not row["chat_template_kwargs"]["enable_thinking"]}
+    return [row for row in rows if row["messages"][0]["content"] in prompts]
+
+
 def training_rows(directory: Path, tok, arm: Arm) -> tuple[list[dict], dict[str, list[int]]]:
     """Replace only selected math replies and keep the initial shuffled ordering."""
-    if arm in (Arm.FRAMED, Arm.MODES_2X):
+    if arm in (Arm.FRAMED, Arm.MODES_2X, Arm.MATH_ONLY):
         raw = (directory / compact_sft.TRAIN_FILE).read_bytes()
-        expected = MODES_SHA if arm == Arm.MODES_2X else TERSE_PAIRS_SHA
+        expected = TERSE_PAIRS_SHA if arm == Arm.FRAMED else MODES_SHA
         if hashlib.sha256(raw).hexdigest() != expected:
             raise ValueError(f"Unexpected frozen training data for {arm}")
         rows = [json.loads(line) for line in raw.splitlines()]
-        return (framed_rows(rows) if arm == Arm.FRAMED else rows), mode_counts()
+        counts = mode_counts()
+        if arm == Arm.MATH_ONLY:
+            del counts["general"]
+            return paired_only(rows), counts
+        return (framed_rows(rows) if arm == Arm.FRAMED else rows), counts
     groups = release_direct.audit(directory, tok, release_direct.Source.GREEDY)
     if arm == Arm.TERSE_PAIRS:
         terse = release_direct.audit(directory, tok, release_direct.Source.TERSE)
@@ -278,8 +289,12 @@ def alternate_solutions(directory: Path, tok) -> Iterable[dict]:
                     yield item.row
 
 
+def training_size(arm: Arm) -> int:
+    return SIZE - MODE_COUNTS["general"] if arm == Arm.MATH_ONLY else SIZE
+
+
 def preset(digest: str, arm: Arm) -> SFTPreset[SFTSpec]:
-    if not re.fullmatch("[a-f0-9]{64}", digest) or SIZE % compact_sft.BATCH:
+    if not re.fullmatch("[a-f0-9]{64}", digest) or training_size(arm) % compact_sft.BATCH:
         raise ValueError("Expected a SHA-256 digest and complete batches")
     if arm == Arm.MODES_2X and digest != MODES_SHA:
         raise ValueError("The learning rate comparison requires the original paired examples")
@@ -296,8 +311,8 @@ def preset(digest: str, arm: Arm) -> SFTPreset[SFTSpec]:
         data,
         version=VERSION,
         seq_len=release_worked.SEQUENCE_LENGTH,
-        updates=SIZE // compact_sft.BATCH,
-        learning_rate=2 * PEAK if arm in (Arm.MODES_2X, Arm.GSM_WORK, Arm.SHORT_WORK) else PEAK,
+        updates=training_size(arm) // compact_sft.BATCH,
+        learning_rate=2 * PEAK if arm in (Arm.MODES_2X, Arm.MATH_ONLY, Arm.GSM_WORK, Arm.SHORT_WORK) else PEAK,
     )
 
 
@@ -340,6 +355,8 @@ def prepare(directory: Path, output: Path, tokenizer: str, arm: str):
                 if not row["chat_template_kwargs"]["enable_thinking"]
             }
             rows = direct_gsm_rows(rows, references)
+    if len(rows) != training_size(recipe):
+        raise ValueError("Training file does not match the one-pass update count")
     raw = "".join(json.dumps(row) + "\n" for row in rows).encode()
     digest = hashlib.sha256(raw).hexdigest()
     stats = compact_sft.render_stats(preset(digest, recipe).recipe, rows, ".", tokenizer, tok, digest, recipe.value)

@@ -10,6 +10,7 @@ from .release_distill import (
     direct_gsm_rows,
     framed_rows,
     mode_pair,
+    paired_only,
     repeated_span,
     shorter_thinking_rows,
 )
@@ -126,3 +127,11 @@ def test_shortest_verified_work_stays_with_its_question_and_mode():
     assert rows[0]["messages"][1]["reasoning_content"] == "12 + 12 = 24"
     assert rows[1:] == [other, direct]
     assert thinking["messages"][1]["reasoning_content"].startswith("Two dozen")
+
+
+def test_paired_only_retains_both_modes_in_their_original_order():
+    def row(prompt: str, enabled: bool) -> dict:
+        return {"messages": [{"role": "user", "content": prompt}], "chat_template_kwargs": {"enable_thinking": enabled}}
+
+    rows = [row("a", True), row("b", False), row("c", True), row("b", True), row("a", False)]
+    assert paired_only(rows) == [rows[0], rows[1], rows[3], rows[4]]
