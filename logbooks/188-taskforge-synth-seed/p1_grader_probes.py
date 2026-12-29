@@ -10,11 +10,11 @@ from p1_quality import quality_profile
 from taskcompendium.models import TaskSpec, TextMessage, VerifyitGrader, verifyit_spec
 from taskforge.stages.quality import read_choices
 from taskforge.stages.quality_contract import proof_grader_issues as check_proof_grader
-from taskforge.stages.quality_replay import ProbeExpectation, script_probes
+from taskforge.stages.quality_replay import ProbeExpectation, contract_probes
 from verifyit.spec import McqExtraction, McqSpec
 
 MULTIPLE_CHOICE = frozenset({"genomeqa", "gpqa-diamond", "longbench-v2", "supergpqa-2500"})
-NUMERIC = frozenset({"genomeqa", "pdbthink", "physics-verified", "frontierscience-olympiad"})
+NUMERIC = frozenset({"genomeqa", "pdbthink", "physics-verified", "frontierscience-olympiad", "imo-answerbench"})
 PROOF = frozenset({"imo-proofbench"})
 NUMBER = re.compile(r"(?<!\w)[+-]?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?(?!\w)")
 KEY = re.compile(r"(?i)\s*(?:ANSWER:\s*)?([A-J])\s*")
@@ -76,7 +76,7 @@ def grader_probes(task: TaskSpec, family: str, evidence: dict, oracle: str | Non
 
     tests.extend(
         Probe(probe.name, probe.reply, expectation=probe.expectation)
-        for probe in script_probes(task, quality_profile(family))
+        for probe in contract_probes(task, quality_profile(family))
     )
     return tuple(tests)
 

@@ -5,6 +5,7 @@
 
 import argparse
 import asyncio
+import os
 from collections import Counter, defaultdict
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -92,6 +93,7 @@ def main() -> None:
     cohorts = prepare(args.key, args.output)
     if args.prepare_only:
         return
+    os.environ["GLM_RELAY_JOB"] = "/serve/teacher-deepseek-west-188"
     with TemporaryDirectory(prefix="taskforge-188-review-r1-") as directory:
         asyncio.run(
             drive(

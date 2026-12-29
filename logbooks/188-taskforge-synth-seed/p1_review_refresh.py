@@ -98,7 +98,7 @@ def verify_presentation(rows: list[dict]) -> None:
                     raise ValueError("A scrubbed Python verifier is not compilable") from error
 
 
-def selections(p1: StoragePath, additional: list[StoragePath]):
+def selections(p1: StoragePath, additional: list[StoragePath], replacement_families: frozenset[str]):
     physics = p1 / "physics-repair-v1/pre-release"
     physics_rows = [
         {**row, "family": "physics-verified"}
@@ -116,10 +116,33 @@ def selections(p1: StoragePath, additional: list[StoragePath]):
         (single, read(single / "accepted-index.json"), "math_revised", 1),
         (minor, read(minor / "accepted-index.json"), "minor", 13),
     ]
+    selected = []
+    for prefix, rows, cohort, count in explicit:
+        if len(rows) != count:
+            raise ValueError(f"Unexpected selected count for {cohort}")
+        retained = [row for row in rows if row["family"] not in replacement_families]
+        if retained:
+            selected.append((prefix, retained, cohort, len(retained)))
+
+    covered = set()
     for prefix in additional:
         rows = read(prefix / "accepted-index.json")
-        explicit.append((prefix, rows, "additional", len(rows)))
-    return explicit
+        seal = prefix / "within-family-receipt.json"
+        if seal.exists():
+            within = read(seal)
+            rows = [
+                row
+                for row in rows
+                if row["family"] not in replacement_families
+                or within["retained"].get(row["workpiece"]) == row["final_digest"]
+            ]
+        elif any(row["family"] in replacement_families for row in rows):
+            raise ValueError("Replacement families require a within-family overlap receipt")
+        covered.update(row["family"] for row in rows)
+        selected.append((prefix, rows, "additional", len(rows)))
+    if replacement_families - covered:
+        raise ValueError("Missing verified replacement cohorts")
+    return selected
 
 
 def checked_controls(piece, entry):
@@ -157,7 +180,7 @@ def render(args):
     key = {}
     dispositions = Counter()
     used_workpieces = set()
-    for prefix, entries, cohort, count in selections(args.p1, args.additional):
+    for prefix, entries, cohort, count in selections(args.p1, args.additional, args.replacement_families):
         if len(entries) != count:
             raise ValueError(f"Unexpected selected count for {cohort}")
         seeds, flags, verdicts, l2, hashes = checked_cohort(prefix)
@@ -230,7 +253,9 @@ def render(args):
     verify_presentation(rows)
     payload = encoded(rows)
     counts = Counter(row["family"] for row in rows)
-    if any(counts[family] < count for family, count in EXPECTED.items()) or (not args.additional and counts != EXPECTED):
+    if any(counts[family] < count for family, count in EXPECTED.items() if family not in args.replacement_families) or (
+        not args.additional and counts != EXPECTED
+    ):
         raise ValueError(f"Refreshed packet family coverage changed: {dict(counts)}")
     if len(rows) != len(key) or len(payload) > MAX_BUNDLE_BYTES:
         raise ValueError("Duplicate blinded IDs or packet too large")
@@ -271,8 +296,10 @@ def main():
     parser.add_argument("pins", type=StoragePath)
     parser.add_argument("version", type=int)
     parser.add_argument("--additional", nargs="*", type=StoragePath, default=[])
+    parser.add_argument("--replace-family", action="append", default=[])
     args = parser.parse_args()
     args.pins = read(args.pins)
+    args.replacement_families = frozenset(args.replace_family)
     target = args.p1 / "human-audit"
     bundle = target / f"review-bundle-v{args.version}.json"
     index = target / f"review-unblinding-key-v{args.version}.json"

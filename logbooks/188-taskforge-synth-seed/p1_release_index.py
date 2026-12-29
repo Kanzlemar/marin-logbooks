@@ -113,6 +113,7 @@ def main():
             read(args.pdb_catalog), {row["source_row"] for row in repair_seed.values()}
         )
     cohorts = defaultdict(list)
+    difficulty = defaultdict(Counter)
     for entry in eligible:
         path = entry["workpiece"]
         author = entry["author_role"]
@@ -168,9 +169,12 @@ def main():
         family = entry["family"]
         if family in WITHIN_FAMILY_FAMILIES:
             extra["within_family_receipt"] = str(args.within_family)
+        measured = workpiece.difficulty
+        difficulty[family][measured.band.name if measured is not None else "UNMEASURED"] += 1
         cohorts[family, mode, author].append(
             {
                 "workpiece": path,
+                "final_digest": entry["final_digest"],
                 "family": family,
                 "benchmark": family,
                 "mode": mode,
@@ -190,6 +194,7 @@ def main():
         "staged" if args.stage_before_l1 else "eligible": len(eligible),
         "l1": "pending" if args.stage_before_l1 else "complete",
         "withheld": attrition,
+        "difficulty_by_family": difficulty,
         "cohorts": indexed,
     }
     (output / "release-index.json").write_text(json.dumps(report, sort_keys=True, indent=2))
