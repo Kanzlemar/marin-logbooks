@@ -278,3 +278,18 @@ evaluator recovered its remaining trials through the harness retry rounds.
 GenomeQA finished on its original evaluator. The
 comparison uses the exact [M1-d run manifest](december-m1d-runs.json) and
 [card run manifest](december-card-runs.json).
+
+## December 29 ProofNet screening and throughput pilot
+
+The ProofNet screen keeps arms whose paired 95% interval is strictly above zero
+on one-reply or compiler miniF2F. TIES failed both screens. The standalone
+ProofNet retry was cancelled after confirming the provisional compiler
+comparison against the control's 1,686 available grades.
+[Screening results](results.md#proofnet-screening-on-december-29)
+
+The Lean 1.00 throughput pilot uses the same compiler protocol checkout and
+ordinary resume command, with `--resume-families proofnet-verified-compiler-avg8
+--proofnet-concurrency 48 --inference-instances 2`. The launcher checks that
+the generated manifest equals the original before acquiring the evaluation
+lease. Inference replicas use the same serving configuration and weights.
+The comparison starts from 39 grades per hour on the original H100×8 replica.

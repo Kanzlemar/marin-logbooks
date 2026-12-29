@@ -50,7 +50,14 @@ def checkpoint(variant: str) -> str:
     return model_path
 
 
-def run(variant: str, mode: str, resume_families: tuple[str, ...] = ()) -> None:
+def run(
+    variant: str,
+    mode: str,
+    resume_families: tuple[str, ...] = (),
+    *,
+    proofnet_concurrency: int = 24,
+    inference_instances: int = 1,
+) -> None:
     commit = Provenance.capture().base_commit
     if len(commit) < 10 or not PROTOCOL_REVISION.startswith(commit):
         raise ValueError("Lean evaluation requires the pinned harness checkout")
@@ -58,6 +65,11 @@ def run(variant: str, mode: str, resume_families: tuple[str, ...] = ()) -> None:
     model_file, evaluation_file, eval_names = MODES[mode]
     if unknown := set(resume_families) - set(eval_names):
         raise ValueError(f"Families do not belong to {mode}: {sorted(unknown)}")
+    if proofnet_concurrency < 1 or inference_instances < 1:
+        raise ValueError("Concurrency and inference instances must be positive")
+    resuming_proofnet = mode == "compiler" and resume_families == ("proofnet-verified-compiler-avg8",)
+    if (proofnet_concurrency != 24 or inference_instances != 1) and not resuming_proofnet:
+        raise ValueError("Parallelism overrides require a ProofNet-only resume")
     model = yaml.safe_load((PROTOCOL_ROOT / model_file).read_text())
     model.pop("revision", None)
     model.update(
@@ -71,6 +83,8 @@ def run(variant: str, mode: str, resume_families: tuple[str, ...] = ()) -> None:
     # Two concurrent compiler suites share one H100x8 replica, whose proxy allows 64 requests.
     for name in eval_names:
         settings["evaluations"][name]["run"]["concurrency"] = 24 if mode == "compiler" else 8
+    if resuming_proofnet:
+        settings["evaluations"]["proofnet-verified-compiler-avg8"]["run"]["concurrency"] = proofnet_concurrency
     if mode == "one-reply":
         settings["evaluations"]["minif2f-avg8"]["run"]["task_machine"] = {
             "backend": "daytona",
@@ -90,7 +104,7 @@ def run(variant: str, mode: str, resume_families: tuple[str, ...] = ()) -> None:
             eval_names=eval_names,
             run_id=f"sv02m-{variant}-{mode}" if mode == "compiler" else f"sv02m-{variant}-{mode}-daytona10",
             records_prefix=RECORDS,
-            instances=1,
+            instances=inference_instances,
         )
         if resume_families:
             spec = replace(spec, priority_band=priority_band_value("interactive"))
@@ -127,10 +141,18 @@ def main() -> None:
     parser.add_argument("variant")
     parser.add_argument("mode", choices=tuple(MODES))
     parser.add_argument("--resume-families", nargs="+", default=())
+    parser.add_argument("--proofnet-concurrency", type=int, default=24)
+    parser.add_argument("--inference-instances", type=int, default=1)
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO)
     configure_coreweave_s3()
-    run(args.variant, args.mode, tuple(args.resume_families))
+    run(
+        args.variant,
+        args.mode,
+        tuple(args.resume_families),
+        proofnet_concurrency=args.proofnet_concurrency,
+        inference_instances=args.inference_instances,
+    )
 
 
 if __name__ == "__main__":
