@@ -22,7 +22,9 @@ MAX_CONTEXT_FACTOR = 1.02
 
 def transcript(row, rank, tokenizer, rng):
     """Build one long transcript with separately held-out target passages from the same source."""
-    target_size = BANDS[rank % len(BANDS)]
+    target_size = max((band for band in BANDS if band <= row["token_count"]), default=0)
+    if not target_size:
+        return None
     needle_count = NEEDLES[(rank // len(BANDS)) % len(NEEDLES)]
     paragraphs = re.split(r"\n\s*\n", row["text"])
     suitable = [
@@ -38,7 +40,11 @@ def transcript(row, rank, tokenizer, rng):
     body = "\n\n".join(paragraph for index, paragraph in enumerate(paragraphs) if index not in removed)
     filler_tokens = tokenizer.encode(body, add_special_tokens=False)
     target = rng.randrange(needle_count)
-    request = f"Quote the passage from retention request {target + 1}, with its original wording."
+    nonce = hashlib.sha256(f"mrcr-final:{row['seed_id']}".encode()).hexdigest()[:12]
+    request = (
+        f"Quote the passage from retention request {target + 1}, preserving its wording. "
+        f"Start your reply with {nonce} immediately followed by the passage."
+    )
     scaffold = "\n".join(
         [request, *(["Continue with the document."] * 32), *([RECALL_REQUEST] * needle_count), *selected]
     )
@@ -76,10 +82,12 @@ def transcript(row, rank, tokenizer, rng):
         **authoring_record(row),
         "transcript": events,
         "context_tokens": measured,
-        "answer": selected[target],
+        "answer": nonce + selected[target],
+        "nonce": nonce,
         "needles": needle_count,
-        "wrong_needle": selected[(target + 1) % needle_count],
-        "blind_template": "I retained the passage for later reference.",
+        "wrong_needle": nonce + selected[(target + 1) % needle_count],
+        "missing_nonce": selected[target],
+        "blind_template": nonce + "I retained the passage for later reference.",
         "transcript_sha256": hashlib.sha256(screen.encode()).hexdigest(),
         "screen": screen,
     }
@@ -105,8 +113,9 @@ def main():
         "mrcr",
         records(qualified_seed_rows(args.seed_manifest, "mrcr"), tokenizer),
         "Use the exact supplied prior turns and the supplied final request. Use Verifyit exact equality for the "
-        "target passage, which must be the authored oracle reply. Boundary whitespace may be trimmed. A different "
-        "needle, a guessed summary, and a prefix or sentence template without the passage must score zero.",
+        "recorded nonce and target passage, which must be the authored oracle reply. Boundary whitespace may be trimmed. "
+        "A different needle with the correct nonce, the correct needle without the nonce, and a nonce or template "
+        "without the passage must score zero.",
         output=args.output,
     )
 
