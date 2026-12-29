@@ -372,3 +372,32 @@ Each archive contained 50 distinct document IDs. GSM8K has two extraction filter
 #### Matched candidate configuration
 
 Use the direct Reno batch configuration above, 50 items per task, the step-31 packing checkpoint, release tokenizer and pinned generation configuration. The export receipt rechecked all 79 shards (268,315,593,568 bytes), configuration and index against manifest SHA-256 `2be998f1dd3ed9fab21bebdc4a701c038a7a6ce37ed6f67b1a1e1b2c3686ade7`. The prepared candidate clients passed credential and thinking-mode checks. Require identical item IDs and prompts before comparing paired outcomes. Do not use the screening subset to estimate the 23-task rank.
+
+### 2026-12-29 The packing checkpoint lost 11 answers and saved 39% of generation
+
+Stop this checkpoint at the two-task screen. Both [Reno clients](https://iris.oa.dev/#/job/%2Fdlwh%2Feval-20261228-235705-ih172-release28-ratio-2003) succeeded on the first attempt, and both candidate records have 50 scored requests with no infrastructure errors. The coordinator was still running at the job-list snapshot. The following comparison uses the completed client records and the recovered release grades above.
+
+| Task | Release correct | Candidate correct | Both correct | Lost | Gained | Neither | Release generated | Candidate generated |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| MATH500 | 49 | 41 | 41 | 8 | 0 | 1 | 105,730 | 67,854 |
+| Zero-shot GSM8K | 47 | 44 | 43 | 4 | 1 | 2 | 21,670 | 9,985 |
+| Screen | 96 | 85 | 84 | 12 | 1 | 3 | 127,400 | 77,839 |
+
+The candidate generated 1.64× fewer tokens. Threefold compression on this sample would allow at most 42,466. Two candidate math responses were unanswered. Neither model hit a generation cutoff after warmup. The candidate had one malformed and one unclosed reasoning boundary on MATH500, potentially on the same request. Its reasoning total fails validation. Zero-shot GSM8K disabled thinking and had one malformed boundary on the candidate. Strict extraction scored zero for both models. The table uses the campaign's flexible extraction. Prior pilots evaluated 1,280 GSM8K test questions.
+
+Read only the active samples shard in each FineStore HEAD manifest. Check its digest and size, select the `none` filter on MATH500 or `flexible-extract` on GSM8K and join by document ID within task. Require 50 unique IDs, binary grades and equal documents, targets, task source digests and Evalchemy configuration across models. All checks passed. All 50 stored MATH500 prompts matched exactly. Neither GSM8K archive retained rendered prompts, so the matching source questions, settings and 4,093 prompt tokens per arm provide a weaker check. MATH500 used 4,866 prompt tokens in each arm.
+
+The candidate counters after 1, 51 and 101 finished requests were 1, 67,855 and 77,840 generated tokens. The observer, vLLM and both native record deltas agree on one worker attempt. The strict reasoning check rejected the ambiguous spans. No 23-task rank or release claim follows from this screen.
+
+As a separate diagnostic, tokenize stored MATH500 output text with the release tokenizer and `add_special_tokens=False`. Median length fell from 608 to 208. On the 41 joint successes, rendered tokens fell from 67,137 to 35,000. On the eight losses, they rose from 20,417 to 32,534. A single candidate loss accounted for 30,207 tokens, leaving just 2,327 across the other seven. A shorter cap alone cannot recover those seven answers. Rendered lengths omit special tokens and are unsuitable for the release cost test.
+
+### Next experiment on independent worked solutions
+
+Test whether concise worked solutions with explicit intermediate steps preserve accuracy better than the packing mixture. Start again from the release. Keep ordinary prompts and the release chat template, without routing or per-task decoding changes. Use the [Marin training source pins](https://github.com/marin-community/marin/blob/$(git rev-parse HEAD)/experiments/post_training/task_curation/datasets/skyrl/math.py) for the algebra and GSM8K training splits. Exclude test data from training and reserve practice items before fitting. Screen on that independent practice set before spending more release-suite compute.
+
+| Training split | Revision | File SHA-256 | Rows | Exact overlaps | Template overlaps | Remaining unique |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| EleutherAI/hendrycks_math algebra | `21a5633873b6a120296cce3e2df9d5550074f4a3` | `73347f5b55869f21ff094361025dbd12d291e971aa4d72142eacee10438e449f` | 1,744 | 0 | 11 | 1,634 |
+| openai/gsm8k main | `740312add88f781978c0658806c59bc2815b9866` | `ea82612ea9582142387730c793eb67d3b12849002bc0b7fa6f8efafa7351419d` | 7,473 | 0 | 0 | 7,471 |
+
+Compare every training question to all 500 MATH500 and 1,319 GSM8K test questions. Normalize with Unicode NFKC, case folding and whitespace removal. For the template check also replace each run of digits with a single #. Exclude any template shared with evaluation or repeated within its training split. These filters cannot rule out paraphrases. Of the remaining rows, 1,598 algebra solutions contain a single boxed expression and 7,471 GSM8K answers contain one final-answer separator. These counts measure availability. No new training run has started.
