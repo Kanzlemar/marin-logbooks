@@ -162,3 +162,20 @@ The score columns are the official primary scores. Deltas use matched trials and
 ## ProofNet screening on December 29
 
 ProofNet eligibility requires a paired 95% interval strictly above zero on at least one miniF2F protocol. Seven variants qualified on the sealed one-reply protocol. Lean TIES did not qualify on either protocol. Its one-reply delta was +0.31 pp [−1.49, +2.10]. Its compiler delta was −1.01 pp [−3.08, +0.95] on 1,686 matched trials across 216 theorems. The compiler comparison is provisional because the control archive had 1,686 of 1,952 grades. The standalone TIES ProofNet root was cancelled. Serial ISO also did not qualify. Its one-reply delta was +1.18 pp [−0.77, +3.12]. Its compiler delta was +0.53 pp [−1.48, +2.56] on the same provisional 1,686-trial control comparison. Its standalone ProofNet retry was cancelled. Control ProofNet and the seven eligible variants remain in the matrix.
+
+## ProofNet throughput after the December 29 handoff
+
+All retained ProofNet cells resumed their original archives in Reno. Each uses 48 concurrent trials and two H100×8 inference replicas with identical serving settings. The before window spans roughly one hour. The after window starts from the first archive sample at concurrency 48. Linear ETAs use the observed rate for the remaining grades.
+
+| ProofNet arm | Before grades/h | After grades/h | After window | Graded | ETA from after rate |
+|---|---:|---:|---:|---:|---:|
+| control | 18 | 49 | 34 min | 863/2,920 | 42.1 h |
+| lean-025 | 32 | 12 | 30 min | 1,077/2,920 | 152.2 h |
+| lean-050 | 41 | 34 | 30 min | 1,121/2,920 | 52.5 h |
+| lean-100 | 40 | 70 | 49 min | 1,461/2,920 | 20.7 h |
+| lean-routed | 31 | 63 | 34 min | 876/2,920 | 32.6 h |
+| lean-adaptive-100 | 48 | 40 | 30 min | 1,134/2,920 | 44.3 h |
+| lean-adaptive-125 | 44 | 56 | 30 min | 1,144/2,920 | 31.4 h |
+| lean-adaptive-08 | 30 | 30 | 30 min | 795/2,920 | 70.2 h |
+
+Control, Lean 1.00, routed, and Adaptive-1.25 graded faster in this sample. Adaptive-08 held its prior rate. Lean 0.25 graded six trials in 30 minutes. Its replicas averaged 98.8% and 100% GPU SM utilization during a five-second probe, and its evaluator used two CPU cores and 21 GiB of 160 GiB without throttling. That arm needs a longer measurement window for a steady-state ETA.
