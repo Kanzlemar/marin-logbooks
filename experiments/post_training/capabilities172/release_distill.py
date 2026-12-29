@@ -33,6 +33,7 @@ PEAK = 1e-6
 NGRAM = 12
 REPEATS = 5
 DISTILL_SHA = "9f0fd352d4a4390f4ec311b4aeed3eb636f0b0b5abc172414abdc8b5b93d2517"
+MODES_SHA = "ecc34b13c0c2ee61c5a675dd564df0628abef71a33705d6c1a4d547cbe16ab4a"
 TERSE_PAIRS_SHA = "7598821abca72d06ee862e7178589d0bb8536912331bc7bb6d47751f737cb629"
 MODE_COUNTS = {"algebra": 256, "gsm": 128, "general": 64}
 
@@ -40,6 +41,7 @@ MODE_COUNTS = {"algebra": 256, "gsm": 128, "general": 64}
 class Arm(StrEnum):
     DISTILL = "distill"
     MODES = "modes"
+    MODES_2X = "modes2x"
     TERSE_PAIRS = "tersepairs"
     FRAMED = "framed"
 
@@ -115,11 +117,13 @@ def framed_rows(rows: list[dict]) -> list[dict]:
 
 def training_rows(directory: Path, tok, arm: Arm) -> tuple[list[dict], dict[str, list[int]]]:
     """Replace only selected math replies and keep the initial shuffled ordering."""
-    if arm == Arm.FRAMED:
+    if arm in (Arm.FRAMED, Arm.MODES_2X):
         raw = (directory / compact_sft.TRAIN_FILE).read_bytes()
-        if hashlib.sha256(raw).hexdigest() != TERSE_PAIRS_SHA:
-            raise ValueError("Expected the frozen shorter equation pairs")
-        return framed_rows([json.loads(line) for line in raw.splitlines()]), mode_counts()
+        expected = MODES_SHA if arm == Arm.MODES_2X else TERSE_PAIRS_SHA
+        if hashlib.sha256(raw).hexdigest() != expected:
+            raise ValueError(f"Unexpected frozen training data for {arm}")
+        rows = [json.loads(line) for line in raw.splitlines()]
+        return (framed_rows(rows) if arm == Arm.FRAMED else rows), mode_counts()
     groups = release_direct.audit(directory, tok, release_direct.Source.GREEDY)
     if arm == Arm.TERSE_PAIRS:
         terse = release_direct.audit(directory, tok, release_direct.Source.TERSE)
@@ -218,9 +222,15 @@ def mode_rows(screened: list[dict], worked: bytes, tok) -> list[dict]:
 def preset(digest: str, arm: Arm) -> SFTPreset[SFTSpec]:
     if not re.fullmatch("[a-f0-9]{64}", digest) or SIZE % compact_sft.BATCH:
         raise ValueError("Expected a SHA-256 digest and complete batches")
+    if arm == Arm.MODES_2X and digest != MODES_SHA:
+        raise ValueError("The learning rate comparison requires the original paired examples")
     name = f"ih172/release28-{arm}/{digest}"
-    source = ArtifactStep.adopt(f"inputs/{name}", VERSION, source=f"{arm}/{digest}", read_only=True)
-    data = apply(f"documents/{name}", release_worked.stage, version=VERSION, source=source, digest=digest, output=OUT)
+    source_arm = Arm.MODES if arm == Arm.MODES_2X else arm
+    data_name = f"ih172/release28-{source_arm}/{digest}"
+    source = ArtifactStep.adopt(f"inputs/{data_name}", VERSION, source=f"{source_arm}/{digest}", read_only=True)
+    data = apply(
+        f"documents/{data_name}", release_worked.stage, version=VERSION, source=source, digest=digest, output=OUT
+    )
     return compact_sft.training_preset(
         arm.value,
         name,
@@ -228,7 +238,7 @@ def preset(digest: str, arm: Arm) -> SFTPreset[SFTSpec]:
         version=VERSION,
         seq_len=release_worked.SEQUENCE_LENGTH,
         updates=SIZE // compact_sft.BATCH,
-        learning_rate=PEAK,
+        learning_rate=2 * PEAK if arm == Arm.MODES_2X else PEAK,
     )
 
 

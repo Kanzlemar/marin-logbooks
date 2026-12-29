@@ -751,3 +751,35 @@ Verify the uploaded bytes under `framed/$sha/`. Use the same Reno batch command 
 The [Reno coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-framed-26a95aa2bf6d) and [four trainer tasks](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-framed-26a95aa2bf6d%2Frun_levanter_train_lm-fe8ea418) succeeded without failures or preemptions. Finelog recorded 26 finite losses in a single execution, from 0.725743 to 0.282769. All four workers finished saving before the connection warnings at shutdown. The step-25 export matched the release architecture and tensor names. All 79 indexed shards were nonempty and totaled 268,315,593,568 bytes. The private manifest has SHA-256 `7e7922d8b08223a15752b7fa9696a9dbe5b2b9b6b49b0c454853391361b262d9`.
 
 Use `ih172-release28-practice-framed-e433717881` for the Reno batch evaluation under the [frozen practice protocol](#2026-12-29-practice-protocol-before-seeing-candidate-grades). The original 256 release replies matched their receipt. The preview verified 256 distinct requests and the pinned evaluation code, release tokenizer revision and generation configuration. Keep the prompts and decoding unchanged. Count any framing tokens and compare the unmatched closing marker count with 54 on GSM8K. Apply the same accuracy and token thresholds before considering the full suite.
+
+### 2026-12-29 Framing appeared in six complete pairs and missed the practice thresholds
+
+The [practice coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-practice-framed-e433717881) succeeded. The inference child served both groups before shutdown. All 256 first replies matched their claims, model identities, request hashes and release prompt lengths. The server recorded one one-token request with a cutoff before the algebra window. Subtracting those starting counters gives 82,320 generated tokens and zero cutoffs, matching the saved token IDs.
+
+| Group | Correct, release → framed | Gained / lost | Generated, release → framed | Reasoning, release → framed |
+| --- | ---: | ---: | ---: | ---: |
+| Algebra | 128 → 124 | 0 / 4 | 95,366 → 65,333 | 92,114 → 64,093 |
+| GSM8K | 116 → 115 | 3 / 4 | 26,736 → 16,987 | 0 → unknown |
+| All | 244 → 239 | 3 / 8 | 122,102 → 82,320 | 92,114 → unknown |
+
+Only six algebra replies included both framing tags. Four had just the opening tag. Two replies left reasoning open and had no usable final answer. GSM8K unmatched closing markers fell from 54 to 42 relative to the same training data without framing. No GSM8K reply contained the new tags. Low uptake and a single fit limit what this comparison says about the cause of the marker errors.
+
+Generated tokens fell 1.48× relative to release. On 236 joint successes, generation fell from 110,192 to 73,979 (1.49×). Reasoning on 124 joint algebra successes fell from 85,076 to 58,995 (1.44×). The 33 malformed joint GSM8K successes leave combined reasoning unknown even for that subset. Reject this checkpoint for the full suite.
+
+### 2026-12-29 Double the peak learning rate on the original paired data
+
+Return to [paired modes](#2026-12-29-paired-modes-solved-242-of-256-practice-questions), the closest fit to release accuracy so far. Shorter supervised solutions and explicit framing each cost more tokens at evaluation. Test whether a larger update on the original examples strengthens the learned preference for shorter solutions. It may also hurt accuracy or amplify marker errors. Compare with 242 correct, 70,738 generated tokens and three unmatched GSM8K markers, alongside the fixed release comparison.
+
+The [training module](../../experiments/post_training/capabilities172/release_distill.py) requires the original paired digest. Both local and remote files matched byte for byte. All 832 examples passed the assistant mask checks in their original order, with 114,094 supervised tokens and maximum length 944. The graph preview reproduced the original input, document and release model steps with a distinct checkpoint destination. The optimizer settings matched except for the peak. Lint, type checks and 30 focused tests passed.
+
+```bash
+umask 077
+module=experiments.post_training.capabilities172.release_distill
+sha=ecc34b13c0c2ee61c5a675dd564df0628abef71a33705d6c1a4d547cbe16ab4a
+uv run --no-sync python -m "$module" prepare "$modes" "$modes2x" --arm modes2x
+echo "$sha  $modes2x/verified.jsonl" | sha256sum -c -
+cmp "$modes/verified.jsonl" "$modes2x/verified.jsonl"
+uv run --no-sync python -m "$module" train "$sha" --arm modes2x
+```
+
+Reuse the verified `modes/$sha/` input and the Reno batch command with job name `ih172-release28-modes2x-ecc34b13c0c2` and arguments `train "$sha" --arm modes2x --run`. Initialize from the original release and raise the peak from 1e-6 to 2e-6 for the same 26 updates of 32 unpacked sequences at length 2,048. Require coordinator and four trainer successes, 26 finite losses and verified step-25 export before practice. Keep release replies, prompts, generation settings and grading fixed. Require complete accounting, at least 244 correct, at most 40,700 generated tokens and at most 30,704 reasoning tokens to advance.
