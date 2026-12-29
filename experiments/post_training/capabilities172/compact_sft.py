@@ -141,7 +141,7 @@ def preflight(directory: Path, tokenizer: str):
 
 
 def render_stats(spec: SFTSpec, rows: list[dict], directory: str, tokenizer: str, tok, digest: str, arm: str) -> dict:
-    """Require exact supervision from the thinking delimiter to the end of turn on every example."""
+    """Check the entire supervised reply, including reasoning delimiters only in thinking mode."""
     component = build_chat_data_config(spec, [directory], tokenizer).components["compact"]
     fmt = component.format
     assert isinstance(fmt, ChatLmDatasetFormat)
@@ -151,7 +151,15 @@ def render_stats(spec: SFTSpec, rows: list[dict], directory: str, tokenizer: str
         if len(ids) > spec.seq_len:
             raise ValueError(f"{arm} row {index} exceeds {spec.seq_len} tokens")
         reply = row["messages"][-1]
-        expected = f"<|start_think|>{reply['reasoning_content']}<|end_think|>{reply['content']}<|eot_id|>"
+        expected = f"{reply['content']}<|eot_id|>"
+        thinking = row["chat_template_kwargs"]["enable_thinking"]
+        mode = "/think" if thinking else "/nothink"
+        if f"Reasoning: {mode}" not in tok.decode(ids.tolist()):
+            raise ValueError(f"{arm} row {index} has an unexpected reasoning mode")
+        if thinking:
+            expected = f"<|start_think|>{reply['reasoning_content']}<|end_think|>{expected}"
+        elif reply.get("reasoning_content"):
+            raise ValueError(f"{arm} row {index} contains reasoning in nonthinking mode")
         if tok.decode(ids[item["assistant_masks"] == 1].tolist()) != expected:
             raise ValueError(f"{arm} row {index} has an unexpected supervised span")
     return {

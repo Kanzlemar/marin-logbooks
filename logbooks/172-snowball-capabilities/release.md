@@ -401,3 +401,48 @@ Test whether concise worked solutions with explicit intermediate steps preserve 
 | openai/gsm8k main | `740312add88f781978c0658806c59bc2815b9866` | `ea82612ea9582142387730c793eb67d3b12849002bc0b7fa6f8efafa7351419d` | 7,473 | 0 | 0 | 7,471 |
 
 Compare every training question to all 500 MATH500 and 1,319 GSM8K test questions. Normalize with Unicode NFKC, case folding and whitespace removal. For the template check also replace each run of digits with a single #. Exclude any template shared with evaluation or repeated within its training split. These filters cannot rule out paraphrases. Of the remaining rows, 1,598 algebra solutions contain a single boxed expression and 7,471 GSM8K answers contain one final-answer separator. These counts measure availability. No new training run has started.
+
+### 2026-12-29 Freeze a worked-solution checkpoint and a private practice panel
+
+The [packing coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Feval-20261228-235705-ih172-release28-ratio-2003) and both clients finished successfully. The worker stopped during coordinator cleanup. The paired counts above stand. Keep this checkpoint out of the full suite.
+
+The next hypothesis is that worked mathematical derivations can reduce long answers while retaining intermediate steps that the packing mixture omitted. This trial also halves the peak learning rate to 1.25e-6 to limit changes to the release. The combination tests a candidate recipe. It cannot isolate the effect of the data from the learning rate.
+
+Use [release_worked.py](../../experiments/post_training/capabilities172/release_worked.py) with the training sources above. Remove shared templates across both training files before selection. Reserve 128 eligible questions per subject by deterministic shuffle before fitting any solution to the sequence limit. The first pass found an oversized algebra solution. Skip oversized training rows and take the next eligible full solution without changing the panel.
+
+| Training examples | Count | Assistant target |
+| --- | ---: | --- |
+| Algebra | 512 | Worked solution inside the reasoning markers, then a boxed answer |
+| GSM8K | 256 | Visible arithmetic without calculator annotations, followed by the answer with thinking off |
+| Synthetic practice | 128 | Previously verified short responses to single-turn practice questions |
+| Program execution | 128 | Explicit intermediate values from the deterministic program generator |
+
+Two complete renders produced identical files. The release template and training preprocessor verified the mode and exact assistant-only supervision on 1,024 rows, 222,499 supervised tokens and a maximum length of 1,812. The 256 reserved items have SHA-256 `e433717881c81403acc845264059d6553297a50e5bbf9c3336d50a0425d00863`. Keep them private and separate from the training artifact. No release test answers or model outputs from the two-task screen enter training.
+
+Use the pinned release initializer and 32 updates of 32 unpacked sequences with context 2,048. Request four nodes with eight H100s each on the Reno batch queue. The training graph preview, lint, type checks and 17 focused tests passed.
+
+```bash
+set -euo pipefail
+umask 077
+module=experiments.post_training.capabilities172.release_worked
+sha=aac19b41a9c594db062004f96d3e6c3d281c7eea50859de8a9ea39aadefd7a69
+uv run --no-sync python -m "$module" prepare "$practice" \
+    --math-test "$math_test" --gsm-test "$gsm_test" --practice "$paired_samples"
+echo "$sha  $practice/verified.jsonl" | sha256sum -c -
+uv run --no-sync python -m "$module" train "$sha"
+```
+
+The practice directory contains `algebra.parquet` and `gsm.parquet` from the pinned training splits. Point the two exclusions at the original MATH500 JSONL and GSM8K test Parquet. Use the earlier verified pair of synthetic practice files as `paired_samples`. Stage only `verified.jsonl` under `worked/$sha/` in the private experiment prefix and byte-compare it before submitting. The coordinator checks the digest again. After checking existing jobs and the submission lock, use the same prefix on the coordinator.
+
+```bash
+uv run --no-sync iris --cluster=marin job run --no-wait \
+    --job-name "ih172-release28-worked-${sha:0:12}" --target-cluster cw-rno2a \
+    --priority batch --cpu 4 --memory 16G --disk 25G --enable-extra-resources \
+    --extra cpu --max-retries 0 --timeout 43200 --tracking-category sft \
+    --tracking-gh-issue https://github.com/marin-community/marin-logbooks/issues/172 \
+    --description "Train Snowball on checked worked solutions and general practice" \
+    --exclude '^scratch/' -e MARIN_PREFIX "$MARIN_PREFIX" -e GIT_COMMIT "$(git rev-parse HEAD)" \
+    -- python -m "$module" train "$sha" --run
+```
+
+Verify all trainer tasks, all 32 finite losses and the step-31 export before evaluation. Use the same practice questions, decoding settings and modes for the release and candidate. Report paired accuracy, unanswered items, cutoffs and both costs. Keep practice separate from the 23-task ranking.
