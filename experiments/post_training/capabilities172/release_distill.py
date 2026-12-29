@@ -8,6 +8,7 @@ import json
 import random
 import re
 from collections import Counter
+from enum import StrEnum
 from itertools import zip_longest
 from pathlib import Path
 
@@ -15,6 +16,7 @@ import click
 from levanter.tokenizers import load_tokenizer
 from marin.execution.lazy import OUT, ArtifactStep, apply
 from marin.execution.step_runner import StepRunner
+from verifyit.modes.extract import extract_boxed
 
 from experiments.post_training.capabilities172 import (
     compact_sft,
@@ -30,6 +32,13 @@ SIZE = sum(release_direct.MINIMUM.values()) + 2 * release_worked.GENERAL
 PEAK = 1e-6
 NGRAM = 12
 REPEATS = 5
+DISTILL_SHA = "9f0fd352d4a4390f4ec311b4aeed3eb636f0b0b5abc172414abdc8b5b93d2517"
+MODE_COUNTS = {"algebra": 256, "gsm": 128, "general": 64}
+
+
+class Arm(StrEnum):
+    DISTILL = "distill"
+    MODES = "modes"
 
 
 def balanced(rows: list[release_direct.Assessment], count: int, seed: str) -> tuple[list[dict], list[int]]:
@@ -97,14 +106,68 @@ def training_rows(directory: Path, tok) -> tuple[list[dict], dict[str, list[int]
     return rows, counts
 
 
-def preset(digest: str) -> SFTPreset[SFTSpec]:
+def mode_pair(row: dict) -> tuple[dict, dict] | None:
+    """Put the same derivation inside or outside the reasoning span for a screened math question."""
+    question, reply = row["messages"]
+    if "reasoning_content" not in reply:
+        text = reply["content"]
+        answer = extract_boxed(text)
+        if not answer:
+            raise ValueError("Missing screened answer")
+        _, reply = release_direct.split_solution(text, answer, "algebra")
+        if reply is None:
+            return None
+    direct = {"role": "assistant", "content": reply["reasoning_content"] + "\n" + reply["content"]}
+    return (
+        {"messages": [question, reply], "chat_template_kwargs": {"enable_thinking": True}},
+        {"messages": [question, direct], "chat_template_kwargs": {"enable_thinking": False}},
+    )
+
+
+def mode_rows(raw: bytes, worked: bytes, tok) -> list[dict]:
+    """Take the shortest responses within each question length quartile of the frozen training mix."""
+    if hashlib.sha256(raw).hexdigest() != DISTILL_SHA:
+        raise ValueError("Expected the screened distillation input")
+    families = {item["question"]: item["family"] for item in release_practice.training_questions(worked)}
+    groups: dict[str, list[dict]] = {family: [] for family in MODE_COUNTS}
+    for row in map(json.loads, raw.splitlines()):
+        groups[families.get(row["messages"][0]["content"], "general")].append(row)
+
+    def length(text: str) -> int:
+        return len(tok.encode(text, add_special_tokens=False))
+
+    rows = []
+    for family, count in MODE_COUNTS.items():
+        ordered = sorted(groups[family], key=lambda row: length(row["messages"][0]["content"]))
+        width, remainder = divmod(len(ordered), release_direct.GROUPS)
+        if remainder or not width:
+            raise ValueError("Unequal question length groups")
+        for start in range(0, len(ordered), width):
+            candidates = []
+            for row in ordered[start : start + width]:
+                examples = (row,) if family == "general" else mode_pair(row)
+                if examples is None:
+                    continue
+                reply = examples[0]["messages"][-1]
+                cost = length(reply["reasoning_content"]) + length(reply["content"])
+                candidates.append((cost, examples))
+            candidates.sort(key=lambda pair: pair[0])
+            for _, examples in candidates[: count // release_direct.GROUPS]:
+                rows.extend(examples)
+    if len(rows) != SIZE:
+        raise ValueError("Insufficient complete mode pairs")
+    random.Random(f"{VERSION}/modes").shuffle(rows)
+    return rows
+
+
+def preset(digest: str, arm: Arm) -> SFTPreset[SFTSpec]:
     if not re.fullmatch("[a-f0-9]{64}", digest) or SIZE % compact_sft.BATCH:
         raise ValueError("Expected a SHA-256 digest and complete batches")
-    name = f"ih172/release28-distill/{digest}"
-    source = ArtifactStep.adopt(f"inputs/{name}", VERSION, source=f"distill/{digest}", read_only=True)
+    name = f"ih172/release28-{arm}/{digest}"
+    source = ArtifactStep.adopt(f"inputs/{name}", VERSION, source=f"{arm}/{digest}", read_only=True)
     data = apply(f"documents/{name}", release_worked.stage, version=VERSION, source=source, digest=digest, output=OUT)
     return compact_sft.training_preset(
-        "distill",
+        arm.value,
         name,
         data,
         version=VERSION,
@@ -123,14 +186,21 @@ def cli():
 @click.argument("directory", type=click.Path(path_type=Path, exists=True))
 @click.argument("output", type=click.Path(path_type=Path, exists=True))
 @click.option("--tokenizer", default="scratch/tokenizer")
-def prepare(directory: Path, output: Path, tokenizer: str):
+@click.option("--modes-from", type=click.Path(path_type=Path, exists=True, dir_okay=False))
+def prepare(directory: Path, output: Path, tokenizer: str, modes_from: Path | None):
     if hashlib.sha256((Path(tokenizer) / "tokenizer.json").read_bytes()).hexdigest() != practice_report.TOKENIZER_SHA:
         raise ValueError("Unexpected tokenizer")
     tok = load_tokenizer(tokenizer)
-    rows, counts = training_rows(directory, tok)
+    if modes_from is None:
+        arm = Arm.DISTILL
+        rows, counts = training_rows(directory, tok)
+    else:
+        arm = Arm.MODES
+        rows = mode_rows(modes_from.read_bytes(), (directory / compact_sft.TRAIN_FILE).read_bytes(), tok)
+        counts = {family: [n // release_direct.GROUPS] * release_direct.GROUPS for family, n in MODE_COUNTS.items()}
     raw = "".join(json.dumps(row) + "\n" for row in rows).encode()
     digest = hashlib.sha256(raw).hexdigest()
-    stats = compact_sft.render_stats(preset(digest).recipe, rows, ".", tokenizer, tok, digest, "distill")
+    stats = compact_sft.render_stats(preset(digest, arm).recipe, rows, ".", tokenizer, tok, digest, arm.value)
     path = output / compact_sft.TRAIN_FILE
     if path.exists():
         if path.read_bytes() != raw:
@@ -144,8 +214,9 @@ def prepare(directory: Path, output: Path, tokenizer: str):
 @cli.command()
 @click.argument("digest")
 @click.option("--run", is_flag=True)
-def train(digest: str, run: bool):
-    StepRunner().run([preset(digest).model().step.lower()], dry_run=not run)
+@click.option("--arm", type=click.Choice([a.value for a in Arm]), default=Arm.DISTILL.value)
+def train(digest: str, run: bool, arm: str):
+    StepRunner().run([preset(digest, Arm(arm)).model().step.lower()], dry_run=not run)
 
 
 if __name__ == "__main__":

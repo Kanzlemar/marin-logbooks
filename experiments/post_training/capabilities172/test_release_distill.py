@@ -4,7 +4,7 @@
 import pytest
 
 from .release_direct import Assessment
-from .release_distill import balanced, repeated_span
+from .release_distill import balanced, mode_pair, repeated_span
 
 
 def test_quartiles_are_defined_before_filtering_and_keep_scarce_long_questions():
@@ -25,3 +25,23 @@ def test_repetition_filter_counts_nonadjacent_spans():
     ids = [token for gap in range(5) for token in [*phrase, 100 + gap]]
     assert repeated_span(ids)
     assert not repeated_span(ids[:-2])
+
+
+def test_mode_pair_separates_the_final_box_and_preserves_the_same_work():
+    question = {"role": "user", "content": "How many wheels do three cars have?"}
+    work = "Each car has four wheels. Three cars have 3 * 4 = 12 wheels."
+    answer = r"\boxed{12}"
+    original = {"role": "assistant", "content": work + "\nFinal answer: " + answer}
+    pair = mode_pair({"messages": [question, original]})
+    assert pair is not None
+    thinking, direct = pair
+    assert thinking["chat_template_kwargs"]["enable_thinking"]
+    assert thinking["messages"] == [question, {"role": "assistant", "reasoning_content": work, "content": answer}]
+    assert not direct["chat_template_kwargs"]["enable_thinking"]
+    assert direct["messages"] == [question, {"role": "assistant", "content": work + "\n" + answer}]
+    assert mode_pair(thinking) == pair
+
+
+def test_mode_pair_excludes_direct_answers_without_work():
+    question = {"role": "user", "content": "How many wheels do three cars have?"}
+    assert mode_pair({"messages": [question, {"role": "assistant", "content": r"\boxed{12}"}]}) is None

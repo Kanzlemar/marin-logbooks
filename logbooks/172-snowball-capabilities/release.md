@@ -616,3 +616,34 @@ Use the worked run's Reno batch command with this module and digest, coordinator
 The [distillation coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-distill-9f0fd352d4a4) and [all four trainer tasks](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-distill-9f0fd352d4a4%2Frun_levanter_train_lm-9c459ec7) succeeded in Reno without failures or preemptions. Finelog recorded 26 finite losses in one execution, from 0.294787 at step 0 to 0.147463 at step 25. All four processes reported finishing the export before the connection warnings during shutdown. The step-25 architecture and tensor names matched the release. All 79 indexed shards were nonempty and totaled 268,315,593,568 bytes. The private manifest has SHA-256 `3c5d389680a857d5c9e8f80e4670f41ee95c22032c8b4728587e0bf3fb75270e`.
 
 Run only the distilled checkpoint as `ih172-release28-practice-distill-e433717881` in the Reno batch queue. Reuse the [frozen practice protocol](#2026-12-29-practice-protocol-before-seeing-candidate-grades) and the original 256 release replies. The saved release files matched their receipt. The launch preview verified the pinned workspace, release tokenizer revision, generation configuration and 256 distinct requests. Keep the collection-only greedy settings out of evaluation. Use the step-25 replies as the second directory in the paired report. Compare against 244 correct answers, 122,102 generated tokens and 92,114 reasoning tokens. Meeting both threefold targets on this panel requires at most 40,700 generated and 30,704 reasoning tokens. The panel screens candidates for further study. Only the full 23-task comparison can establish the blog rank.
+
+### 2026-12-29 Distillation lost seven correct answers and reduced generation 1.45×
+
+Keep this checkpoint out of the release suite. The [practice coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-practice-distill-e433717881) succeeded and verified both groups before the inference worker stopped. Iris marked the worker killed. All 256 first responses matched their claims and model identities. Request hashes and prompt lengths matched across arms, and both counter windows reconciled. No response hit the token limit.
+
+| Group | Correct, release → distilled | Gains | Losses | Generated, release → distilled | Reasoning, release → distilled |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Algebra | 128 → 123 | 0 | 5 | 95,366 → 64,662 | 92,114 → 63,497 |
+| GSM8K | 116 → 114 | 4 | 6 | 26,736 → 19,395 | 0 → unknown |
+| All | 244 → 237 | 4 | 11 | 122,102 → 84,057 | 92,114 → unknown |
+
+On the 233 joint successes, generation fell from 102,772 to 73,578 tokens (1.40×). Reasoning on the 123 joint algebra successes fell from 78,041 to 56,701 (1.38×). Two algebra replies left reasoning open and lacked a final answer. Four GSM8K responses had a closing marker without an opening marker, including two joint successes. This invalidates the combined reasoning total. Algebra alone exceeds both full-panel token budgets. Even removing the eight longest algebra completions would leave 54,622 generated tokens across the panel.
+
+### 2026-12-29 Pair short math solutions across reasoning modes
+
+The prior training mix assigned a single mode to each math subject. The 256 general examples accounted for 125,543 reasoning tokens when encoded separately, over half the 224,238 supervised tokens. Test whether pairing the same short math solutions across modes and reducing the share of long general examples improves boundary handling and brevity. This experiment changes the mixture and length distribution together. Selection for shorter solutions can favor easier questions even within a question length quartile.
+
+Use the [distillation module](../../experiments/post_training/capabilities172/release_distill.py) with the frozen, digest-checked input from the previous fit. Within each family, group by tokenized question length into four equal bins. In each bin select the shortest complete solutions for 64 algebra and 32 GSM8K questions, plus 16 short general examples from each general bin. Keep the original math questions. Place the same derivation before a separate boxed answer in direct mode and inside reasoning markers in thinking mode. Keep general examples unchanged. Shuffle with the fixed seed in the module.
+
+Checked 384 paired questions, 64 single general examples and no held-out template collisions. Median direct math target lengths were 123.5 tokens for algebra and 84 for GSM8K before the turn terminator. All 832 rows passed exact assistant mask and mode checks. The longest sequence had 944 tokens, with 114,094 supervised tokens across the file. Lint, type checks, 26 focused tests and the graph preview passed.
+
+```bash
+umask 077
+module=experiments.post_training.capabilities172.release_distill
+sha=ecc34b13c0c2ee61c5a675dd564df0628abef71a33705d6c1a4d547cbe16ab4a
+uv run --no-sync python -m "$module" prepare "$practice" "$modes" --modes-from "$distill/verified.jsonl"
+echo "$sha  $modes/verified.jsonl" | sha256sum -c -
+uv run --no-sync python -m "$module" train "$sha" --arm modes
+```
+
+Reuse the Reno batch command with name `ih172-release28-modes-ecc34b13c0c2`, input prefix `modes/$sha/` and training arguments `train "$sha" --arm modes --run`. Verify the uploaded bytes. Initialize from the release and retain the 26 updates, 32 unpacked sequences per update, 2,048 context and 1e-6 peak. Require the same coordinator, four trainer tasks, finite loss and step-25 export checks before the frozen practice comparison. Use the saved release replies and the original grading and token accounting rules.
