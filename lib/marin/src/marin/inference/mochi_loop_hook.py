@@ -113,46 +113,52 @@ def _patch_grugmoe_module(mod: Any, hook_path: str) -> None:
 
     def patched_layer_init(self: Any, *args: Any, **kwargs: Any) -> None:
         orig_layer_init(self, *args, **kwargs)
-        # Extract layer_index (4th positional arg or keyword arg)
+        # Extract layer_index (4th positional arg, keyword arg, or trailing prefix index)
         layer_idx = kwargs.get("layer_index")
         if layer_idx is None:
-            layer_idx = args[3] if len(args) > 3 else 0
+            if len(args) > 3:
+                layer_idx = args[3]
+            elif "prefix" in kwargs and str(kwargs["prefix"]).rsplit(".", 1)[-1].isdigit():
+                layer_idx = int(str(kwargs["prefix"]).rsplit(".", 1)[-1])
+            else:
+                layer_idx = 0
         layer_idx = int(layer_idx)
 
         self._mlh_has_f2 = layer_idx in f2_layers
         self._mlh_has_f1 = layer_idx in f1_layers
         self._mlh_has_f1_gate = False
 
+        if not self._mlh_has_f2 and not self._mlh_has_f1:
+            return
+
+        # vLLM instantiates GrugMoeDecoderLayer directly on the worker's CUDA device and never
+        # calls model.to(device) afterwards; torch.from_numpy() always produces CPU tensors, so
+        # place buffers explicitly on the layer's parameter device for torch.compile / CUDA graphs.
+        dev = next(self.parameters()).device
+
+        def _reg(name: str, arr: Any) -> None:
+            self.register_buffer(name, torch.as_tensor(arr, dtype=torch.float32, device=dev), persistent=False)
+
         if self._mlh_has_f2:
             pfx = f"f2_L{layer_idx}_"
-            self.register_buffer("_mlh_f2_w", torch.from_numpy(arrays[pfx + "w"]).float(), persistent=False)
-            self.register_buffer("_mlh_f2_b", torch.from_numpy(arrays[pfx + "b"]).float(), persistent=False)
-            self.register_buffer(
-                "_mlh_f2_sharp", torch.from_numpy(arrays[pfx + "sharpness"]).float(), persistent=False
-            )
-            self.register_buffer(
-                "_mlh_f2_delta", torch.from_numpy(arrays[pfx + "delta_scale"]).float(), persistent=False
-            )
+            _reg("_mlh_f2_w", arrays[pfx + "w"])
+            _reg("_mlh_f2_b", arrays[pfx + "b"])
+            _reg("_mlh_f2_sharp", arrays[pfx + "sharpness"])
+            _reg("_mlh_f2_delta", arrays[pfx + "delta_scale"])
 
         if self._mlh_has_f1:
             pfx = f"f1_L{layer_idx}_"
-            self.register_buffer("_mlh_f1_w_enc", torch.from_numpy(arrays[pfx + "w_enc"]).float(), persistent=False)
-            self.register_buffer("_mlh_f1_b_enc", torch.from_numpy(arrays[pfx + "b_enc"]).float(), persistent=False)
-            self.register_buffer("_mlh_f1_w_dec", torch.from_numpy(arrays[pfx + "w_dec"]).float(), persistent=False)
-            self.register_buffer("_mlh_f1_b_dec", torch.from_numpy(arrays[pfx + "b_dec"]).float(), persistent=False)
-            self.register_buffer("_mlh_f1_thresh", torch.from_numpy(arrays[pfx + "thresh"]).float(), persistent=False)
-            self.register_buffer("_mlh_f1_alpha", torch.from_numpy(arrays[pfx + "alpha"]).float(), persistent=False)
+            _reg("_mlh_f1_w_enc", arrays[pfx + "w_enc"])
+            _reg("_mlh_f1_b_enc", arrays[pfx + "b_enc"])
+            _reg("_mlh_f1_w_dec", arrays[pfx + "w_dec"])
+            _reg("_mlh_f1_b_dec", arrays[pfx + "b_dec"])
+            _reg("_mlh_f1_thresh", arrays[pfx + "thresh"])
+            _reg("_mlh_f1_alpha", arrays[pfx + "alpha"])
             if (pfx + "gate_w") in arrays:
                 self._mlh_has_f1_gate = True
-                self.register_buffer(
-                    "_mlh_f1_gate_w", torch.from_numpy(arrays[pfx + "gate_w"]).float(), persistent=False
-                )
-                self.register_buffer(
-                    "_mlh_f1_gate_b", torch.from_numpy(arrays[pfx + "gate_b"]).float(), persistent=False
-                )
-                self.register_buffer(
-                    "_mlh_f1_gate_sharp", torch.from_numpy(arrays[pfx + "gate_sharpness"]).float(), persistent=False
-                )
+                _reg("_mlh_f1_gate_w", arrays[pfx + "gate_w"])
+                _reg("_mlh_f1_gate_b", arrays[pfx + "gate_b"])
+                _reg("_mlh_f1_gate_sharp", arrays[pfx + "gate_sharpness"])
 
     def patched_layer_forward(
         self: Any,
