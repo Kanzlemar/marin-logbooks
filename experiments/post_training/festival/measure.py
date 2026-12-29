@@ -21,14 +21,29 @@ from openai import AsyncOpenAI
 from rigging.filesystem.s3_compat import configure_coreweave_s3
 from rigging.filesystem.storage_path import StoragePath
 from rolloutengine.chat import ChatModel
-from rolloutengine.models import Model
+from rolloutengine.models import Model, ModelRequest, ModelTurn
 from taskcompendium.models import TaskSpec
+
+from experiments.post_training.rl_presets import STOP_TOKEN_IDS
 
 from .panel import Observation, compare, evaluate, panel
 
 ARCHIVE_SHA256 = "d14739ce5ec3d21a134dec49be5c64d629a93d144edabf2c17ea3b28b7abcec2"
 CONTEXT = 24576
 MAX_COMPLETION = 4096
+# The checkpoint config names EOS alone. The chat template terminates tool
+# requests with EOT, so both IDs must stop generation before tool dispatch.
+SAMPLING = {
+    "temperature": 0,
+    "stop_token_ids": list(STOP_TOKEN_IDS),
+    "chat_template_kwargs": {"enable_thinking": False},
+}
+SETTINGS = {
+    "archive_sha256": ARCHIVE_SHA256,
+    "sampling": SAMPLING,
+    "max_tokens": MAX_COMPLETION,
+    "context": CONTEXT,
+}
 ENGINE = VllmEngineConfig(
     launcher=VllmLauncherType.CUDA,
     source=VllmSource.MARIN_FORK,
@@ -77,9 +92,20 @@ async def measure(groups: dict[str, list[TaskSpec]], model: Model) -> list[Obser
     return [run.result() for run in runs]
 
 
-async def score(groups: dict[str, list[TaskSpec]], base_url: str, model: str) -> list[Observation]:
+async def score(groups: dict[str, list[TaskSpec]], base_url: str, model: str) -> tuple[list[Observation], Counter[str]]:
+    counts = Counter[str]()
     async with AsyncOpenAI(base_url=base_url, api_key="local", max_retries=0) as client:
-        return await measure(groups, ChatModel(client, model, MAX_COMPLETION, {"temperature": 0}, CONTEXT))
+        policy = ChatModel(client, model, MAX_COMPLETION, SAMPLING, CONTEXT)
+
+        async def counted(request: ModelRequest) -> ModelTurn:
+            response = await policy(request)
+            counts["turns"] += 1
+            counts["calls"] += len(response.message.get("tool_calls", ()))
+            if response.usage:
+                counts["output_tokens"] += response.usage.completion_tokens
+            return response
+
+        return await measure(groups, counted), counts
 
 
 def main():
@@ -97,12 +123,14 @@ def main():
     prior = None
     if args.baseline:
         saved = json.loads(args.baseline.read_text())
+        if any(saved.get(key) != value for key, value in SETTINGS.items()):
+            raise ValueError("Baseline archive or decoding settings differ")
         prior = [Observation(**row) for row in saved["observations"]]
         compare(groups, prior, prior)
     config = ServedModelConfig(weights=args.weights, api_model="snowball", tensor_parallel_size=1, max_model_len=CONTEXT)
     with local_inference(config, ENGINE, num_chips=8) as session:
         endpoint = session.model.endpoint
-        rows = asyncio.run(score(groups, endpoint.base_url, endpoint.model))
+        rows, counts = asyncio.run(score(groups, endpoint.base_url, endpoint.model))
     scores = compare(groups, rows if prior is None else prior, rows)
     summary = {
         name: {"passes": result.candidate_passes, "cases": result.cases} if prior is None else asdict(result)
@@ -110,10 +138,8 @@ def main():
     }
     report = {
         "weights": args.weights,
-        "archive_sha256": ARCHIVE_SHA256,
-        "temperature": 0,
-        "max_tokens": MAX_COMPLETION,
-        "context": CONTEXT,
+        **SETTINGS,
+        "usage": counts,
         "summary": summary,
         "stops": Counter(row.stop_reason for row in rows),
         "observations": [asdict(row) for row in rows],
