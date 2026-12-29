@@ -1,0 +1,236 @@
+{
+  "elapsed_sec": 361.1,
+  "target_fpr": 0.02,
+  "sharpness": 2.0,
+  "hooks_s3": [
+    "s3://marin-us-east-08a/marin/experiments/mochi-loop-v2/f2_probes/mochi-sft2-armF2-probe-armD.npz",
+    "s3://marin-us-east-08a/marin/experiments/mochi-loop-v2/f2_probes/mochi-sft2-armF2-probe-armF.npz"
+  ],
+  "probes": {
+    "L34": {
+      "layer": 34,
+      "best_lambda": 0.1,
+      "train_group_cv_auc": 0.9594,
+      "target_train_fpr": 0.02,
+      "val_ctrl_fpr": 0.0212,
+      "val_ctrl_mean_gate_p": 0.0325,
+      "thresh_fpr_1_2_5": [
+        0.829,
+        0.266,
+        -0.563
+      ],
+      "val_windows": {
+        "pre_far": {
+          "val_token_auc": 0.7007,
+          "val_tpr_at_cal": 0.2241,
+          "val_mean_gate_p": 0.2284
+        },
+        "pre_256": {
+          "val_token_auc": 0.9156,
+          "val_tpr_at_cal": 0.6295,
+          "val_mean_gate_p": 0.6304
+        },
+        "pre_128": {
+          "val_token_auc": 0.9435,
+          "val_tpr_at_cal": 0.6312,
+          "val_mean_gate_p": 0.6447
+        },
+        "pre_64": {
+          "val_token_auc": 0.9694,
+          "val_tpr_at_cal": 0.742,
+          "val_mean_gate_p": 0.7394
+        },
+        "onset_1st": {
+          "val_token_auc": 0.994,
+          "val_tpr_at_cal": 0.9497,
+          "val_mean_gate_p": 0.9337
+        },
+        "in_loop": {
+          "val_token_auc": 0.9977,
+          "val_tpr_at_cal": 0.9917,
+          "val_mean_gate_p": 0.9821
+        }
+      }
+    },
+    "L42": {
+      "layer": 42,
+      "best_lambda": 0.1,
+      "train_group_cv_auc": 0.9581,
+      "target_train_fpr": 0.02,
+      "val_ctrl_fpr": 0.0206,
+      "val_ctrl_mean_gate_p": 0.0341,
+      "thresh_fpr_1_2_5": [
+        0.796,
+        0.328,
+        -0.371
+      ],
+      "val_windows": {
+        "pre_far": {
+          "val_token_auc": 0.6852,
+          "val_tpr_at_cal": 0.208,
+          "val_mean_gate_p": 0.2135
+        },
+        "pre_256": {
+          "val_token_auc": 0.9211,
+          "val_tpr_at_cal": 0.6461,
+          "val_mean_gate_p": 0.6373
+        },
+        "pre_128": {
+          "val_token_auc": 0.95,
+          "val_tpr_at_cal": 0.6746,
+          "val_mean_gate_p": 0.6753
+        },
+        "pre_64": {
+          "val_token_auc": 0.9726,
+          "val_tpr_at_cal": 0.7844,
+          "val_mean_gate_p": 0.7716
+        },
+        "onset_1st": {
+          "val_token_auc": 0.9959,
+          "val_tpr_at_cal": 0.9696,
+          "val_mean_gate_p": 0.9515
+        },
+        "in_loop": {
+          "val_token_auc": 0.9981,
+          "val_tpr_at_cal": 0.9938,
+          "val_mean_gate_p": 0.9847
+        }
+      }
+    },
+    "L43": {
+      "layer": 43,
+      "best_lambda": 0.1,
+      "train_group_cv_auc": 0.9561,
+      "target_train_fpr": 0.02,
+      "val_ctrl_fpr": 0.0188,
+      "val_ctrl_mean_gate_p": 0.0337,
+      "thresh_fpr_1_2_5": [
+        0.899,
+        0.404,
+        -0.303
+      ],
+      "val_windows": {
+        "pre_far": {
+          "val_token_auc": 0.6781,
+          "val_tpr_at_cal": 0.2065,
+          "val_mean_gate_p": 0.2144
+        },
+        "pre_256": {
+          "val_token_auc": 0.9207,
+          "val_tpr_at_cal": 0.6414,
+          "val_mean_gate_p": 0.6341
+        },
+        "pre_128": {
+          "val_token_auc": 0.9487,
+          "val_tpr_at_cal": 0.6777,
+          "val_mean_gate_p": 0.6765
+        },
+        "pre_64": {
+          "val_token_auc": 0.971,
+          "val_tpr_at_cal": 0.775,
+          "val_mean_gate_p": 0.7648
+        },
+        "onset_1st": {
+          "val_token_auc": 0.9959,
+          "val_tpr_at_cal": 0.964,
+          "val_mean_gate_p": 0.9453
+        },
+        "in_loop": {
+          "val_token_auc": 0.9982,
+          "val_tpr_at_cal": 0.9949,
+          "val_mean_gate_p": 0.9829
+        }
+      }
+    },
+    "L44": {
+      "layer": 44,
+      "best_lambda": 0.1,
+      "train_group_cv_auc": 0.9557,
+      "target_train_fpr": 0.02,
+      "val_ctrl_fpr": 0.0196,
+      "val_ctrl_mean_gate_p": 0.0356,
+      "thresh_fpr_1_2_5": [
+        0.819,
+        0.332,
+        -0.33
+      ],
+      "val_windows": {
+        "pre_far": {
+          "val_token_auc": 0.6679,
+          "val_tpr_at_cal": 0.2062,
+          "val_mean_gate_p": 0.2153
+        },
+        "pre_256": {
+          "val_token_auc": 0.921,
+          "val_tpr_at_cal": 0.6455,
+          "val_mean_gate_p": 0.6414
+        },
+        "pre_128": {
+          "val_token_auc": 0.9478,
+          "val_tpr_at_cal": 0.6902,
+          "val_mean_gate_p": 0.6847
+        },
+        "pre_64": {
+          "val_token_auc": 0.9718,
+          "val_tpr_at_cal": 0.7879,
+          "val_mean_gate_p": 0.7731
+        },
+        "onset_1st": {
+          "val_token_auc": 0.996,
+          "val_tpr_at_cal": 0.9682,
+          "val_mean_gate_p": 0.9504
+        },
+        "in_loop": {
+          "val_token_auc": 0.9983,
+          "val_tpr_at_cal": 0.9958,
+          "val_mean_gate_p": 0.9867
+        }
+      }
+    },
+    "L45": {
+      "layer": 45,
+      "best_lambda": 0.1,
+      "train_group_cv_auc": 0.9561,
+      "target_train_fpr": 0.02,
+      "val_ctrl_fpr": 0.023,
+      "val_ctrl_mean_gate_p": 0.0412,
+      "thresh_fpr_1_2_5": [
+        0.64,
+        0.155,
+        -0.495
+      ],
+      "val_windows": {
+        "pre_far": {
+          "val_token_auc": 0.6693,
+          "val_tpr_at_cal": 0.2155,
+          "val_mean_gate_p": 0.223
+        },
+        "pre_256": {
+          "val_token_auc": 0.9221,
+          "val_tpr_at_cal": 0.669,
+          "val_mean_gate_p": 0.6609
+        },
+        "pre_128": {
+          "val_token_auc": 0.9482,
+          "val_tpr_at_cal": 0.7089,
+          "val_mean_gate_p": 0.703
+        },
+        "pre_64": {
+          "val_token_auc": 0.969,
+          "val_tpr_at_cal": 0.8076,
+          "val_mean_gate_p": 0.7942
+        },
+        "onset_1st": {
+          "val_token_auc": 0.996,
+          "val_tpr_at_cal": 0.9804,
+          "val_mean_gate_p": 0.9633
+        },
+        "in_loop": {
+          "val_token_auc": 0.9985,
+          "val_tpr_at_cal": 1.0,
+          "val_mean_gate_p": 0.9953
+        }
+      }
+    }
+  }
+}

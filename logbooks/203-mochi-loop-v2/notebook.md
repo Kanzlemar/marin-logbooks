@@ -93,3 +93,39 @@ status: active
    - Train sparse autoencoders (starting small `d=4096` on `L45`/`L46`, scaling to `d=16384` across `L35/L43/L45/L46` once signal is verified), rank loop-separating features on train vs held-out benchmarks, and evaluate branchless CUDA-graph-safe feature ablation/clamping in production BF16 vLLM.
 3. **Arm F2 (Probe-gated conditional intervention):**
    - Wire branchless per-token linear probe gating (`L45` / `L43` / `L35` pre-onset probes from `#198`) directly into `GrugMoe` inside vLLM (`FULL_AND_PIECEWISE` CUDA graphs ON, zero `.item()` syncs), triggering Arm D (or refined) head scaling / F1 feature clamping only when the probe predicts an imminent loop, and compare directly against static Arm D on score, loop rate, and non-loop collateral damage.
+
+### 2026-12-29 - Arms F1 (SAEs) & F2 (single-token onset probes) trained; CUDA-graph-safe vLLM hook wired
+
+- Published source revision: `a003d265ba4` (`codex/203-mochi-loop-v2`).
+- **Token-level residual activation collection (`/benfeuer/loopv2-f1-collect-tokens-v1`, 4× `gb200-4x` = 16 GB200s, `BATCH`, succeeded in 6m06s):**
+  - Collected `239,166` single-token residual vectors (`189,582` train across 10 benchmarks, `49,584` held-out val across `gpqa-diamond`, `ifbench`, `imo-proofbench`) across 8 target layers (`L34, 35, 39, 42, 43, 44, 45, 46`, 2.94 GB/layer fp16) covering `pre_far`, `pre_256`, `pre_128`, `pre_64`, `onset_1st`, `in_loop`, and `uniform_bg` across all 372 `#198` `v2` traces (170 strict, 170 matched controls, 32 rambling).
+  - Stored at `s3://marin-us-east-08a/marin/experiments/mochi-loop-v2/f1_activations/v1/`.
+
+#### Arm F1 — TopK Sparse Autoencoder scaling results (trained strictly on 10 train benchmarks, evaluated on 3 held-out val benchmarks)
+
+| Layer | Dict (`d_sae`) | Sparsity (`L0`) | Val MSE | Val $R^2$ | Val Cos | Dead Frac | Train-Val Feature Rank $\rho$ | Top Held-Out Loop Feature (`vaAUC` / `P>2k AUC` / `in-loop` vs `ctrl` fire) |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| `L45` (pilot) | 4,096 | 64 | 0.1652 | 0.6692 | 0.8961 | 0.00% | 0.968 | `f2172`: `0.696` / **`0.930`** (`54%` vs `1%`); `f2686`: `0.763` / `0.872` (`69%` vs `2%`); `f3451`: `44%` vs `0.0%` |
+| `L35` (global) | 16,384 | 96 | 0.1861 | 0.6883 | 0.8805 | 0.32% | 0.973 | `f764`: `0.660` / `0.704` (`51%` vs `11%`); `f479`: `d2k=+1.17` (`24%` vs `3%`) |
+| `L39` (global) | 16,384 | 96 | 0.2169 | 0.6357 | 0.8721 | 0.08% | 0.937 | `f10830`: `0.641` / **`0.799`** (`43%` vs `3%`); `f14701`: `0.631` / `0.714` (`41%` vs `2%`) |
+| `L43` (global) | 16,384 | 96 | 0.2083 | 0.6450 | 0.8809 | 0.00% | 0.970 | `f6055`: `0.699` / **`0.860`** (`59%` vs `1%`); `f13683`: `0.622` / `0.719` (`33%` vs `1%`) |
+| `L45` (local) | 16,384 | 96 | 0.1451 | 0.7094 | 0.9090 | 0.00% | 0.969 | `f4947`: `0.768` / **`0.941`** (`75%` vs `2%`); `f8587`: `0.669` / `0.852` (`48%` vs `1%`) |
+| `L46` (local) | 16,384 | 96 | 0.0029 | 0.9953 | 0.9429 | 66.65% | 0.988 | `f7045`: **`0.836`** / **`0.910`** (`95%` vs `39%`); `f13365`: `0.810` / `0.902` |
+
+- Assembled multi-layer JumpReLU sparse clamping hook `mochi-sft2-armF1-sae-clamp.npz` (`L35:12, L39:12, L43:12, L45:16` at `alpha=1.5`, `L46:4` at `alpha=1.0`, all thresholded at 99th-percentile control activation `p99` so `99%` of normal tokens get zero delta).
+
+#### Arm F2 — Single-token onset probe calibration (`/benfeuer/loopv2-f2-train-probes`, held-out val benchmarks)
+
+| Probe Layer (gates layer) | Group CV AUC | Val Ctrl FPR (mean $p$) | `pre_256` AUC | `pre_128` AUC (TPR) | `pre_64` AUC (TPR) | `onset_1st` AUC (TPR) | `in_loop` AUC (TPR) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| `L34` (`-> L35`) | 0.9594 | 2.1% (`0.033`) | 0.916 | 0.944 (`63%`) | 0.969 (`74%`) | 0.9940 (`95%`) | 0.9977 (`99%`) |
+| `L42` (`-> L43`) | 0.9581 | 2.1% (`0.034`) | 0.921 | 0.950 (`67%`) | 0.973 (`78%`) | 0.9959 (`97%`) | 0.9981 (`99%`) |
+| `L45` (`-> L46`) | 0.9561 | 2.3% (`0.041`) | 0.922 | 0.948 (`71%`) | 0.969 (`81%`) | **0.9960 (`98%`)** | **0.9985 (`100%`)** |
+
+- Exported two branchless CUDA-graph-safe hooks on S3 (`hooks/`): `mochi-sft2-armF2-probe-armD.npz` (conditional Arm D 6-head scaling) and `mochi-sft2-armF2-probe-armF.npz` (conditional strong L46 + global L35/L43 scaling).
+- **Serving change (`FULL_AND_PIECEWISE` CUDA graphs ON, never eager):** Added opt-in `lib/marin/src/marin/inference/mochi_loop_hook.py` activated via `vllm_wheel_entrypoint.py` + in-region S3 staging in `vllm_server.py` (only for served names starting with `mochi-sft2-armF1` or `mochi-sft2-armF2`). Uses pure static-shape registered buffers + branchless tensor ops (`F.linear`, `sigmoid`, `torch.where`), disabling only the shared compilation cache when a hook is active so hooked graphs compile cleanly without colliding with unmodified Mochi.
+
+#### Baseline R9+G1 LLM judge (`/benfeuer/loopv2-r9-judge-arm0-armD-core4`, `GLM-5.3-Flash` via `secret/tasks/users/me/evals`, `n=30/bench`)
+
+- **Arm 0:** R9+G1 macro strict `43.85%`, rambling `11.07%`, any-loop `54.92%`.
+- **Arm D:** R9+G1 macro strict **`20.83%`** (`−23.0pp`), rambling `28.69%`, any-loop `49.52%`. Note: `gpqa-diamond` Arm D rambling had wide CI (`[16.5%, 95.3%]`) because `passed` holds `199/240` population weight with only `n=5` sampled; final judge runs will use `sample_per_bench=60`.
