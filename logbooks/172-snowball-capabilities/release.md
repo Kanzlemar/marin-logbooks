@@ -960,3 +960,36 @@ Verify the uploaded bytes under `selftrain/$sha/`. Use the same Reno batch comma
 The Reno coordinator and all four trainer tasks succeeded without failures or preemptions. Finelog recorded nine finite losses in a single execution, from 0.298847 to 0.243628. All four workers finished saving before the shutdown connection warnings. The step-8 export matched the release architecture and tensor names. All 79 indexed shards were nonempty and totaled 268,315,593,568 bytes. The private manifest has SHA-256 `679756d9f431673ee28c09202321a4b6775a597235968ad9a98813f2a0545f62`.
 
 Evaluate the continuation checkpoint in Reno at batch priority under the [frozen practice protocol](#2026-12-29-practice-protocol-before-seeing-candidate-grades). The 256 saved release replies and 256 math-only parent replies matched their respective receipts. The preview verified 256 distinct requests with the pinned evaluation code, tokenizer revision and generation settings. Compare the count and token cost of algebra replies over 512 tokens with the math-only parent (11 replies using 9,976 tokens). Compare malformed replies with the parent’s three on algebra and twelve on GSM8K. Retain the release accuracy and token thresholds.
+
+### 2026-12-29 The continuation gained three answers but increased generation and marker errors
+
+The coordinator succeeded. The serving worker stopped after both groups completed. All 256 first responses matched their claims, model identities and prompt lengths. The native counters reconciled with both groups after excluding the one-token request before the panel. No reply hit the limit or left reasoning open.
+
+| Group | Correct, release → continuation | Gained / lost | Generated, release → continuation | Reasoning, release → continuation |
+| --- | ---: | ---: | ---: | ---: |
+| Algebra | 128 → 125 | 0 / 3 | 95,366 → 36,279 | 92,114 → unknown |
+| GSM8K | 116 → 113 | 5 / 8 | 26,736 → 21,151 | 0 → unknown |
+| All | 244 → 238 | 5 / 11 | 122,102 → 57,430 | 92,114 → unknown |
+
+Generation fell 2.13× versus release and 2.05× on the 233 joint successes (105,072 → 51,319). Of 37 malformed replies, 35 were joint successes, preventing a reasoning total for either comparison. Reject this checkpoint for the full suite.
+
+Relative to the math-only parent, algebra gained three and lost two correct answers, and GSM8K gained four and lost two. Generation increased from 51,461 to 57,430 overall and from 43,018 to 48,637 on 231 joint successes. Algebra replies over 512 tokens rose from 11 to 15 and their cost from 9,976 to 15,047 tokens. Malformed algebra replies rose from three to 17 and malformed GSM8K replies from twelve to 20.
+
+In all 17 malformed algebra replies a boxed expression preceded the second closing marker. In 15 the two closing markers were within 12 tokens of each other. All 20 malformed GSM8K replies contained a closing marker without an opening marker and a box after that closing marker. As an exploratory diagnostic, the standalone word “final” occurred in the last 30 tokens before the first closing marker on 109 release algebra replies, two parent replies and 14 continuation replies, ignoring case. These observations suggest testing a distinct transition into the final answer. They cannot establish causality.
+
+### 2026-12-29 Add a final answer cue to the paired math targets
+
+Start again from release and compare directly with the math-only fit. Append one newline and the sentence “Ready to give the final answer.” to the reasoning field only. This gives the closing marker a distinct immediate context while retaining the same underlying derivation in both modes. The added sentence also lengthens the targets. The earlier framing experiment used tags, a different dataset and a lower peak. No practice replies enter training.
+
+The [preparation code](../../experiments/post_training/capabilities172/release_distill.py) reconstructs the paired math rows from the pinned original file. An independent check found 384 reasoning-only extensions and 384 byte-identical direct rows in the same order. All assistant masks and modes passed. Supervised tokens increased from 90,332 to 93,168 and the longest sequence from 944 to 952. The preview, 40 focused tests, lint and type checks passed.
+
+```bash
+umask 077
+module=experiments.post_training.capabilities172.release_distill
+sha=fd1ba1fcd406d15cae0a646c297fd6732610cbdd026a83de3c17e21e4a080441
+uv run --no-sync python -m "$module" prepare "$modes" "$finalcue" --arm finalcue
+echo "$sha  $finalcue/verified.jsonl" | sha256sum -c -
+uv run --no-sync python -m "$module" train "$sha" --arm finalcue
+```
+
+Verify uploaded bytes under `finalcue/$sha/`. Use the same Reno batch command with name `ih172-release28-finalcue-fd1ba1fcd406` and arguments `train "$sha" --arm finalcue --run`. Keep 24 updates, peak 2e-6, 32 unpacked sequences per batch and length 2,048. Require coordinator and four trainer successes, 24 finite losses and a verified step-23 export. Compare with release and the math-only fit under the frozen practice protocol. Count exact cue adoption before the first closing marker, malformed replies in each mode and algebra replies over 512 tokens. Require complete accounting, at least 244 correct, at most 40,700 generated and 30,704 reasoning tokens before advancing.

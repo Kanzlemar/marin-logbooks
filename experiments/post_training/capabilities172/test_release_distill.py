@@ -13,6 +13,7 @@ from .release_distill import (
     paired_only,
     repeated_span,
     shorter_thinking_rows,
+    with_final_cue,
 )
 
 
@@ -135,3 +136,16 @@ def test_paired_only_retains_both_modes_in_their_original_order():
 
     rows = [row("a", True), row("b", False), row("c", True), row("b", True), row("a", False)]
     assert paired_only(rows) == [rows[0], rows[1], rows[3], rows[4]]
+
+
+def test_transition_leaves_the_direct_turn_and_final_box_unchanged():
+    question = {"role": "user", "content": "How many minutes in three hours?"}
+    reply = {"role": "assistant", "reasoning_content": "3 * 60 = 180", "content": r"\boxed{180}"}
+    pair = mode_pair({"messages": [question, reply]})
+    assert pair is not None
+    thinking, direct = pair
+    changed = with_final_cue(thinking)
+    assert changed["messages"][1]["reasoning_content"] == "3 * 60 = 180\nReady to give the final answer."
+    assert changed["messages"][1]["content"] == reply["content"]
+    assert reply["reasoning_content"] == "3 * 60 = 180"
+    assert with_final_cue(direct)["messages"][1]["content"] == "3 * 60 = 180\n" + reply["content"]
