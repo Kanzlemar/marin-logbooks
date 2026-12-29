@@ -111,3 +111,18 @@ def test_native_training_samples_retain_evaluation_format_without_reusing_evalua
     assert sample["seed"] != release_practice.teacher_options(item, 5)["seed"]
     assert sample["max_tokens"] < evaluation["max_tokens"]
     assert sample == {**evaluation, "seed": sample["seed"], "max_tokens": sample["max_tokens"]}
+
+
+@pytest.mark.parametrize("family", ["algebra", "gsm"])
+def test_examples_are_teacher_only_and_keep_the_last_question_unchanged(family):
+    item = {"family": family, "question": "How many days are in a week?", "target": "hidden_label"}
+    request = release_practice.examples_options(item, 17)
+    single = release_practice.native_options(item, 17)
+    assert "hidden_label" not in json.dumps(request)
+    assert request["seed"] != single["seed"]
+    assert request["messages"][-1:] == single["messages"] == release_practice.request_options(item, 17)["messages"]
+    prefix = request["messages"][:-1]
+    assert [m["role"] for m in prefix] == ["user", "assistant"] * 3
+    for reply in prefix[1::2]:
+        assert bool(reply.get("reasoning_content")) == (family == "algebra")
+        assert reply["content"].count(r"\boxed{") == 1

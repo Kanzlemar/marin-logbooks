@@ -999,3 +999,27 @@ Verify uploaded bytes under `finalcue/$sha/`. Use the same Reno batch command wi
 The Reno coordinator and all four trainer tasks succeeded without failures or preemptions. Finelog recorded 24 finite losses in a single execution, from 0.621053 to 0.171455. All four workers finished saving before the shutdown connection warnings. The step-23 export matched the release architecture and tensor names. All 79 indexed shards were nonempty and totaled 268,315,593,568 bytes. The private manifest has SHA-256 `c869649d2989b42294eb58d426ab11e7c279e2bd855d114296f25acaab419d5b`.
 
 Evaluate the final answer cue checkpoint in Reno at batch priority under the [frozen practice protocol](#2026-12-29-practice-protocol-before-seeing-candidate-grades). The 256 saved release replies and 256 math-only replies matched their respective receipts. The preview verified 256 distinct requests with the pinned evaluation code, tokenizer revision and generation settings. Compare the count and token cost of algebra replies over 512 tokens with the math-only fit (11 replies using 9,976 tokens). Compare malformed replies with its three on algebra and twelve on GSM8K. Count exact uses of the cue immediately before the first closing marker on algebra. Retain the release accuracy and token thresholds.
+
+### 2026-12-29 The final answer cue left 40 algebra replies open
+
+The coordinator completed both groups before the serving worker shut down. The 256 first replies matched their claims, model identities, request hashes and release prompt lengths. Both generated counts reconciled with native counters after excluding one token before the panel. No panel reply hit the limit.
+
+| Group | Correct, release → cue | Gained / lost | Generated, release → cue | Reasoning, release → cue |
+| --- | ---: | ---: | ---: | ---: |
+| Algebra | 128 → 86 | 0 / 42 | 95,366 → 39,174 | 92,114 → unknown |
+| GSM8K | 116 → 111 | 5 / 10 | 26,736 → 17,870 | 0 → 0 |
+| All | 244 → 197 | 5 / 52 | 122,102 → 57,044 | 92,114 → unknown |
+
+Generation fell 2.14× overall and 2.06× on the 192 joint successes (84,924 → 41,304). Of 31 malformed algebra replies, 29 were joint successes, preventing complete reasoning counts. All 40 unclosed replies contained a boxed expression inside the open reasoning span. The grader treated them as unanswered. One also had an extra opening marker. Reject this checkpoint for the release suite.
+
+The exact cue immediately preceded the first closing marker in 16 of 128 algebra replies. On algebra the cue fit lost 38 correct answers against the math-only fit and gained none. Replies over 512 tokens increased from 11 to 15 and their cost from 9,976 to 18,056. On GSM8K the cue fit gained and lost six correct answers each. Malformed replies fell from twelve to zero. Across both groups, the 191 questions both fits solved used 34,238 tokens for math only and 41,143 for the cue fit.
+
+### 2026-12-29 Collect short examples from the original release in both modes
+
+Test whether three completed examples can elicit short, correctly delimited solutions from the original release without inserting a fixed ending into training targets. Earlier direct collections disabled thinking for algebra. The previous native collection used the math-only checkpoint, which had already seen half of these training questions. Changes in both the model and context limit causal comparisons with that collection.
+
+Use the [collector](../../experiments/post_training/capabilities172/release_practice.py) with the original release, the pinned metered Reno batch setup and job name `ih172-release28-examples-37d589026f`. Call `sample_examples(batch, training_questions(worked_bytes), destination)` once. Keep one first reply for each of 512 algebra and 256 GSM8K training questions. Use seed 472000 plus index, temperature 1, top-p 1 and a 2,048-token training cap. The last user turn and mode match the single-question format. Only the sampling request includes the three synthetic examples. The evaluation remains unchanged.
+
+The examples had no normalized template overlap with the training or practice questions. All 768 prompts rendered locally with three reasoning spans for algebra and none for GSM8K. Lengths ranged from 237 to 1,044 tokens. The preview checked distinct requests against all five earlier training collections. Lint, type checks and 42 focused tests passed.
+
+Require complete claims and first replies, both native usage windows and matching local and server prompt lengths. Use the [native audit](../../experiments/post_training/capabilities172/release_native.py) with `--collection examples`. The seen and unseen strata indicate membership in the math-only fit only. Require correct final answers, clean boundaries, complete turns and the same repetition and training length checks. Strip the demonstrations from every training row. For a standalone fit require the shortest 48 usable algebra and 24 usable GSM8K solutions per question-length quartile with a combined mean at most 158 generated tokens. Record failures and reasoning cost separately. No evaluation replies enter training.

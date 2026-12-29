@@ -71,7 +71,9 @@ def prepare(directory: Path, math_only: Path, output: Path, tokenizer: str):
         if hashlib.sha256((path / "tokenizer.json").read_bytes()).hexdigest() != practice_report.TOKENIZER_SHA:
             raise ValueError("Unexpected tokenizer")
     tok = load_tokenizer(tokenizer)
-    rows, stats = release_native.selection(release_native.audit(directory, math_only, tok))
+    rows, stats = release_native.selection(
+        release_native.audit(directory, math_only, tok, release_native.Collection.NATIVE)
+    )
     if len(rows) != SIZE:
         raise ValueError("Native collection missed a quota or length threshold")
     held = release_practice.prompts((directory / "practice.jsonl").read_bytes())

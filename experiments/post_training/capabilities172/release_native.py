@@ -7,6 +7,7 @@ import hashlib
 import json
 from collections import Counter
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 
 import click
@@ -19,6 +20,11 @@ MATH_ONLY_SHA = "945cb0f557f646765a4f3aa23ffa8b497b1d05951c50a0784af2c5d9570e860
 PER_QUARTILE = {"algebra": 48, "gsm": 24}
 MAX_MEAN = 158
 TURN_END = 128009
+
+
+class Collection(StrEnum):
+    NATIVE = "native"
+    EXAMPLES = "examples"
 
 
 @dataclass(frozen=True)
@@ -73,9 +79,9 @@ def screen(item: dict, index: int, target: str, response: dict, tokenizer) -> tu
     return "usable", {"messages": messages, "chat_template_kwargs": kwargs}
 
 
-def audit(directory: Path, math_only: Path, tokenizer) -> dict[str, list[Sample]]:
-    """Verify the saved collection and identify exposure using the exact teacher training file."""
-    release_direct.verify_receipt(directory, "native")
+def audit(directory: Path, math_only: Path, tokenizer, collection: Collection) -> dict[str, list[Sample]]:
+    """Verify the collection and stratify by membership in the math-only fit."""
+    release_direct.verify_receipt(directory, collection)
     raw = (directory / compact_sft.TRAIN_FILE).read_bytes()
     questions = release_practice.training_questions(raw)
     refs = {r["messages"][0]["content"]: r["messages"][1]["content"] for r in map(json.loads, raw.splitlines())}
@@ -85,10 +91,24 @@ def audit(directory: Path, math_only: Path, tokenizer) -> dict[str, list[Sample]
     seen = {r["messages"][0]["content"] for r in map(json.loads, previous.splitlines())}
     groups: dict[str, list[Sample]] = {family: [] for family in PER_QUARTILE}
     for i, item in enumerate(questions):
-        record = json.loads((directory / "native" / f"{i}.json").read_bytes())
-        expected = release_practice.request_hash(release_practice.native_options(item, i))
+        record = json.loads((directory / collection / f"{i}.json").read_bytes())
+        options = {
+            Collection.NATIVE: release_practice.native_options,
+            Collection.EXAMPLES: release_practice.examples_options,
+        }[collection](item, i)
+        expected = release_practice.request_hash(options)
         if record["index"] != i or record["request"] != expected:
-            raise ValueError(f"Wrong native request at {i}")
+            raise ValueError(f"Wrong {collection} request at {i}")
+        if collection == Collection.EXAMPLES:
+            prompt = tokenizer.apply_chat_template(
+                options["messages"],
+                tokenize=True,
+                return_dict=False,
+                add_generation_prompt=True,
+                **options["chat_template_kwargs"],
+            )
+            if len(prompt) != record["response"]["usage"]["prompt_tokens"]:
+                raise ValueError(f"Demonstration prompt length mismatch at {i}")
         family, question = item["family"], item["question"]
         target = release_direct.target_for(family, refs[question])
         usage = release_practice.usage(record["response"])
@@ -141,10 +161,11 @@ def selection(groups: dict[str, list[Sample]]) -> tuple[list[dict], dict]:
 @click.argument("directory", type=click.Path(path_type=Path, exists=True))
 @click.argument("math_only", type=click.Path(path_type=Path, exists=True))
 @click.option("--tokenizer", default="scratch/tokenizer")
-def report(directory: Path, math_only: Path, tokenizer: str):
+@click.option("--collection", type=click.Choice([c.value for c in Collection]), default=Collection.NATIVE.value)
+def report(directory: Path, math_only: Path, tokenizer: str, collection: str):
     if hashlib.sha256((Path(tokenizer) / "tokenizer.json").read_bytes()).hexdigest() != practice_report.TOKENIZER_SHA:
         raise ValueError("Unexpected tokenizer")
-    _, stats = selection(audit(directory, math_only, load_tokenizer(tokenizer)))
+    _, stats = selection(audit(directory, math_only, load_tokenizer(tokenizer), Collection(collection)))
     click.echo(json.dumps(stats))
 
 

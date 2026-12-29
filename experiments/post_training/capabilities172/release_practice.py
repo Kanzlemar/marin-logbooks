@@ -126,6 +126,36 @@ def native_options(item: dict, index: int) -> dict:
     return {**request_options(item, index), "seed": 372000 + index, "max_tokens": 2048}
 
 
+# Synthetic demonstrations. Only the teacher sees these exchanges.
+EXAMPLES = (
+    ("Find the smaller root of x² - 13x + 36 = 0.", "Factor as (x-4)(x-9)=0. The roots are 4 and 9.", "4"),
+    (
+        "A shop sold 18 passes at $7 each. It refunded three passes and paid a $12 fee. How many dollars did it keep?",
+        "18-3=15 paid passes. 15*7-12=93 dollars.",
+        "93",
+    ),
+    (
+        "A sequence starts at 5. Each new term is twice the preceding term minus 3. Find the fifth term.",
+        "Subtract 3. The shifted terms double from 2, giving 2*2^4=32 at term five. Add back 3 to get 32+3=35.",
+        "35",
+    ),
+)
+
+
+def examples_options(item: dict, index: int) -> dict:
+    """Prefix a training question with worked examples in its own reasoning mode."""
+    options = native_options(item, index)
+    messages = []
+    for question, work, answer in EXAMPLES:
+        box = rf"\boxed{{{answer}}}"
+        if options["chat_template_kwargs"]["enable_thinking"]:
+            reply = {"role": "assistant", "reasoning_content": work, "content": box}
+        else:
+            reply = {"role": "assistant", "content": work + "\n" + box}
+        messages.extend([{"role": "user", "content": question}, reply])
+    return {**options, "messages": [*messages, *options["messages"]], "seed": 472000 + index}
+
+
 def request_hash(options: dict) -> str:
     return hashlib.sha256(json.dumps(options, sort_keys=True).encode()).hexdigest()
 
@@ -208,6 +238,13 @@ def sample_native(batch: EvaluationBatch, items: list[dict], destination: str) -
     """Collect the candidate's own thinking and direct solutions on the frozen training split."""
     check_training_questions(items)
     options = [native_options(item, i) for i, item in enumerate(items)]
+    collect_groups(batch, options, destination, TRAIN_COUNTS)
+
+
+def sample_examples(batch: EvaluationBatch, items: list[dict], destination: str) -> None:
+    """Sample from the release with demonstrations on the frozen training questions."""
+    check_training_questions(items)
+    options = [examples_options(item, i) for i, item in enumerate(items)]
     collect_groups(batch, options, destination, TRAIN_COUNTS)
 
 
