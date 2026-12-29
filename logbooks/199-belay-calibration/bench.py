@@ -7,6 +7,7 @@ import dataclasses
 import json
 import math
 import statistics
+import tempfile
 import time
 
 import jax
@@ -15,6 +16,7 @@ import jmp
 import numpy as np
 from haliax.partitioning import set_mesh
 from jax.sharding import NamedSharding, PartitionSpec
+from levanter.checkpoint import load_checkpoint, save_checkpoint
 from levanter.data.text.examples import GrugLmExample
 from levanter.grug.sharding import compact_grug_mesh
 
@@ -25,7 +27,7 @@ TOKENS = 1_048_576
 GPUS = 4
 LENGTHS = (4096, 16384, 65536, 262144)
 HORIZONS = {"s7n": 39210, "aug": 37890, "s7n1280": 20023, "aug1280": 67576}
-STEPS = {"pilot": 37, "a": 128, "b": 128}
+STEPS = {"pilot": 37, "a": 128, "b": 128, "ep2": 37, "ep4": 37}
 WARMUP = 5
 
 
@@ -51,6 +53,24 @@ def emit(kind: str, **values):
     print("BELAY199 " + json.dumps(dict(event=kind, **values), allow_nan=False), flush=True)
 
 
+def roundtrip(leaves, mesh, step: int):
+    """Measure synchronous local I/O and verify every restored shard before resuming."""
+    with tempfile.TemporaryDirectory(prefix="belay199-") as path:
+        start = time.perf_counter()
+        save_checkpoint(leaves, step, path)
+        saved = time.perf_counter()
+        restored = jax.block_until_ready(load_checkpoint(leaves, path, mesh=mesh))
+        loaded = time.perf_counter()
+        for old, new in zip(leaves, restored, strict=True):
+            if old.dtype != new.dtype or old.shape != new.shape or old.sharding != new.sharding:
+                raise ValueError("Restored array metadata changed")
+            for a, b in zip(old.addressable_shards, new.addressable_shards, strict=True):
+                if a.index != b.index or not np.array_equal(a.data, b.data):
+                    raise ValueError("Restored state differs from saved state")
+    emit("roundtrip", step=step, save=saved - start, load=loaded - saved, verify_cleanup=time.perf_counter() - loaded)
+    return restored
+
+
 def benchmark(recipe: str, length: int, split: str):
     model, settings = configuration(recipe, length)
     train._apply_runtime_defaults(
@@ -63,9 +83,10 @@ def benchmark(recipe: str, length: int, split: str):
     devices = jax.local_devices()
     if len(devices) != GPUS or jax.process_count() != 1 or any("GB200" not in dev.device_kind for dev in devices):
         raise ValueError(f"Expected a single 4 x GB200 task, got {devices}")
-    seed = {"pilot": 101, "a": 102, "b": 103}[split]
+    seed = {"pilot": 101, "a": 102, "b": 103, "ep2": 101, "ep4": 101}[split]
     emit("start", recipe=recipe, length=length, split=split, seed=seed, gpus=GPUS, tokens=TOKENS, jax=jax.__version__)
-    mesh = compact_grug_mesh(expert_axis_size=GPUS, replica_axis_size=1)
+    experts = 2 if split == "ep2" else GPUS
+    mesh = compact_grug_mesh(expert_axis_size=experts, replica_axis_size=1)
     with set_mesh(mesh):
         optimizer = settings.build(HORIZONS[recipe])
         policy = jmp.Policy(param_dtype=jnp.float32, compute_dtype=jnp.bfloat16, output_dtype=jnp.float32)
@@ -93,6 +114,8 @@ def benchmark(recipe: str, length: int, split: str):
         emit("ready", forward=forward)
         times = []
         for index in range(STEPS[split]):
+            if index == 18 and split in ("ep2", "ep4"):
+                leaves = roundtrip(leaves, mesh, index)
             start = time.perf_counter()
             leaves, metrics, _ = jax.block_until_ready(update(leaves, batches[index % len(batches)]))
             elapsed = time.perf_counter() - start

@@ -7,7 +7,11 @@ length=$2
 split=$3
 case "$recipe" in aug|s7n) width=1024;; aug1280|s7n1280) width=1280;; *) exit 2;; esac
 case "$length" in 4096|16384|65536|262144) ;; *) exit 2;; esac
-case "$split" in pilot|a|b) ;; *) exit 2;; esac
+case "$split" in
+    pilot|a|b) ;;
+    ep2|ep4) [[ "$length" == 65536 && "$width" == 1024 ]] || exit 2;;
+    *) exit 2;;
+esac
 name="bc199-${recipe}-${length}-${split}-2"
 exec uv run --project "$MARIN_CLI" --no-sync iris --config "$MARIN_CLI/lib/iris/config/marin.yaml" job run \
     --no-wait --priority batch --target-cluster cw-us-east-08a --job-name "$name" \
