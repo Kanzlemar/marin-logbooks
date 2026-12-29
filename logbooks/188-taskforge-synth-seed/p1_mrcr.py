@@ -98,6 +98,7 @@ def records(rows, tokenizer):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed-manifest", type=StoragePath, required=True)
+    parser.add_argument("--output", type=StoragePath, default=REPAIR_OUTPUT)
     args = parser.parse_args()
     tokenizer = AutoTokenizer.from_pretrained(TOKENIZER)
     admit(
@@ -106,7 +107,7 @@ def main():
         "Use the exact supplied prior turns and the supplied final request. Use Verifyit exact equality for the "
         "target passage, which must be the authored oracle reply. Boundary whitespace may be trimmed. A different "
         "needle, a guessed summary, and a prefix or sentence template without the passage must score zero.",
-        output=REPAIR_OUTPUT,
+        output=args.output,
     )
 
 

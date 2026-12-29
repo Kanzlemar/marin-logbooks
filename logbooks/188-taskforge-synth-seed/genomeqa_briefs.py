@@ -29,6 +29,7 @@ def records(rows):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed-manifest", type=StoragePath, required=True)
+    parser.add_argument("--output", type=StoragePath, default=REPAIR_OUTPUT)
     args = parser.parse_args()
     admit(
         "genomeqa",
@@ -39,7 +40,7 @@ def main():
         "Execute an independent calculation to obtain the key. Use near-miss options that reflect realistic "
         "mistakes on both sides of a numeric key where appropriate, and honor the recorded option position. "
         "Do not provide any instruction to engineer a sequence.",
-        output=REPAIR_OUTPUT,
+        output=args.output,
     )
 
 
