@@ -36,8 +36,7 @@ from typing import Any
 
 import numpy as np
 import rigging.filesystem.factory as fs_factory
-from levanter.store.cache import CacheLedger
-from levanter.store.tree_store import TreeStore
+from levanter.store.cache import CacheLedger, TreeCache
 from rigging.filesystem.s3_compat import configure_coreweave_s3
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -205,7 +204,7 @@ def scan_cache(
     if has_asst_mask:
         exemplar["assistant_masks"] = np.zeros((0,), dtype=np.int32)
 
-    store = TreeStore.open(exemplar, cache_dir, mode="r", cache_metadata=True)
+    cache = TreeCache.load_from_ledger(cache_dir, exemplar, ledger)
     if total_rows <= max_docs:
         indices = list(range(total_rows))
     else:
@@ -216,7 +215,7 @@ def scan_cache(
     docs: list[tuple[np.ndarray, np.ndarray | None]] = []
     chunk = 128
     for i in range(0, len(indices), chunk):
-        batch = store.get_batch(indices[i : i + chunk])
+        batch = cache.get_batch_sync(indices[i : i + chunk])
         for row in batch:
             ids = np.asarray(row["input_ids"], dtype=np.int64)
             mask = np.asarray(row["assistant_masks"], dtype=np.int32) if has_asst_mask else None
