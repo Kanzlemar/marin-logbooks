@@ -44,3 +44,11 @@ Hold out D1280 for transfer, then test SFT packing, serving prefill/decode and m
 Both 4K jobs at e3cd118ef272a0e3da2e65fc9322a740a7b62d18 (bc199-aug-4096-pilot-1 and bc199-s7n-4096-pilot-1) failed during imports. Restricting installation to marin-core omitted dupekit, which the original ladder launcher imports through the dataset configuration. Both stopped before the first update. The two 39.02-second task attempts consumed 0.087 GB200-hours combined. Exclude them from successful launch calibration and retain them in total experiment cost.
 
 Use the standard workspace GPU install. A frozen dependency dry run includes marin-dupekit and marin-dupekit-native. The corrected jobs carry suffix 2. Hardware, workload, batch priority and time limits are unchanged.
+
+### 2026-12-29 05:50 UTC — Prepare independent scoring
+
+Run the two SQL files with `uv run finelog query marin-cw --format jsonl` using stdin. The queries select this study’s task attempts and benchmark markers in the original 48-hour collection window. Extend both time bounds together if the queue delay requires it. The attempts table records state changes. Only terminal records count for pricing. Confirm final status against the parent Iris controller.
+
+Run `uv run python -m logbooks.199-belay-calibration.score pilot attempts.jsonl logs.jsonl frozen` from the research root. This checks the pilot steps and writes a new forecast and the CLI pilot input. Keep immutable copies before inspecting holdouts. Run the same command with `a` and `b` in place of `pilot` to compare each start with the forecast. The calculator accepts `--context-pilots frozen/pilots.json`. Its default schedule differs from the 128-step timing validation.
+
+An eight-cell arithmetic check using synthetic times and a known 100-second intercept recovered all eight costs. Six extension cells feed the calculator. The two 4K controls only set the reference rates.
