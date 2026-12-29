@@ -11,7 +11,7 @@ from random import Random
 from chat_proposals import chat_proposal
 from decon_variants import retrieval, scan
 from families import CHAT_FAMILIES
-from p1_quality import AUTHORING_CHECKS
+from p1_quality import AUTHORING_CHECKS, WITHIN_FAMILY_FAMILIES
 from p1_seeds import ROOT
 from rigging.filesystem.storage_path import StoragePath
 from taskforge.model.content_hash import digest
@@ -77,6 +77,8 @@ def render_proposals(name, records, instruction, *, output: StoragePath) -> tupl
             sample.update(seed_id=record["seed_id"], seed_qualification=record["seed_qualification"])
         if template := record.get("template_key"):
             sample["template_key"] = template
+        if tier := record.get("source_tier"):
+            sample["source_tier"] = tier
         samples.append(sample)
         seeds.append({"id": header.id, "family": name, "repair": False, "repository": None, "text": record["screen"]})
     (root / "seed-screen-input.json").write_text(json.dumps(seeds))
@@ -95,14 +97,40 @@ def seal_proposals(name: str, root: StoragePath, samples: list[dict], seeds: lis
         selected.append(row)
         if template:
             templates[template] += 1
-        if len(selected) == TARGET:
+        if len(selected) == TARGET and name not in WITHIN_FAMILY_FAMILIES:
             break
-    print("P1_SPECIALIZED_ADMISSION", name, len(selected), "flags", len(flags), flush=True)
-    if len(selected) != TARGET:
+    primary, reserve = selected[:TARGET], selected[TARGET:]
+    print("P1_SPECIALIZED_ADMISSION", name, len(primary), "flags", len(flags), "reserve", len(reserve), flush=True)
+    if len(primary) != TARGET:
         raise ValueError(f"{name} has {len(selected)} clean inputs; need {TARGET}")
     (root / "sample.json").write_text(
-        json.dumps({"sample": selected, "template_cap": TEMPLATE_CAP, "template_counts": templates})
+        json.dumps(
+            {
+                "sample": primary,
+                "reserve": reserve,
+                "template_cap": TEMPLATE_CAP,
+                "template_counts": templates,
+                "source_tier_counts": Counter(row["source_tier"] for row in primary if "source_tier" in row),
+                "reserve_source_tier_counts": Counter(row["source_tier"] for row in reserve if "source_tier" in row),
+            }
+        )
     )
+
+
+def reuse_screen(previous: StoragePath, seeds: list[dict]) -> set[str]:
+    """Reuse a writer scan only for exact tested texts from the same family."""
+    prior = json.loads((previous / "seed-screen-input.json").read_text())
+    receipt = json.loads((previous / "seed-decon-encoder-cpu.json").read_text())
+    flagged = set(receipt["flagged_seed_ids"])
+    if flagged - {row["id"] for row in prior} or sum(
+        value["submitted"] for value in receipt["families"].values()
+    ) != len(prior):
+        raise ValueError("The prior writer screen does not cover its recorded inputs")
+    screened = {(row["family"], row["text"]) for row in prior}
+    blocked = {(row["family"], row["text"]) for row in prior if row["id"] in flagged}
+    if any((row["family"], row["text"]) not in screened for row in seeds):
+        raise ValueError("A replacement manifest changed the writer screen input")
+    return {row["id"] for row in seeds if (row["family"], row["text"]) in blocked}
 
 
 def admit(
@@ -113,10 +141,16 @@ def admit(
     output: StoragePath = OUTPUT,
     refs: StoragePath = REFERENCES,
     screened: frozenset[str] | None = None,
+    screened_writer: StoragePath | None = None,
 ) -> None:
     samples, seeds = render_proposals(name, records, instruction, output=output)
     root = output / name
-    if screened is None:
+    if screened_writer is not None:
+        if screened is not None:
+            raise ValueError("Choose one writer screening receipt")
+        flags = reuse_screen(screened_writer, seeds)
+        print("P1_SPECIALIZED_REUSED_WRITER_SCREEN", name, len(seeds), len(flags), flush=True)
+    elif screened is None:
         flags = set(scan(str(root), str(refs), device="cpu")["flagged_seed_ids"])
         retrieval(str(root), str(refs))
     else:

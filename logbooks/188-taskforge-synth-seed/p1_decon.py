@@ -65,6 +65,18 @@ def windows(task, reference):
     return max(fragments, key=lambda part: len(set(re.findall(r"\b\w{4,}\b", part.lower())) & words), default="")
 
 
+def combine_indices(indices: list[StoragePath], destination: StoragePath) -> None:
+    """Assemble accepted candidates from the initial wave and its qualified refills."""
+    rows = [row for index in indices for row in read(index)]
+    workpieces = {row["workpiece"] for row in rows}
+    proposals = {row["proposal"] for row in rows}
+    if not rows or len(workpieces) != len(rows) or len(proposals) != len(rows):
+        raise ValueError("A combined screen needs distinct workpieces and proposal inputs")
+    if destination.exists() and read(destination) != rows:
+        raise ValueError("A combined screening index is immutable")
+    write(destination, rows)
+
+
 def prepare(index_path, output, references):
     index = read(index_path)
     if not index:
@@ -344,16 +356,21 @@ def main():
     parser.add_argument("stage", choices=("prepare", "l1", "merge-l1", "judge"))
     parser.add_argument("--runs", required=True)
     parser.add_argument("--references")
+    parser.add_argument("--accepted-index", type=StoragePath, action="append", default=[])
     parser.add_argument("--ready", action="store_true", help="Screen an early snapshot of completed families")
     parser.add_argument("--ready-batch", type=int, default=1, help="Output batch number for an early snapshot")
     parser.add_argument("--shards", type=int, help="Replica count of the L1 job when merging shard receipts")
     parser.add_argument("--reuse-l1-from", type=StoragePath, help="Earlier L1 output for identical accepted inputs")
-    parser.add_argument("--reuse-pair-receipts", type=StoragePath, help="Reuse L2 results for matching comparison identities")
+    parser.add_argument(
+        "--reuse-pair-receipts", type=StoragePath, help="Reuse L2 results for matching comparison identities"
+    )
     args = parser.parse_args()
     if args.ready_batch < 1 or (args.ready_batch != 1 and not args.ready):
         parser.error("A numbered early batch requires --ready and a positive batch number")
     if args.reuse_l1_from is not None and args.stage not in ("l1", "merge-l1"):
         parser.error("L1 reuse applies only to scoring and merging")
+    if args.accepted_index and (args.stage != "prepare" or args.ready):
+        parser.error("External indices are available only for final screen preparation")
     runs = StoragePath(args.runs)
     pre_release = runs / "pre-release"
     output = pre_release / ("decon-ready" if args.ready else "decon")
@@ -367,6 +384,8 @@ def main():
         parser.error("--references is required for preparation and lexical screening")
     elif args.stage == "prepare":
         index = pre_release / ("accepted-ready-index.json" if args.ready else "accepted-index.json")
+        if args.accepted_index:
+            combine_indices(args.accepted_index, index)
         prepare(index, output, StoragePath(args.references))
     elif args.stage == "l1":
         score_l1(output, args.references, args.reuse_l1_from)

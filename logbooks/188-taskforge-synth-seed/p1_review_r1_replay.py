@@ -1,40 +1,196 @@
 # Copyright The Marin Authors
 # SPDX-License-Identifier: Apache-2.0
 
-"""Re-export all V3 math controls with shared grading contracts and replay them."""
+"""Migrate private V3 workpieces to shared VerifyIt grading and replay their controls."""
 
 import argparse
+import ast
 import asyncio
+import json
 import os
 from collections import Counter, defaultdict
+from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from families import ADVERSARY_BYPASS_FAMILIES
-from p0_driver import drive
+from p0_driver import drive, setup_pi
 from p1_decon import read, write
-from p1_quality import quality_profile
+from p1_quality import VERIFYIT_MODES, quality_profile
 from rigging.filesystem.storage_path import StoragePath
 from taskcompendium.grader import verifyit_package
-from taskcompendium.models import TextMessage, judge_spec
+from taskcompendium.models import NoGrader, TaskSpec, TextMessage, VerifyitGrader, judge_spec, verifyit_spec
+from taskcompendium.runtime.resources import inline_resource, resource_bytes
 from taskforge.driver import CONTROLS_SUFFIX, TASK_SUFFIX
-from taskforge.model.controls import CONTROLS
-from taskforge.model.workpiece import WORKPIECE
-from taskforge.stages.quality import canonical_reply, visible_checks, visible_text
+from taskforge.model.controls import CONTROLS, ControlKind
+from taskforge.model.workpiece import WORKPIECE, Submission
+from taskforge.stages.quality import canonical_reply, reply_fields, visible_checks, visible_text
 from taskforge.stages.quality_contract import canonical_proof_spec, grader_contract_findings, uses_script
 from taskforge.stages.quality_replay import scalar_reply
-from verifyit.spec import MathSpec
+from verifyit.candidate import grade_candidate
+from verifyit.spec import JudgeSpec, MathSpec
 
 MATH = ("imo-answerbench", "imo-proofbench")
+AGENTIC = frozenset({"tb2", "ot-tblite"})
+REPLAY_FAMILIES = AGENTIC | {*MATH, "physics-verified", "ifbench", "livecodebench", "frontierscience-olympiad"}
 
 
-def prepare(key: StoragePath, output: StoragePath) -> dict:
+def inventory(key: StoragePath, output: StoragePath) -> None:
+    """Record the V3 grader modes and the interfaces legacy graders depend on."""
+    modes = defaultdict(Counter)
+    legacy = defaultdict(list)
+    for identifier, row in sorted(read(key).items()):
+        piece = WORKPIECE.validate_json(StoragePath(row["workpiece"]).read_bytes())
+        if piece.submission is None or piece.submission.digest != row["final_digest"]:
+            raise ValueError("The V3 validation index changed")
+        task = piece.submission.task
+        mode = task.grader.mode if isinstance(task.grader, VerifyitGrader) else task.grader.kind
+        modes[row["family"]][mode] += 1
+        if not uses_script(task):
+            continue
+        resources = {}
+        for resource in task.resources.verifier:
+            kinds = []
+            if resource.path.endswith(".py"):
+                try:
+                    tree = ast.parse(resource_bytes(resource))
+                except SyntaxError:
+                    kinds.append("unparsed")
+                else:
+                    kinds.extend(sorted({node.name for node in ast.walk(tree) if isinstance(node, ast.FunctionDef)}))
+            resources[resource.path] = kinds
+        legacy[row["family"]].append(
+            {
+                "id": identifier,
+                "grader_placement": task.grader.placement.kind if task.grader.placement is not None else "host",
+                "worker_image": task.environment_requirements.docker_image,
+                "verifier_files": resources,
+                "reference_available": bool(canonical_reply(task)),
+            }
+        )
+    write(output / "v3-grader-inventory.json", {"modes": modes, "legacy": legacy})
+    print("P1_V3_VERIFYIT_INVENTORY", json.dumps(modes, sort_keys=True), flush=True)
+    for family in sorted(set(legacy) - {*MATH, "physics-verified"}):
+        print("P1_V3_LEGACY_INTERFACE", family, json.dumps(legacy[family], sort_keys=True), flush=True)
+
+
+def solver_question(task: TaskSpec) -> str:
+    return "\n".join(
+        event.content for event in task.context.events if isinstance(event, TextMessage) and event.role == "user"
+    )
+
+
+def private_reference(submission: Submission) -> str:
+    return canonical_reply(submission.task) or next(
+        (control.candidate.reply for control in submission.controls if control.kind is ControlKind.POSITIVE), ""
+    )
+
+
+def migrate(submission: Submission, family: str) -> tuple[TaskSpec, str]:
+    task = submission.task
+    reference = private_reference(submission)
+    question = solver_question(task)
+    grader = task.grader
+    profile = quality_profile(family)
+    if family == "imo-proofbench" and reference:
+        old_judge = judge_spec(grader)
+        spec = canonical_proof_spec(question, reference, old_judge.criteria if old_judge is not None else ())
+        grader = verifyit_package(spec).grader
+    elif isinstance(grader, VerifyitGrader) and isinstance(spec := verifyit_spec(grader), MathSpec):
+        grader = verifyit_package(replace(spec, reject_conflicting_boxes=True), placement=grader.placement).grader
+    elif not grader_contract_findings(task, profile, verifyit_modes=VERIFYIT_MODES[family]):
+        return task, "retained"
+    elif family == "imo-answerbench" and reference:
+        scalar = scalar_reply(reference)
+        spec = (
+            MathSpec(scalar, reject_conflicting_boxes=True)
+            if scalar
+            else JudgeSpec(question=question, references=(reference,), exact_gate=False)
+        )
+        grader = verifyit_package(spec).grader
+    elif family == "physics-verified" and reference:
+        fields = reply_fields(reference)
+        if fields:
+            criteria = tuple(
+                f"The submitted field {name!r} must give this value or a physically equivalent justified result: "
+                f"{json.dumps(value, ensure_ascii=False)}. Alternatives, opposite claims, omitted values and "
+                "repetition of terms without the stated conclusion receive no credit for this field."
+                for name, value in fields.items()
+            )
+            spec = JudgeSpec(question=question, rubric="checklist", criteria=criteria, exact_gate=False)
+        elif scalar := scalar_reply(reference):
+            spec = MathSpec(scalar, reject_conflicting_boxes=True)
+        else:
+            spec = JudgeSpec(question=question, references=(reference,), exact_gate=False)
+        grader = verifyit_package(spec).grader
+    else:
+        grader = NoGrader(
+            reason="The legacy verifier was retired. Rebuild grading from the preserved objective and controls.",
+            contract={"verifyit_modes": list(VERIFYIT_MODES[family])},
+        )
+
+    oracle = task.resources.oracle
+    if reference and not canonical_reply(task):
+        oracle = (*oracle, inline_resource("solution/answer.txt", reference.encode()))
+    resources = task.resources.model_copy(update={"verifier": (), "oracle": oracle})
+    task = task.model_copy(update={"grader": grader, "resources": resources})
+    return TaskSpec.model_validate_json(task.model_dump_json()), (
+        "author_repair" if isinstance(grader, NoGrader) else "migrated"
+    )
+
+
+def probe_math(key: StoragePath, output: StoragePath) -> None:
+    """Compare VerifyIt's former and strict contracts on the frozen V3 math tasks."""
+    outcomes = defaultdict(Counter)
+    cases = 0
+    for row in read(key).values():
+        piece = WORKPIECE.validate_json(StoragePath(row["workpiece"]).read_bytes())
+        submission = piece.submission
+        if submission is None or submission.digest != row["final_digest"]:
+            raise ValueError("The V3 validation index changed")
+        task = submission.task
+        old_spec = verifyit_spec(task.grader) if isinstance(task.grader, VerifyitGrader) else None
+        if not isinstance(old_spec, MathSpec) and not (row["family"] == "imo-answerbench" and uses_script(task)):
+            continue
+        updated, _ = migrate(submission, row["family"])
+        spec = verifyit_spec(updated.grader) if isinstance(updated.grader, VerifyitGrader) else None
+        if not isinstance(spec, MathSpec):
+            outcomes[f'{row["family"]}/migration']["judge_fallback"] += 1
+            continue
+        cases += 1
+        correct = rf"\boxed{{{spec.expected}}}"
+        wrong = next(
+            rf"\boxed{{{value}}}"
+            for value in ("0", "1", "-1")
+            if grade_candidate(spec, rf"\boxed{{{value}}}", {}).reward == 0.0
+        )
+        group = "original" if isinstance(old_spec, MathSpec) else "migrated"
+        probes = {
+            "correct": correct,
+            "wrong_first": f"Either {wrong} or {correct}.",
+            "wrong_last": f"Either {correct} or {wrong}.",
+        }
+        for name, reply in probes.items():
+            fresh = grade_candidate(spec, reply, {})
+            if fresh.status != "scored" or fresh.reward != float(name == "correct"):
+                raise ValueError(f"Strict VerifyIt math disagrees with the expected {name} probe")
+            outcomes[f'{row["family"]}/{group}/strict'][name] += int(fresh.reward != 0)
+            if isinstance(old_spec, MathSpec):
+                old = grade_candidate(old_spec, reply, {})
+                outcomes[f'{row["family"]}/{group}/baseline'][name] += int(old.reward != 0)
+        outcomes[f'{row["family"]}/{group}/strict']["count"] += 1
+    write(output / "v3-strict-math-probes.json", {"cases": cases, "outcomes": outcomes})
+    print("P1_V3_STRICT_MATH_PROBES", cases, json.dumps(outcomes, sort_keys=True), flush=True)
+
+
+def prepare(key: StoragePath, output: StoragePath, families: frozenset[str], phase: str) -> dict:
     cohorts = defaultdict(list)
     counts = Counter()
     baseline = defaultdict(Counter)
+    sources = {}
     for identifier, row in sorted(read(key).items()):
         family = row["family"]
-        if family not in {*MATH, "physics-verified"}:
+        if family not in families:
             continue
         piece = WORKPIECE.validate_json(StoragePath(row["workpiece"]).read_bytes())
         submission = piece.submission
@@ -50,36 +206,30 @@ def prepare(key: StoragePath, output: StoragePath) -> dict:
         baseline[family].update(
             finding.rule for finding in grader_contract_findings(task, profile, enforce_scripts=True)
         )
-        if family not in MATH:
-            continue
-        reference = canonical_reply(task)
-        grader = task.grader
-        if family == "imo-proofbench":
-            old_judge = judge_spec(task.grader)
-            question = "\n".join(
-                event.content for event in task.context.events if isinstance(event, TextMessage) and event.role == "user"
-            )
-            if old_judge is not None and reference:
-                package = canonical_proof_spec(question, reference, old_judge.criteria)
-                grader = verifyit_package(package).grader
-        elif uses_script(task) and reference and (scalar := scalar_reply(reference)):
-            grader = verifyit_package(MathSpec(scalar)).grader
-        task = task.model_copy(update={"grader": grader})
+        task, state = migrate(submission, family)
         source = output / "replay-inputs" / family
         task_path = source / (identifier + TASK_SUFFIX)
         task_path.write_text(task.model_dump_json())
         (source / (identifier + CONTROLS_SUFFIX)).write_bytes(CONTROLS.dump_json(submission.controls))
-        cohorts[family, row["author_role"], None].append(str(task_path))
-        counts[family, "updated" if grader != submission.task.grader else "retained"] += 1
+        image = task.environment_requirements.docker_image if phase == "agentic" else None
+        if phase == "agentic" and image is None:
+            raise ValueError("A workspace-state replay requires the existing pinned task image")
+        cohorts[family, row["author_role"], image].append(str(task_path))
+        counts[family, state] += 1
+        sources[str(task_path)] = {
+            "workpiece": row["workpiece"],
+            "final_digest": row["final_digest"],
+            "original_mode": submission.task.grader.kind,
+        }
 
-    if sum(count for (family, _), count in counts.items() if family == "imo-proofbench") != 46:
-        raise ValueError("The re-export must cover all 46 V3 proof tasks")
+    if not cohorts:
+        raise ValueError("The verified V3 index has no tasks for this migration")
     receipt = {
         "static_findings_by_family": baseline,
         "graders_by_family": {f"{family}/{state}": n for (family, state), n in counts.items()},
     }
-    write(output / "reexport-receipt.json", receipt)
-    print("P1_R1_BASELINE", receipt, flush=True)
+    write(output / "reexport-receipt.json", {**receipt, "sources": sources})
+    print("P1_R1_VERIFYIT_MIGRATION", receipt, flush=True)
     return cohorts
 
 
@@ -89,25 +239,42 @@ def main() -> None:
     parser.add_argument("key", type=StoragePath)
     parser.add_argument("output", type=StoragePath)
     parser.add_argument("--prepare-only", action="store_true")
+    parser.add_argument("--inventory", action="store_true")
+    parser.add_argument("--probe-math", action="store_true")
+    parser.add_argument("--phase", choices=("chat", "agentic"), default="chat")
+    parser.add_argument("--families", choices=sorted(REPLAY_FAMILIES), nargs="+")
+    parser.add_argument("--wave", default="r1-verifyit-replay-v1")
     args = parser.parse_args()
-    cohorts = prepare(args.key, args.output)
+    if args.probe_math:
+        probe_math(args.key, args.output)
+        return
+    if args.inventory:
+        inventory(args.key, args.output)
+        return
+    allowed = AGENTIC if args.phase == "agentic" else REPLAY_FAMILIES - AGENTIC
+    families = frozenset(args.families) if args.families else allowed
+    if not families <= allowed:
+        parser.error("Selected families must be in the requested phase")
+    cohorts = prepare(args.key, args.output, families, args.phase)
     if args.prepare_only:
         return
     os.environ["GLM_RELAY_JOB"] = "/serve/teacher-deepseek-west-188"
     with TemporaryDirectory(prefix="taskforge-188-review-r1-") as directory:
+        if args.phase == "agentic":
+            setup_pi(Path(directory))
         asyncio.run(
             drive(
                 args.root,
                 args.output,
                 cohorts,
                 Path(directory),
-                "chat",
+                args.phase,
                 False,
                 False,
                 None,
                 False,
                 stage="p1",
-                wave="r1-math-replay-v1",
+                wave=args.wave,
                 chat_concurrency=2,
                 adversary_bypass_families=ADVERSARY_BYPASS_FAMILIES,
                 quality_checks=True,

@@ -26,6 +26,47 @@ AUTHORING_CHECKS = (
 )
 
 
+VERIFYIT_MODES = {
+    "tb2": ("pytest",),
+    "ot-tblite": ("pytest",),
+    "ds-1000": ("pytest",),
+    "swebench-multilingual": ("pytest", "gotest", "junit"),
+    "swebench-pro-hard": ("pytest", "gotest", "junit"),
+    "swebench-science": ("pytest",),
+    "gpqa-diamond": ("mcq",),
+    "arc-agi-2": ("structured_exact",),
+    "simpleqa-verified": ("judge",),
+    "facts-grounding-v2": ("judge",),
+    "imo-answerbench": ("math", "judge"),
+    "imo-proofbench": ("judge",),
+    "genomeqa": ("mcq",),
+    "physics-verified": ("judge", "math", "numeric"),
+    "pdbthink": ("numeric",),
+    "frontierscience-olympiad": ("math", "numeric", "judge"),
+    "frontierscience-research": ("judge",),
+    "ifbench": ("ifeval",),
+    "livecodebench": ("stdio",),
+    "mrcr": ("exact",),
+    "longbench-v2": ("mcq",),
+    "multichallenge": ("judge",),
+    "supergpqa-2500": ("mcq",),
+}
+
+
+def verifier_instructions(family: str) -> str:
+    allowed = VERIFYIT_MODES[family]
+    modes = ", ".join(allowed)
+    instructions = (
+        f"Use a grader with kind verifyit and one of these registered modes: {modes}. "
+        "Supply its parameters, expected answer or private reference, and placement if required. "
+        "Never write a grader script, custom scoring hook, or direct judge call. For native test modes, "
+        "use an existing pinned test suite. Keep tests, grading criteria and reference answers private."
+    )
+    if "math" in allowed:
+        instructions += " For math, set reject_conflicting_boxes to true in the verifier parameters."
+    return instructions
+
+
 def quality_profile(family: str) -> QualityProfile:
     return {
         "imo-answerbench": QualityProfile.CLOSED_FORM,

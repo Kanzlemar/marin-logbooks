@@ -10,12 +10,16 @@ from dataclasses import asdict
 from hashlib import sha256
 
 from p1_decon import CONTROL_COUNT, L1_RECEIPT, read, task_text, write
+from p1_quality import VERIFYIT_MODES, WITHIN_FAMILY_FAMILIES, quality_profile
 from p1_review_bundle import IDENTITY, MAX_BUNDLE_BYTES, SECRET, clip, encoded, review_entry, scrub
 from p1_review_bundle_v2 import FILE_LIMIT, QUOTED_SECRET, resource_maps, resource_text
 from p1_verify_review_bundle import FORBIDDEN_KEYS, nested_keys
 from rigging.filesystem.storage_path import StoragePath
+from taskcompendium.models import VerifyitGrader, verifyit_spec
 from taskforge.model.controls import ControlKind
 from taskforge.model.workpiece import WORKPIECE
+from taskforge.stages.quality_contract import grader_contract_findings
+from verifyit.spec import MODE_DESCRIPTORS, Mode, spec_from_table
 
 RUBRIC_FIELDS = (
     "well_posed",
@@ -98,6 +102,16 @@ def verify_presentation(rows: list[dict]) -> None:
                     raise ValueError("A scrubbed Python verifier is not compilable") from error
 
 
+def reproducible_verifier(summary: dict, grader: VerifyitGrader) -> None:
+    """Expose exactly the settings the regional reviewer will reconstruct."""
+    summary["checker"] = grader.mode
+    summary["settings"] = grader.parameters
+    if spec_from_table({"mode": summary["checker"], **summary["settings"]}) != verifyit_spec(grader):
+        raise ValueError("The blinded verifier settings do not rebuild the task's declared grading contract")
+    if grader.mode == Mode.JUDGE and "judge_spec" not in summary:
+        raise ValueError("A packet judge requires its VerifyIt judge rubric")
+
+
 def selections(p1: StoragePath, additional: list[StoragePath], replacement_families: frozenset[str]):
     physics = p1 / "physics-repair-v1/pre-release"
     physics_rows = [
@@ -127,17 +141,17 @@ def selections(p1: StoragePath, additional: list[StoragePath], replacement_famil
     covered = set()
     for prefix in additional:
         rows = read(prefix / "accepted-index.json")
-        seal = prefix / "within-family-receipt.json"
-        if seal.exists():
+        if any(row["family"] in WITHIN_FAMILY_FAMILIES for row in rows):
+            seal = prefix / "within-family-receipt.json"
+            if not seal.exists():
+                raise ValueError("Math and Physics candidates require a within-family overlap receipt")
             within = read(seal)
             rows = [
                 row
                 for row in rows
-                if row["family"] not in replacement_families
+                if row["family"] not in WITHIN_FAMILY_FAMILIES
                 or within["retained"].get(row["workpiece"]) == row["final_digest"]
             ]
-        elif any(row["family"] in replacement_families for row in rows):
-            raise ValueError("Replacement families require a within-family overlap receipt")
         covered.update(row["family"] for row in rows)
         selected.append((prefix, rows, "additional", len(rows)))
     if replacement_families - covered:
@@ -191,10 +205,26 @@ def render(args):
             used_workpieces.add(path)
             piece = WORKPIECE.validate_json(StoragePath(path).read_bytes())
             controls, reference = checked_controls(piece, entry)
+            family = entry["family"]
+            if args.version >= 4 and (
+                findings := grader_contract_findings(
+                    piece.submission.task, quality_profile(family), verifyit_modes=VERIFYIT_MODES[family]
+                )
+            ):
+                raise ValueError(f"Packet contains an invalid VerifyIt contract in {family}: {findings}")
             if seeds[path]["family"] != entry["family"] or seeds[path]["text"] != task_text(piece.submission.task):
                 raise ValueError("Holdout evidence is for a different task version")
             blinded_id = sha256(encoded(["p1-repair-review", path, entry["final_digest"]])).hexdigest()[:16]
             row, cut = review_entry(blinded_id, entry, args.pins)
+            if args.version >= 4:
+                grader = piece.submission.task.grader
+                if (
+                    not isinstance(grader, VerifyitGrader)
+                    or grader.mode not in MODE_DESCRIPTORS
+                    or grader.mode == Mode.SCRIPT
+                ):
+                    raise ValueError("The packet requires a registered VerifyIt grader")
+                reproducible_verifier(row["grader_summary"], grader)
             files = resource_maps(piece, row, entry, args.pins)
             for field, values in files.items():
                 row[field] = {

@@ -31,7 +31,7 @@ def write_adversary_policy(root):
     (root / "p1/adversary-policy-v1.json").write_text(json.dumps(receipt, indent=2, sort_keys=True))
 
 
-def groups(root, phase, families, *, qualified_proposals=None, count=COUNT):
+def groups(root, phase, families, *, qualified_proposals=None, count=COUNT, offset=0):
     cohorts = defaultdict(list)
     quality_policies = []
     for family in families:
@@ -50,30 +50,26 @@ def groups(root, phase, families, *, qualified_proposals=None, count=COUNT):
         path = next((sample / "sample.json" for sample in samples if (sample / "sample.json").exists()), None)
         if path is None:
             raise ValueError(f"No admitted P1 manifest for {family}")
-        rows = json.loads(path.read_text())["sample"]
-        if len(rows) < count or len({row["proposal"] for row in rows}) != len(rows):
-            raise ValueError(f"P1 {family} needs {count} distinct admitted proposals, got {len(rows)}")
+        selection = json.loads(path.read_text())
+        primary = selection["sample"]
+        admitted = primary + selection.get("reserve", [])
+        rows = primary[:count] if not offset else admitted[offset : offset + count]
+        if len(rows) < count or len({row["proposal"] for row in admitted}) != len(admitted):
+            raise ValueError(f"P1 {family} needs {count} distinct admitted proposals at offset {offset}")
         if qualified_proposals is not None and (
-            any(not row.get("seed_qualification") or not row.get("seed_id") for row in rows)
-            or len({row["seed_id"] for row in rows}) != len(rows)
+            any(not row.get("seed_qualification") or not row.get("seed_id") for row in admitted)
+            or len({row["seed_id"] for row in admitted}) != len(admitted)
         ):
             raise ValueError(f"P1 {family} repair inputs must identify distinct qualified seeds")
         if qualified_proposals is not None:
-            quality_policies.append(family_quality_inputs(family, rows[:count]))
-        for rank, row in enumerate(rows[:count]):
+            quality_policies.append(family_quality_inputs(family, rows))
+        for rank, row in enumerate(rows, offset):
             image = None
             if phase == "agentic":
                 resource = StoragePath(row["proposal"].removesuffix(".proposal.json") + ".resources") / "seed/env.json"
                 image = json.loads(resource.read_text())["docker_image"]
             role = "deepseek" if rank % 2 == 0 else "mistral"
-            cohort_family = (
-                family
-                if qualified_proposals is not None
-                or phase == "agentic"
-                or family in ADVERSARY_BYPASS_FAMILIES | {"gpqa-diamond", "longbench-v2"}
-                else "chat"
-            )
-            cohorts[cohort_family, role, image].append(row["proposal"])
+            cohorts[family, role, image].append(row["proposal"])
     return cohorts, tuple(quality_policies)
 
 
@@ -87,6 +83,7 @@ def main():
     parser.add_argument("--chat-concurrency", type=int, default=12)
     parser.add_argument("--qualified-proposals", type=StoragePath)
     parser.add_argument("--count", type=int, default=COUNT)
+    parser.add_argument("--offset", type=int, default=0, help="Start at this position in the qualified reserve")
     parser.add_argument("--wave", help="Unique label for a subset of the phase families")
     args = parser.parse_args()
     if args.chat_concurrency < 1:
@@ -102,7 +99,16 @@ def main():
         parser.error("A reduced canary count requires a qualified proposal manifest")
     if args.qualified_proposals is not None and not args.wave:
         parser.error("A repair wave needs a distinct --wave name")
-    cohorts, policies = groups(root, args.phase, families, qualified_proposals=args.qualified_proposals, count=args.count)
+    if args.offset and (args.qualified_proposals is None or args.offset < COUNT):
+        parser.error("Refill may only start in a qualified reserve, after the initial 50 tasks")
+    cohorts, policies = groups(
+        root,
+        args.phase,
+        families,
+        qualified_proposals=args.qualified_proposals,
+        count=args.count,
+        offset=args.offset,
+    )
     output = StoragePath(args.output)
     manifest = output / f"quality/{args.wave}/seed-manifest.json" if policies else None
     if manifest is not None:

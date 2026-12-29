@@ -61,6 +61,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--seed-manifest", type=StoragePath, required=True)
     parser.add_argument("--output", type=StoragePath, default=REPAIR_OUTPUT)
+    parser.add_argument("--reuse-writer-screen", type=StoragePath)
     args = parser.parse_args()
     admit(
         "pdbthink",
@@ -70,6 +71,7 @@ def main():
         "state the units in the question and require the final answer to have exactly three decimal places. "
         "Use the same precision in the authored reference and verifier. A list of possible values must earn zero.",
         output=args.output,
+        screened_writer=args.reuse_writer_screen,
     )
 
 

@@ -16,7 +16,7 @@ from tempfile import TemporaryDirectory
 from iris.client.client import iris_ctx
 from iris.cluster.client.job_info import get_job_info
 from iris.resources.state import JobState
-from p1_quality import AUTHORING_CHECKS, DOCUMENT_ONLY, quality_profile
+from p1_quality import AUTHORING_CHECKS, DOCUMENT_ONLY, VERIFYIT_MODES, quality_profile, verifier_instructions
 from pydantic import TypeAdapter
 from rigging.filesystem.storage_path import StoragePath
 from rigging.secrets import get_secret
@@ -253,6 +253,12 @@ async def drive(
             policy["author.user"] = (
                 policy.get("author.user", prompts.prompt("author.user").template) + "\n" + AUTHORING_CHECKS
             )
+        if stage == "p1":
+            policy["quality.verifyit_modes"] = VERIFYIT_MODES[family]
+            templates = load_policy(Path("lib/taskforge/src/taskforge/policy/defaults"))
+            instructions = verifier_instructions(family)
+            for prompt in ("author.user", "author.repair", "author.revision"):
+                policy[prompt] = policy.get(prompt, templates.prompt(prompt).template) + "\n" + instructions
         name = f"{family}-{role}-{index:02d}"
         if wave:
             name = f"{wave}-{name}"

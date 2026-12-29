@@ -104,7 +104,7 @@ def family_quality_inputs(family: str, sample: list[dict]) -> FamilyPolicy:
     return FamilyPolicy(
         family,
         tuple(assignments),
-        dict(categories),
+        {category: categories[category] for category in receipt["category_quotas"]},
         pool,
         {Axis.RULE: 0.25} if family == "arc-agi-2" else {},
         minimum_seed_capacity=minimum_capacity(family),

@@ -1,11 +1,15 @@
 # Copyright The Marin Authors
 # SPDX-License-Identifier: Apache-2.0
 
+import json
+
 import numpy as np
 import pytest
 from p1_audit import too_easy_signal
 from p1_quality import verify_export_entries
+from p1_specialized import seal_proposals
 from p1_within_family import answer_key, comparable_pairs, select
+from rigging.filesystem.storage_path import StoragePath
 
 
 def test_same_208_problem_is_withheld_and_template_refills_are_capped() -> None:
@@ -52,3 +56,20 @@ def test_family_difficulty_alarm_excludes_unmeasured_trials() -> None:
     assert too_easy_signal({"TOO_EASY": 3, "IN_BAND": 2, "UNMEASURED": 8})
     assert not too_easy_signal({"TOO_EASY": 3, "IN_BAND": 2, "TOO_HARD": 1})
     assert not too_easy_signal({"UNMEASURED": 8})
+
+
+def test_refill_uses_screened_reserve_under_the_same_template_cap(tmp_path) -> None:
+    root = StoragePath(tmp_path)
+    ranks = range(60)
+    samples = [
+        {"rank": rank, "template_key": "repeat" if rank in {0, 51, 52} else str(rank), "source_tier": "national"}
+        for rank in ranks
+    ]
+    seeds = [{"id": str(rank)} for rank in ranks]
+
+    seal_proposals("imo-answerbench", root, samples, seeds, {"53"})
+    selection = json.loads((root / "sample.json").read_text())
+    assert [row["rank"] for row in selection["sample"]] == list(range(50))
+    assert [row["rank"] for row in selection["reserve"]] == [50, 51, 54, 55, 56, 57, 58, 59]
+    assert selection["template_counts"]["repeat"] == 2
+    assert selection["reserve_source_tier_counts"] == {"national": 8}

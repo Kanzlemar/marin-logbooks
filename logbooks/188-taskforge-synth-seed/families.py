@@ -193,7 +193,7 @@ CHAT_PROFILES = (
     (
         "ifbench",
         "Write a response obeying machine-checkable constraints.",
-        "ScriptGrader",
+        "VerifyIt ifeval with registered constraints",
         "Run each constraint checker on positive and negative controls.",
         ScoringKind.BINARY,
     ),
@@ -207,7 +207,7 @@ CHAT_PROFILES = (
     (
         "mrcr",
         "Resolve a reference in an original long conversation.",
-        "ScriptGrader",
+        "VerifyIt exact equality with the required prefix",
         "Record the target when generating the transcript.",
         ScoringKind.PARTIAL_CREDIT,
     ),

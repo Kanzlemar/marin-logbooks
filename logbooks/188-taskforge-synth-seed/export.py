@@ -12,7 +12,14 @@ from itertools import batched
 import pyarrow as pa
 import pyarrow.parquet as pq
 from overlap import FIRST_PARTY_LICENSE, repair_license, repair_overlap
-from p1_quality import WITHIN_FAMILY_FAMILIES, choice_findings, prompt_findings, quality_profile, verify_export_entries
+from p1_quality import (
+    VERIFYIT_MODES,
+    WITHIN_FAMILY_FAMILIES,
+    choice_findings,
+    prompt_findings,
+    quality_profile,
+    verify_export_entries,
+)
 from rigging.filesystem.atomic import atomic_rename
 from rigging.filesystem.storage_path import StoragePath
 from taskcompendium.grading import answer_submission
@@ -155,9 +162,12 @@ def record(entry: dict, *, promote_oracle: bool = False) -> dict:
     evidence = [item for item in workpiece.evidence if item.task_digest == submission.digest]
     if not evidence or not evidence[-1].controls or not all(control.met for control in evidence[-1].controls):
         raise ValueError(f"Missing passing control evidence for {workpiece.id}")
-    if entry["family"] in WITHIN_FAMILY_FAMILIES:
-        if findings := grader_contract_findings(submission.task, quality_profile(entry["family"]), enforce_scripts=True):
-            raise ValueError(f"Export contains an invalid grader contract: {findings}")
+    family = entry["family"]
+    if findings := grader_contract_findings(
+        submission.task, quality_profile(family), verifyit_modes=VERIFYIT_MODES[family]
+    ):
+        raise ValueError(f"Export contains an invalid grader contract: {findings}")
+    if family in WITHIN_FAMILY_FAMILIES:
         location = entry.get("within_family_receipt")
         if not location:
             raise ValueError("Export requires a digest-bound within-family screen")
