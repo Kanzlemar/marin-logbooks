@@ -4,7 +4,15 @@
 import pytest
 
 from .release_direct import Assessment
-from .release_distill import balanced, check_terse_coverage, direct_gsm_rows, framed_rows, mode_pair, repeated_span
+from .release_distill import (
+    balanced,
+    check_terse_coverage,
+    direct_gsm_rows,
+    framed_rows,
+    mode_pair,
+    repeated_span,
+    shorter_thinking_rows,
+)
 
 
 def test_quartiles_are_defined_before_filtering_and_keep_scarce_long_questions():
@@ -93,3 +101,28 @@ def test_direct_gsm_changes_only_the_derivation_and_preserves_screened_box():
     )
     assert rows[1:] == [algebra, thinking]
     assert direct["messages"][1]["content"] == "3 * 4 = 12\n" + reply["content"]
+
+
+def test_shortest_verified_work_stays_with_its_question_and_mode():
+    def example(question: str, work: str, answer: int) -> dict:
+        return {
+            "messages": [
+                {"role": "user", "content": question},
+                {"role": "assistant", "reasoning_content": work, "content": rf"\boxed{{{answer}}}"},
+            ]
+        }
+
+    pair = mode_pair(example("Two dozen eggs?", "Two dozen eggs contain two groups of twelve, giving 24 eggs.", 24))
+    assert pair is not None
+    thinking, direct = pair
+    other = dict(thinking, messages=example("Another question", "A different solution.", 24)["messages"])
+    alternatives = [
+        example("Another question", "short", 24),
+        example("Two dozen eggs?", "2*2", 4),
+        example("Two dozen eggs?", "12 + 12 = 24", 24),
+        example("Two dozen eggs?", "Two groups of 12 give 24.", 24),
+    ]
+    rows = shorter_thinking_rows([thinking, other, direct], alternatives, lambda text: list(text.encode()))
+    assert rows[0]["messages"][1]["reasoning_content"] == "12 + 12 = 24"
+    assert rows[1:] == [other, direct]
+    assert thinking["messages"][1]["reasoning_content"].startswith("Two dozen")

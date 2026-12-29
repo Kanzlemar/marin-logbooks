@@ -8,6 +8,7 @@ import json
 import random
 import re
 from collections import Counter
+from collections.abc import Callable, Iterable
 from enum import StrEnum
 from itertools import zip_longest
 from pathlib import Path
@@ -43,6 +44,7 @@ class Arm(StrEnum):
     MODES = "modes"
     MODES_2X = "modes2x"
     GSM_WORK = "gsmwork"
+    SHORT_WORK = "shortwork"
     TERSE_PAIRS = "tersepairs"
     FRAMED = "framed"
 
@@ -237,6 +239,45 @@ def direct_gsm_rows(rows: list[dict], references: dict[str, str]) -> list[dict]:
     return result
 
 
+def shorter_thinking_rows(
+    rows: list[dict], alternatives: Iterable[dict], encode: Callable[[str], list[int]]
+) -> list[dict]:
+    """Shorten only paired reasoning with the same question and exact final box."""
+    direct = {r["messages"][0]["content"] for r in rows if not r["chat_template_kwargs"]["enable_thinking"]}
+    result = rows.copy()
+    positions = {
+        row["messages"][0]["content"]: i
+        for i, row in enumerate(rows)
+        if row["chat_template_kwargs"]["enable_thinking"] and row["messages"][0]["content"] in direct
+    }
+    for candidate in alternatives:
+        index = positions.get(candidate["messages"][0]["content"])
+        if index is None:
+            continue
+        pair = mode_pair(candidate)
+        if pair is None:
+            continue
+        question, current = result[index]["messages"]
+        reply = pair[0]["messages"][1]
+        if reply["content"] != current["content"]:
+            continue
+        tokens = encode(reply["reasoning_content"])
+        if len(tokens) >= len(encode(current["reasoning_content"])) or repeated_span(tokens):
+            continue
+        result[index] = dict(result[index], messages=[question, reply])
+    return result
+
+
+def alternate_solutions(directory: Path, tok) -> Iterable[dict]:
+    """Replay the three other screened training collections in a fixed tie order."""
+    for source in (release_direct.Source.TERSE, release_direct.Source.EQUATIONS, release_direct.Source.TEACHER):
+        groups = release_direct.audit(directory, tok, source)
+        for group in groups.values():
+            for item in group:
+                if item.row is not None:
+                    yield item.row
+
+
 def preset(digest: str, arm: Arm) -> SFTPreset[SFTSpec]:
     if not re.fullmatch("[a-f0-9]{64}", digest) or SIZE % compact_sft.BATCH:
         raise ValueError("Expected a SHA-256 digest and complete batches")
@@ -256,7 +297,7 @@ def preset(digest: str, arm: Arm) -> SFTPreset[SFTSpec]:
         version=VERSION,
         seq_len=release_worked.SEQUENCE_LENGTH,
         updates=SIZE // compact_sft.BATCH,
-        learning_rate=2 * PEAK if arm in (Arm.MODES_2X, Arm.GSM_WORK) else PEAK,
+        learning_rate=2 * PEAK if arm in (Arm.MODES_2X, Arm.GSM_WORK, Arm.SHORT_WORK) else PEAK,
     )
 
 
@@ -276,18 +317,23 @@ def prepare(directory: Path, output: Path, tokenizer: str, arm: str):
     tok = load_tokenizer(tokenizer)
     recipe = Arm(arm)
     rows, counts = training_rows(directory, tok, recipe)
-    if recipe in (Arm.MODES, Arm.GSM_WORK):
+    if recipe in (Arm.MODES, Arm.GSM_WORK, Arm.SHORT_WORK):
         screened = "".join(json.dumps(row) + "\n" for row in rows).encode()
         if hashlib.sha256(screened).hexdigest() != DISTILL_SHA:
             raise ValueError("Expected the screened distillation input")
-    if recipe in (Arm.MODES, Arm.TERSE_PAIRS, Arm.GSM_WORK):
+    if recipe in (Arm.MODES, Arm.TERSE_PAIRS, Arm.GSM_WORK, Arm.SHORT_WORK):
         worked = (directory / compact_sft.TRAIN_FILE).read_bytes()
         rows = mode_rows(rows, worked, tok)
         counts = mode_counts()
-        if recipe == Arm.GSM_WORK:
+        if recipe in (Arm.GSM_WORK, Arm.SHORT_WORK):
             paired = "".join(json.dumps(row) + "\n" for row in rows).encode()
             if hashlib.sha256(paired).hexdigest() != MODES_SHA:
                 raise ValueError("Expected the original paired training examples")
+        if recipe == Arm.SHORT_WORK:
+            rows = shorter_thinking_rows(
+                rows, alternate_solutions(directory, tok), lambda text: tok.encode(text, add_special_tokens=False)
+            )
+        if recipe == Arm.GSM_WORK:
             references = {
                 row["messages"][0]["content"]: row["messages"][1]["content"]
                 for row in map(json.loads, worked.splitlines())

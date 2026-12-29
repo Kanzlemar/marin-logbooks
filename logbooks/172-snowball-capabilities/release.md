@@ -828,3 +828,36 @@ Verify the uploaded bytes under `gsmwork/$sha/`. Use the same Reno batch command
 The Reno coordinator and all four trainer tasks succeeded without failures or preemptions. Training continued after a lease renewal timeout. Finelog recorded 26 finite losses in one execution, from 0.466164 to 0.211887. All four workers finished saving before the shutdown connection warnings. The step-25 export matched the release architecture and tensor names. All 79 indexed shards were nonempty and totaled 268,315,593,568 bytes. The private manifest has SHA-256 `4611893116b292a1a378b3e477ca3f5204bb11a68f749f8c746be3ba0abfc388`.
 
 Use the [frozen practice protocol](#2026-12-29-practice-protocol-before-seeing-candidate-grades) with the GSM8K derivation checkpoint in Reno at batch priority. All 256 saved replies for each of the release and higher peak comparisons matched their receipts. The preview verified 256 distinct requests and the pinned evaluation code, tokenizer revision and generation settings. Compare paired accuracy and token counts against both sets of replies. Report unmatched closing markers relative to 16 on the previous GSM8K run and retain the original promotion thresholds.
+
+### 2026-12-29 Reference GSM8K work shortened direct answers but cost four algebra answers on net
+
+The practice coordinator succeeded. The inference worker served both groups before shutdown. The collector verified 256 first replies against their claims and the release prompt lengths. The native counters matched both windows after excluding a one-token request before the panel. No practice reply hit the generation limit.
+
+| Group | Correct, release → reference work | Gained / lost | Generated, release → reference work | Reasoning, release → reference work |
+| --- | ---: | ---: | ---: | ---: |
+| Algebra | 128 → 121 | 0 / 7 | 95,366 → 41,688 | 92,114 → 40,513 |
+| GSM8K | 116 → 111 | 5 / 10 | 26,736 → 13,567 | 0 → unknown |
+| All | 244 → 232 | 5 / 17 | 122,102 → 55,255 | 92,114 → unknown |
+
+Generation fell 2.21× overall and 2.19× on the 227 joint successes (109,433 → 49,965). Reasoning fell 2.24× on the 121 joint algebra successes (86,103 → 38,365). Two algebra replies left reasoning open with no usable final answer. Twelve GSM8K replies had unmatched closing markers, including ten joint successes. This precludes a combined reasoning claim. Reject the checkpoint for the full suite.
+
+Relative to the higher peak fit on the original paired data, GSM8K gained seven answers and lost seven. Generation fell from 17,881 to 13,567 and unmatched markers fell from 16 to 12. Algebra gained one answer and lost five. Generation rose from 38,588 to 41,688. The longest eight algebra replies in each run accounted for 13,061 and 18,178 tokens respectively. On the 224 items both fits solved, generated tokens rose slightly from 49,319 to 49,543. The aggregate reduction therefore did not carry over to this shared set of successes.
+
+### 2026-12-29 Select shorter reasoning while preserving direct replies
+
+Return to the [higher peak paired fit](#2026-12-29-doubling-the-peak-shortened-algebra-and-lost-six-gsm8k-answers-on-net). Test whether shortening the thinking targets alone reduces algebra costs while preserving the direct answer style. The earlier shorter equation experiment changed which questions were selected and changed both modes together. Here all prompts, direct replies, final boxes and general examples stay fixed. This changes the wording as well as the length of the reasoning targets.
+
+The [training module](../../experiments/post_training/capabilities172/release_distill.py) first reconstructs the original paired file and verifies its digest. It audits the saved terse, equation and initial teacher collections against the training questions and references. Retain the shortest available screened derivation with an identical final box on the same question. Prefer the original on ties, then follow the collection order above. Reject alternatives with a 12-token span repeated five times. A verified answer cannot guarantee the intermediate steps are valid.
+
+The independent file comparison found 176 shorter algebra and 75 shorter GSM8K reasoning fields. The other 581 rows were identical. For the 256 algebra thinking targets, separately encoded reasoning tokens fell from 31,535 to 24,515 and the median from 117 to 85. The 128 GSM8K thinking targets fell from 10,394 to 8,575 and the median from 77 to 62. All 832 rows passed mask checks with 105,255 supervised tokens and maximum rendered length 944. Lint, type checks, 32 focused tests and the training preview passed.
+
+```bash
+umask 077
+module=experiments.post_training.capabilities172.release_distill
+sha=c988366c49c9f256524275db4437716c9882f2a70674f5160809cf8d65b0c34d
+uv run --no-sync python -m "$module" prepare "$practice" "$shortwork" --arm shortwork
+echo "$sha  $shortwork/verified.jsonl" | sha256sum -c -
+uv run --no-sync python -m "$module" train "$sha" --arm shortwork
+```
+
+Verify uploaded bytes under `shortwork/$sha/`. Use the same Reno batch command with name `ih172-release28-shortwork-c988366c49c9` and arguments `train "$sha" --arm shortwork --run`. Start from the release at peak 2e-6 with 26 updates of 32 unpacked sequences at length 2,048. Require coordinator and four trainer successes, 26 finite losses and a verified step-25 export before scoring. Use the original practice prompts, settings and frozen comparison replies. Compare with both release and the higher peak fit. Require complete accounting, at least 244 correct, at most 40,700 generated and 30,704 reasoning tokens to advance.
