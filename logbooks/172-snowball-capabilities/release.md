@@ -904,3 +904,25 @@ Verify uploaded bytes under `mathonly/$sha/`. Use the same Reno batch command wi
 The Reno coordinator and all four trainer tasks succeeded without failures or preemptions. Finelog recorded 24 finite losses in a single execution, from 0.563625 to 0.181193. All four workers finished saving before the shutdown connection warnings. The step-23 export matched the release architecture and tensor names. All 79 indexed shards were nonempty and totaled 268,315,593,568 bytes. The private manifest has SHA-256 `5c7fb0ded181d41342b7115ff9431c8bcb2336889c09e6068aed3daa646dd50f`.
 
 Evaluate the math-only checkpoint in Reno at batch priority under the [frozen practice protocol](#2026-12-29-practice-protocol-before-seeing-candidate-grades). The 256 saved release replies and 256 higher peak replies matched their respective receipts. The preview verified 256 distinct requests with the pinned evaluation code, tokenizer revision and generation settings. Compare the count and token cost of algebra replies over 512 tokens with the higher peak fit (13 replies using 16,195 tokens). Also compare unmatched GSM8K markers with its 16. Retain the release accuracy and token thresholds.
+
+### 2026-12-29 Math alone shortened the longest algebra replies but missed both thresholds
+
+The coordinator succeeded and the serving worker stopped after both groups completed. All 256 first replies matched the claims, model identities and request hashes. Prompt lengths matched release. Both counter windows reconciled with native generation after excluding a one-token request before the panel. No panel answer hit the limit.
+
+| Group | Correct, release → math only | Gained / lost | Generated, release → math only | Reasoning, release → math only |
+| --- | ---: | ---: | ---: | ---: |
+| Algebra | 128 → 124 | 0 / 4 | 95,366 → 31,626 | 92,114 → unknown |
+| GSM8K | 116 → 111 | 5 / 10 | 26,736 → 19,835 | 0 → unknown |
+| All | 244 → 235 | 5 / 14 | 122,102 → 51,461 | 92,114 → unknown |
+
+Generation fell 2.37× overall and 2.60× on 230 joint successes (113,538 → 43,744). Three algebra replies had extra closing markers and twelve GSM8K replies had unmatched closing markers. Fourteen of these fifteen replies were joint successes, so neither comparison has complete reasoning counts. One additional algebra reply left reasoning open without a usable final answer. Reject this checkpoint for the release suite.
+
+Compared with the higher peak paired fit, algebra gained two answers and lost three. Its median length rose from 174 to 183.5 tokens while the replies over 512 tokens fell from 13 to 11 and their cost fell from 16,195 to 9,976. GSM8K gained and lost five answers each. Unmatched markers fell from 16 to 12, but generation rose from 17,881 to 19,835. Even omitting all 9,976 tokens of the long algebra replies would leave 41,485 generated tokens, above the budget of 40,700.
+
+### 2026-12-29 Collect solutions in the intended reasoning mode
+
+The paired data used identical derivations before two different endings. Test whether the math-only checkpoint itself produces enough correct, short examples with clean boundaries in the intended mode. Use the [collector](../../experiments/post_training/capabilities172/release_practice.py) on the original 512 algebra and 256 GSM8K training questions. Half of each group appeared in the checkpoint's training data. Report coverage separately for seen and unseen prompts. These are training samples and cannot establish improvement on the practice panel or the blog suite.
+
+Use the verified step-23 math-only export with the same pinned release tokenizer, generation configuration and metered Reno batch setup as practice. Launch `ih172-release28-native-37d589026f` with `sample_native(batch, training_questions(worked_bytes), destination)`. Keep the practice instruction and mode for each family, temperature 1, top-p 1, one first response per question, seed 372000 plus index and a training limit of 2,048 tokens. The preview verified the question digest, 768 distinct requests disjoint from all four prior teacher collections and the model identity. The serving input contains only questions and family labels. Lint and type checks passed along with 35 focused tests.
+
+Require all private claims and replies and reconcile both counter windows. Screen locally for correct final answers under the practice graders, clean mode boundaries, complete turns, no repeated 12-token span occurring five times, and fit within the training context. Within each family and question-length quartile, measure the shortest 48 usable algebra or 24 usable GSM8K replies. Require all eight quotas and a mean of at most 158 generated tokens across the 288 selected examples before using this collection alone. Inspect reasoning costs separately. Retain the frozen evaluation thresholds and exclude all practice and release replies from training.

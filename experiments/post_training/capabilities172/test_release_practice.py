@@ -99,3 +99,15 @@ def test_terse_collection_keeps_greedy_parameters_and_omits_references(family):
     assert message["content"].startswith(item["question"] + "\n")
     greedy.pop("messages")
     assert greedy == terse
+
+
+@pytest.mark.parametrize("family", ["algebra", "gsm"])
+def test_native_training_samples_retain_evaluation_format_without_reusing_evaluation_requests(family):
+    item = {"family": family, "question": "How many hours are in a week?", "target": "private_reference"}
+    sample = release_practice.native_options(item, 5)
+    evaluation = release_practice.request_options(item, 5)
+    assert "private_reference" not in json.dumps(sample)
+    assert sample["seed"] != evaluation["seed"]
+    assert sample["seed"] != release_practice.teacher_options(item, 5)["seed"]
+    assert sample["max_tokens"] < evaluation["max_tokens"]
+    assert sample == {**evaluation, "seed": sample["seed"], "max_tokens": sample["max_tokens"]}

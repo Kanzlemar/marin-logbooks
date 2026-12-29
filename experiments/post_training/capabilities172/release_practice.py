@@ -121,6 +121,11 @@ def terse_options(item: dict, index: int) -> dict:
     }
 
 
+def native_options(item: dict, index: int) -> dict:
+    """Sample training questions in the evaluation modes with independent seeds and a training cap."""
+    return {**request_options(item, index), "seed": 372000 + index, "max_tokens": 2048}
+
+
 def request_hash(options: dict) -> str:
     return hashlib.sha256(json.dumps(options, sort_keys=True).encode()).hexdigest()
 
@@ -196,6 +201,13 @@ def sample_terse(batch: EvaluationBatch, items: list[dict], destination: str) ->
     """Collect the shorter instruction on the same ordered training questions."""
     check_training_questions(items)
     options = [terse_options(item, i) for i, item in enumerate(items)]
+    collect_groups(batch, options, destination, TRAIN_COUNTS)
+
+
+def sample_native(batch: EvaluationBatch, items: list[dict], destination: str) -> None:
+    """Collect the candidate's own thinking and direct solutions on the frozen training split."""
+    check_training_questions(items)
+    options = [native_options(item, i) for i, item in enumerate(items)]
     collect_groups(batch, options, destination, TRAIN_COUNTS)
 
 
