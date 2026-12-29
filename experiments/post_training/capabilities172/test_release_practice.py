@@ -74,3 +74,15 @@ def test_equations_change_only_the_instruction(family):
     assert message["content"].count(r"\boxed") == 1
     direct.pop("messages")
     assert equations == direct
+
+
+def test_greedy_training_controls_stay_out_of_the_evaluation():
+    item = {"family": "algebra", "question": "Find 3 squared."}
+    training = release_practice.greedy_options(item, 8)
+    assert training.pop("logit_bias") == {str(START_THINK): -100, str(END_THINK): -100}
+    assert training["temperature"] == 0
+    training["temperature"] = 1.0
+    assert training == release_practice.equation_options(item, 8)
+    evaluation = release_practice.request_options(item, 8)
+    assert evaluation["temperature"] == 1 and "logit_bias" not in evaluation
+    assert evaluation["chat_template_kwargs"]["enable_thinking"]

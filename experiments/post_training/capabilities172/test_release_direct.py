@@ -3,7 +3,7 @@
 
 import pytest
 
-from .release_direct import split_solution, target_for
+from .release_direct import Assessment, paired_coverage, split_solution, target_for
 
 
 def test_algebra_keeps_work_and_separates_nested_fraction():
@@ -29,3 +29,13 @@ def test_ambiguous_or_absent_final_box_rejected(text):
 
 def test_bare_correct_answer_cannot_supply_a_derivation():
     assert split_solution(r"Answer: \boxed{3}", "3", "algebra") == ("short_prefix", None)
+
+
+def test_coverage_distinguishes_changed_membership_from_net_gain():
+    accepted = Assessment(12, "usable", {"messages": []})
+    rejected = Assessment(12, "marker")
+    before = [accepted, rejected, rejected, accepted]
+    after = [rejected, accepted, accepted, accepted]
+    assert paired_coverage(before, after) == {"gained": 2, "lost": 1}
+    with pytest.raises(ValueError, match="Question lengths"):
+        paired_coverage([accepted], [Assessment(13, "marker")])

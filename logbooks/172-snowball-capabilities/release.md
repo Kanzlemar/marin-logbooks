@@ -544,3 +544,34 @@ Test whether asking for concise equations with units before a separate final box
 Use [sample_equations](../../experiments/post_training/capabilities172/release_practice.py) in place of `sample_teacher` in the same pinned workspace. Collect into a separate private destination. The launch preview verified 768 distinct new request hashes with no overlap with the original set. Lint, type checks and 20 focused tests passed. The updated offline command reproduced the original audit byte for byte.
 
 Verify the new receipt independently against the equation requests. Run the same checks with `uv run --no-sync python -m experiments.post_training.capabilities172.release_direct "$practice" --source equations`. Report paired gains and losses in usable examples, changes in generation and quartile coverage. Require at least 384 algebra and 192 GSM8K solutions from this arm alone before considering a fit. Preserve both first replies for each pair.
+
+### 2026-12-29 The equation prompt improved coverage but missed both thresholds
+
+The [equation sampling coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-equations-37d589026f) completed all 768 first replies under the [frozen instruction](https://github.com/marin-community/marin-logbooks/blob/bc5f0a5113d9a29334bfbbdc9b875b4f7de357c5/experiments/post_training/capabilities172/release_practice.py). The serving worker stopped during cleanup. Both groups reconciled with native generation counters. The instruction reduced generation by 40.2%, from 330,634 to 197,682 tokens. These counts measure training data collection only.
+
+| Group | Usable direct → equations | Gained | Lost | Generated direct → equations | Minimum |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Algebra | 279 → 348 | 151 | 82 | 279,313 → 158,124 | 384 |
+| GSM8K | 48 → 162 | 125 | 11 | 51,321 → 39,558 | 192 |
+
+Do not train on this batch. The equation arm missed the minimum by 36 algebra and 30 GSM8K examples. Usable counts from shortest to longest question quartile were 97, 95, 85 and 71 of 128 for algebra and 45, 44, 38 and 35 of 64 for GSM8K. Selection still favors short questions.
+
+| First rejection reason | Algebra | GSM8K |
+| --- | ---: | ---: |
+| Cutoff | 10 | 1 |
+| Unexpected reasoning marker | 83 | 20 |
+| Answer format | 29 | 54 |
+| Incorrect box value | 42 | 19 |
+
+The audit checks format before correctness. More replies reached the correctness check, so counts of wrong box values alone cannot establish how the prompt changed accuracy. Even recovering all 20 GSM8K marker rejections would leave the batch ten short.
+
+### 2026-12-29 Greedy sampling with reasoning markers discouraged
+
+Test the combined effect of greedy decoding and discouraging reasoning markers during direct solution collection. Use the same equation instruction, 768 ordered training questions, seeds, release revision, 2,048-token cap, concurrency and Reno batch configuration. Set temperature to zero and apply logit bias −100 to token IDs 128002 and 128003. Preserve the original evaluation settings on all practice and release runs. This comparison cannot isolate the effects of the two sampling changes.
+
+Use [sample_greedy](../../experiments/post_training/capabilities172/release_practice.py) in the pinned workspace with a new private destination. The preview confirmed that the 768 request hashes are distinct from the 1,536 prior hashes. Lint and type checks passed. All 22 focused tests passed. The paired command reproduced the original equation comparison. Require a fresh verification receipt, apply the same filters and require 384 usable algebra and 192 usable GSM8K examples from this single arm. Keep all claims and replies private.
+
+```bash
+uv run --no-sync python -m experiments.post_training.capabilities172.release_direct \
+    "$practice" --source greedy --compare equations
+```

@@ -28,6 +28,7 @@ GROUPS = 4
 class Source(StrEnum):
     TEACHER = "teacher"
     EQUATIONS = "equations"
+    GREEDY = "greedy"
 
 
 @dataclass(frozen=True)
@@ -112,9 +113,11 @@ def assess(item: dict, target: str, response: dict, tokenizer) -> Assessment:
 def audit(directory: Path, tokenizer, source: Source) -> dict[str, list[Assessment]]:
     """Bind generated solutions to the ordered training questions and original references."""
     verify_receipt(directory, source)
-    options = {Source.TEACHER: release_practice.teacher_options, Source.EQUATIONS: release_practice.equation_options}[
-        source
-    ]
+    options = {
+        Source.TEACHER: release_practice.teacher_options,
+        Source.EQUATIONS: release_practice.equation_options,
+        Source.GREEDY: release_practice.greedy_options,
+    }[source]
     raw = (directory / compact_sft.TRAIN_FILE).read_bytes()
     items = release_practice.training_questions(raw)
     refs = {row["messages"][0]["content"]: row["messages"][-1]["content"] for row in map(json.loads, raw.splitlines())}
@@ -140,15 +143,33 @@ def coverage(rows: list[Assessment]) -> dict:
     return {"outcomes": dict(Counter(r.outcome for r in rows)), "by_length": bins}
 
 
+def paired_coverage(before: list[Assessment], after: list[Assessment]) -> dict[str, int]:
+    """Count changes in usability across the same verified ordered training questions."""
+    pairs = list(zip(before, after, strict=True))
+    if any(left.question_length != right.question_length for left, right in pairs):
+        raise ValueError("Question lengths changed across sampling arms")
+    return {
+        "gained": sum(left.row is None and right.row is not None for left, right in pairs),
+        "lost": sum(left.row is not None and right.row is None for left, right in pairs),
+    }
+
+
 @click.command()
 @click.argument("directory", type=click.Path(path_type=Path, exists=True))
 @click.option("--tokenizer", type=click.Path(path_type=Path, exists=True), default="scratch/tokenizer")
 @click.option("--source", type=click.Choice([s.value for s in Source]), default=Source.TEACHER.value)
-def report(directory: Path, tokenizer: Path, source: str):
+@click.option("--compare", type=click.Choice([s.value for s in Source]))
+def report(directory: Path, tokenizer: Path, source: str, compare: str | None):
     if hashlib.sha256((tokenizer / "tokenizer.json").read_bytes()).hexdigest() != practice_report.TOKENIZER_SHA:
         raise ValueError("Unexpected tokenizer")
-    groups = audit(directory, load_tokenizer(str(tokenizer)), Source(source))
-    click.echo(json.dumps({family: coverage(rows) for family, rows in groups.items()}))
+    tok = load_tokenizer(str(tokenizer))
+    groups = audit(directory, tok, Source(source))
+    summary = {family: coverage(rows) for family, rows in groups.items()}
+    if compare:
+        baseline = audit(directory, tok, Source(compare))
+        for family, rows in groups.items():
+            summary[family]["paired"] = paired_coverage(baseline[family], rows)
+    click.echo(json.dumps(summary))
     if any(sum(row.row is not None for row in rows) < MINIMUM[family] for family, rows in groups.items()):
         raise click.ClickException("Direct solutions fell below the minimum coverage")
 

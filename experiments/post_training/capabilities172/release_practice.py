@@ -18,7 +18,7 @@ from rigging.filesystem.conditional_object import conditional_object
 from rigging.filesystem.s3_compat import configure_coreweave_s3
 from rigging.filesystem.storage_path import StoragePath
 
-from .release_meter import Usage, count_output
+from .release_meter import END_THINK, START_THINK, Usage, count_output
 from .release_parity import MIDDLEWARE, _metrics
 
 PANEL_SHA = "e433717881c81403acc845264059d6553297a50e5bbf9c3336d50a0425d00863"
@@ -98,6 +98,15 @@ def equation_options(item: dict, index: int) -> dict:
     }
 
 
+def greedy_options(item: dict, index: int) -> dict:
+    """Discourage both thinking markers when collecting direct training derivations."""
+    return {
+        **equation_options(item, index),
+        "temperature": 0.0,
+        "logit_bias": {str(START_THINK): -100, str(END_THINK): -100},
+    }
+
+
 def request_hash(options: dict) -> str:
     return hashlib.sha256(json.dumps(options, sort_keys=True).encode()).hexdigest()
 
@@ -159,6 +168,13 @@ def sample_equations(batch: EvaluationBatch, items: list[dict], destination: str
     """Collect the equation instruction on the frozen training split."""
     check_training_questions(items)
     options = [equation_options(item, i) for i, item in enumerate(items)]
+    collect_groups(batch, options, destination, TRAIN_COUNTS)
+
+
+def sample_greedy(batch: EvaluationBatch, items: list[dict], destination: str) -> None:
+    """Collect greedy equation solutions on the same training questions."""
+    check_training_questions(items)
+    options = [greedy_options(item, i) for i, item in enumerate(items)]
     collect_groups(batch, options, destination, TRAIN_COUNTS)
 
 
