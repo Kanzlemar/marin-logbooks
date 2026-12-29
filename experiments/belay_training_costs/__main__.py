@@ -6,19 +6,29 @@
 Usage::
 
     uv run python -m experiments.belay_training_costs
+    uv run python -m experiments.belay_training_costs --context-pilots pilots.json
     uv run python -m experiments.belay_training_costs --refresh-runs
 """
 
 import argparse
 from collections.abc import Iterable
 from dataclasses import replace
+from pathlib import Path
 
-from experiments.belay_training_costs.inputs import HERO_RUNS, RUNS_PATH, load_runs, load_scaling, refresh_runs
+from experiments.belay_training_costs.inputs import (
+    HERO_RUNS,
+    RUNS_PATH,
+    load_context_pilots,
+    load_runs,
+    load_scaling,
+    refresh_runs,
+)
 from experiments.belay_training_costs.stage_costs import (
     PRETRAINING_ONLY,
     ROOFLINE,
     SEARCH_RATIO_KNOTS,
     WORKLOAD,
+    ContextPilot,
     Gpu,
     MlaCache,
     Projection,
@@ -120,9 +130,12 @@ def sweep(proposed: Scenario, measured_run: Run) -> list[Scenario]:
             name="materialized MLA cache",
             assumptions=replace(proposed.assumptions, mla_cache=MlaCache.MATERIALIZED),
         ),
-        assuming(
-            f"context at {context_mfu_ratio:.2f} of the base MFU (measured at 262K)",
-            context_mfu_ratio=context_mfu_ratio,
+        replace(
+            assuming(
+                f"analytic context at {context_mfu_ratio:.2f} of the base MFU (measured at 262K)",
+                context_mfu_ratio=context_mfu_ratio,
+            ),
+            context_pilots=(),
         ),
         assuming(
             f"RL learning at {MEASURED_LEARNER_DUTY:.2f} of the base MFU (Big Mochi's learner duty)",
@@ -209,7 +222,7 @@ def assumption_table(scaling: Scaling, scenario: Scenario) -> str:
             "NVIDIA's GB200 NVL72 figures over 72 GPUs",
         ],
         ["Base MFU", ", ".join(f"{recipe.mfu:.3f} ({recipe.name})" for recipe in scaling.recipes), "scaling.json"],
-        ["Context-extension MFU", f"{assumptions.context_mfu_ratio:.2f} of the base MFU", "assumed"],
+        ["Context without a pilot", f"{assumptions.context_mfu_ratio:.2f} of the base MFU", "analytic, no launch cost"],
         ["SFT MFU", "the base MFU", "assumed"],
         ["RL learning MFU", f"{assumptions.rl_mfu_ratio:.2f} of the base MFU", "assumed"],
         [
@@ -292,6 +305,7 @@ def rung_table(scaling: Scaling, scenario: Scenario) -> str:
     header = [
         "Recipe",
         "Rung",
+        "Context pricing",
         "BPB",
         "Tokens",
         "Base",
@@ -320,6 +334,7 @@ def rung_table(scaling: Scaling, scenario: Scenario) -> str:
                 [
                     recipe.name,
                     rung.name,
+                    "pilot" if scenario.pilots_for(rung.run.name) else "analytic",
                     f"{rung.bpb:.4f}",
                     f"{rung.run.total_tokens:.3e}",
                     *map(hours_label, stage_hours),
@@ -402,11 +417,32 @@ def measurement_tables(gpu: Gpu, run: Run) -> str:
     )
 
 
-def report(scaling: Scaling, measured_run: Run) -> str:
+def context_pilot_table(pilots: tuple[ContextPilot, ...]) -> str:
+    """Show the exact execution plan and the inputs used to price each measured length."""
+    rows = [
+        [
+            p.run,
+            str(p.sequence_tokens),
+            f"{p.gpus} x {p.gpu}",
+            p.layout,
+            str(p.tokens_per_step),
+            f"{p.step_seconds:.6g}",
+            str(p.launches),
+            f"{p.launch_seconds:.6g}",
+        ]
+        for p in pilots
+    ]
+    return markdown_table(
+        ["Run", "Length", "GPUs", "Layout", "Tokens/step", "Seconds/step", "Launches", "Seconds/launch"], rows
+    )
+
+
+def report(scaling: Scaling, measured_run: Run, pilots: tuple[ContextPilot, ...] = ()) -> str:
     """The report for ``scaling``. ``measured_run`` has the dimensions of the model Marin measured."""
     today = Scenario("pre-training only (today)", PRETRAINING_ONLY, ROOFLINE, scaling.gpu)
-    proposed = Scenario(f"workload {WORKLOAD.version} at the roofline", WORKLOAD, ROOFLINE, scaling.gpu)
     reference = scaling.recipe(scaling.reference)
+    hero_pricing = "supplied pilot" if any(p.run == reference.hero_run.name for p in pilots) else "analytic"
+    proposed = Scenario(f"workload {WORKLOAD.version}, {hero_pricing} LCE", WORKLOAD, ROOFLINE, scaling.gpu, pilots)
     rescored = {
         scenario.name: projections(scaling, scenario) for scenario in [today, proposed, *sweep(proposed, measured_run)]
     }
@@ -417,7 +453,8 @@ def report(scaling: Scaling, measured_run: Run) -> str:
         workload_table(WORKLOAD),
         "## Assumptions",
         assumption_table(scaling, proposed),
-        f"## Hero scale: {scaling.gb200_hours:,.0f} GB200-hours through every stage",
+        *(["## Supplied context pilots", context_pilot_table(pilots)] if pilots else []),
+        f"## Hero scale, {hero_pricing} LCE and {scaling.gb200_hours:,.0f} GB200-hours through every stage",
         hero_summary_table(rescored[today.name], end_to_end),
         hero_stage_table(end_to_end),
         "## Rollout batch per GPU at hero scale (Gate 3b)",
@@ -434,13 +471,17 @@ def report(scaling: Scaling, measured_run: Run) -> str:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--refresh-runs", action="store_true", help=f"update {RUNS_PATH.name} from W&B and exit")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--context-pilots", type=Path, help="JSON phase timings and launch allowances (see README)")
+    mode.add_argument("--refresh-runs", action="store_true", help=f"update {RUNS_PATH.name} from W&B and exit")
     args = parser.parse_args()
     if args.refresh_runs:
         refresh_runs()
         return
     runs = load_runs()
-    print(report(load_scaling(runs), runs[MEASURED_RUN]))
+    scaling = load_scaling(runs)
+    pilots = load_context_pilots(args.context_pilots, scaling) if args.context_pilots else ()
+    print(report(scaling, runs[MEASURED_RUN], pilots))
 
 
 if __name__ == "__main__":

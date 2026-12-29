@@ -13,6 +13,7 @@ from experiments.belay_training_costs.__main__ import estimated_cache_use
 from experiments.belay_training_costs.inputs import (
     GB200_HBM_BANDWIDTH,
     GB200_HBM_BYTES,
+    load_context_pilots,
     load_runs,
     run_from_record,
     wandb_record,
@@ -24,6 +25,7 @@ from experiments.belay_training_costs.stage_costs import (
     Assumptions,
     AttentionGroup,
     ContextPhase,
+    ContextPilot,
     Gpu,
     LocalMixer,
     MlaCache,
@@ -50,7 +52,7 @@ from experiments.belay_training_costs.stage_costs import (
 
 RUNS = load_runs()
 # A GB200 at the Belay page's peak FLOPs per second.
-GB200 = Gpu(peak_flops=2.5e15, hbm_bytes=GB200_HBM_BYTES, hbm_bandwidth=GB200_HBM_BANDWIDTH)
+GB200 = Gpu(name="GB200", peak_flops=2.5e15, hbm_bytes=GB200_HBM_BYTES, hbm_bandwidth=GB200_HBM_BANDWIDTH)
 TODAY = Scenario("today", PRETRAINING_ONLY, ROOFLINE, GB200)
 PROPOSED = Scenario("proposed", WORKLOAD, ROOFLINE, GB200)
 
@@ -140,7 +142,7 @@ TINY_RUN = Run(
 # layer. Only the global layer's 36 keys remain in the count.
 TINY_KDA_RUN = replace(TINY_RUN, local_mixer=LocalMixer.KDA, mla_latent_dim=3, logged_forward_flops=276)
 # 1,000 FLOPs/s and 250 bytes/s: reading the 200 bytes of dense weights takes 0.8 s.
-TINY_GPU = Gpu(peak_flops=1_000.0, hbm_bytes=1_000.0, hbm_bandwidth=250.0)
+TINY_GPU = Gpu(name="tiny", peak_flops=1_000.0, hbm_bytes=1_000.0, hbm_bandwidth=250.0)
 # Two GPUs that split the experts.
 TINY_REPLICA = Replica(TINY_RUN, gpus=2, mla_cache=MlaCache.LATENT)
 
@@ -318,7 +320,7 @@ def test_estimate_on_a_worked_recipe_prices_every_stage():
         serving_efficiency=0.5,
         mla_cache=MlaCache.LATENT,
     )
-    compute_bound_gpu = Gpu(peak_flops=1_000.0, hbm_bytes=1e12, hbm_bandwidth=1e12)
+    compute_bound_gpu = Gpu(name="tiny", peak_flops=1_000.0, hbm_bytes=1e12, hbm_bandwidth=1e12)
 
     # 906,000 FLOPs at 3 x 302 per token are 1,000 base tokens. A GPU-hour at 50% MFU delivers 1.8e6 FLOPs.
     result = estimate(TINY_RUN, 0.5, 906_000, Scenario("worked", workload, assumptions, compute_bound_gpu))
@@ -403,3 +405,84 @@ def test_estimated_cache_use_for_the_aug_hero_tracks_the_serving_benchmark(
     estimated = estimated_cache_use(RUNS["mfl-ov-nb"], GB200, sequences_per_gpu, response_tokens)
 
     assert estimated == pytest.approx(measured_use, rel=0.05)
+
+
+def test_context_pilots_price_d2048_continuations_once_each(tmp_path):
+    # Mochiko D2048. The first 32 steps after warmup in each full run predict the six shorter jobs
+    # in marin-logbooks#169. The launch allowance comes from 14 other short jobs.
+    run = replace(TINY_RUN, name="mochiko-d2048", logged_forward_flops=3_158_368_256)
+    rows = [
+        dict(
+            run=run.name,
+            sequence_tokens=length,
+            gpu="GB200",
+            gpus=64,
+            layout=layout,
+            tokens_per_step=4_194_304,
+            step_seconds=seconds,
+            launch_seconds=209.608694,
+            launches=count,
+        )
+        for length, layout, seconds, count in [
+            (16_384, "CP1 EP8", 2.499620975, 1),
+            (65_536, "CP1 EP8", 4.061921400, 2),
+            (262_144, "CP4 EP2", 11.108432316, 3),
+        ]
+    ]
+    path = tmp_path / "pilots.json"
+    path.write_text(json.dumps(rows))
+    with pytest.raises(ValueError, match="Unknown context pilot runs"):
+        load_context_pilots(path, PAGE_SCALING)
+    scaling = replace(PAGE_SCALING, recipes=(replace(PAGE_SCALING.recipe("aughero"), hero_run=run),))
+    pilots = load_context_pilots(path, scaling)
+    phases = (
+        ContextPhase(16_384, 2_048 / 220_788),
+        ContextPhase(65_536, 2_048 / 220_788),
+        ContextPhase(262_144, 1_833 / 220_788),
+    )
+    workload = replace(PRETRAINING_ONLY, context_phases=phases)
+    scenario = replace(PROPOSED, workload=workload, context_pilots=pilots)
+    base_flops = 220_788 * 4_194_304 * 3 * run.logged_forward_flops
+    estimate_hours = estimate(run, 0.3, base_flops, scenario).hours(StageKind.CONTEXT)
+    assert estimate_hours == pytest.approx(623.244, abs=0.0005)
+    # Changing the extrapolated token budget should leave all six launches fixed.
+    half_hours = estimate(run, 0.3, base_flops / 2, scenario).hours(StageKind.CONTEXT)
+    assert 2 * half_hours - estimate_hours == pytest.approx(22.35826, abs=0.00001)
+
+
+def test_pilots_move_the_budget_for_only_the_measured_architecture():
+    phases = (ContextPhase(16_384, 0.1),)
+    workload = replace(PRETRAINING_ONLY, context_phases=phases)
+    pilots = (
+        ContextPilot("mfl-mp-qall", 16_384, "GB200", 64, "CP1 EP8", 4_194_304, 20, 120, 2),
+        ContextPilot("mfl-ov-nb", 16_384, "GB200", 32, "CP1 EP4", 4_194_304, 2, 45, 1),
+    )
+    scenario = replace(PROPOSED, workload=workload, context_pilots=pilots)
+    with pytest.raises(ValueError, match="all heroes or none"):
+        projections(PAGE_SCALING, replace(scenario, context_pilots=pilots[:1]))
+    results = projections(PAGE_SCALING, scenario)
+    baseline = projections(PAGE_SCALING, replace(scenario, context_pilots=()))
+    assert results["s7n"].estimate.base_flops < baseline["s7n"].estimate.base_flops
+    assert results["aughero"].estimate.base_flops > baseline["aughero"].estimate.base_flops
+    for projection in results.values():
+        assert projection.estimate.total_hours == pytest.approx(300_000, rel=1e-9)
+    assert results["aughero"].speedup == pytest.approx(1.0)
+    # The two runs have different per-token rates even at the same sequence length.
+    s7 = estimate(RUNS["mfl-mp-qall"], 0.342, 3 * 53_697_331_200 * 41_943_040, scenario)
+    aug = estimate(RUNS["mfl-ov-nb"], 0.288, 3 * 48_031_506_432 * 41_943_040, scenario)
+    assert s7.hours(StageKind.CONTEXT) == pytest.approx(16_640 / 3_600)
+    assert aug.hours(StageKind.CONTEXT) == pytest.approx(1_504 / 3_600)
+    rung = RUNS["s7n-d512"]
+    analytic = replace(PROPOSED, workload=workload)
+    assert estimate(rung, 0.342, 1e18, scenario) == estimate(rung, 0.342, 1e18, analytic)
+
+
+def test_context_pilots_reject_silent_transfer_between_lengths_and_gpus():
+    pilot = ContextPilot("s7n-d1024", 16_384, "GB200", 8, "CP1 EP4", 524_288, 1.1, 0, 1)
+    with pytest.raises(ValueError, match="one pilot per active context length"):
+        replace(PROPOSED, context_pilots=(pilot,))
+    other = replace(pilot, sequence_tokens=65_536)
+    with pytest.raises(ValueError, match="one pilot per active context length"):
+        replace(PROPOSED, context_pilots=(pilot, other, replace(other, layout="CP2 EP2")))
+    with pytest.raises(ValueError, match="scenario GPU"):
+        replace(PROPOSED, context_pilots=(pilot, other, replace(other, sequence_tokens=262_144, gpu="H100")))

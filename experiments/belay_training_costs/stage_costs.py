@@ -118,6 +118,7 @@ class Gpu:
     peak_flops: float
     hbm_bytes: float
     hbm_bandwidth: float
+    name: str
 
 
 @dataclass(frozen=True)
@@ -159,6 +160,45 @@ class Scaling:
 class ContextPhase:
     sequence_tokens: int
     share: float
+
+
+@dataclass(frozen=True)
+class ContextPilot:
+    """A phase priced on the pilot's exact hardware, layout and global batch."""
+
+    run: str
+    sequence_tokens: int
+    gpu: str
+    gpus: int
+    layout: str
+    tokens_per_step: int
+    step_seconds: float
+    launch_seconds: float
+    launches: int
+
+    def __post_init__(self) -> None:
+        if not all(isinstance(label, str) and label.strip() for label in (self.run, self.layout, self.gpu)):
+            raise ValueError("Context pilots require a run, layout and GPU model")
+        for count in (self.sequence_tokens, self.gpus, self.tokens_per_step, self.launches):
+            if type(count) is not int or count <= 0:
+                raise ValueError(f"Expected a positive integer in the {self.run} pilot, got {count!r}")
+        if self.tokens_per_step % self.sequence_tokens:
+            raise ValueError(f"Global batch must contain whole sequences for {self.run} at {self.sequence_tokens}")
+        if type(self.step_seconds) not in (int, float) or not math.isfinite(self.step_seconds) or self.step_seconds <= 0:
+            raise ValueError("Pilot step duration must be finite and positive")
+        if (
+            type(self.launch_seconds) not in (int, float)
+            or not math.isfinite(self.launch_seconds)
+            or self.launch_seconds < 0
+        ):
+            raise ValueError("Pilot launch allowance must be finite and nonnegative")
+
+    def hours(self, tokens: float) -> float:
+        """Charge measured GPU-seconds per token plus the planned launches."""
+        if tokens == 0:
+            return 0.0
+        seconds = tokens / self.tokens_per_step * self.step_seconds + self.launches * self.launch_seconds
+        return self.gpus * seconds / SECONDS_PER_HOUR
 
 
 @dataclass(frozen=True)
@@ -211,6 +251,19 @@ class Scenario:
     workload: Workload
     assumptions: Assumptions
     gpu: Gpu
+    context_pilots: tuple[ContextPilot, ...] = ()
+
+    def __post_init__(self) -> None:
+        expected = sorted(phase.sequence_tokens for phase in self.workload.context_phases if phase.share)
+        for name in {pilot.run for pilot in self.context_pilots}:
+            pilots = self.pilots_for(name)
+            if any(pilot.gpu != self.gpu.name for pilot in pilots):
+                raise ValueError(f"Context pilots for {name} must use the scenario GPU {self.gpu.name}")
+            if sorted(pilot.sequence_tokens for pilot in pilots) != expected or len(set(expected)) != len(expected):
+                raise ValueError(f"Supply one pilot per active context length for {name}, expected {expected}")
+
+    def pilots_for(self, run_name: str) -> tuple[ContextPilot, ...]:
+        return tuple(pilot for pilot in self.context_pilots if pilot.run == run_name)
 
 
 @dataclass(frozen=True)
@@ -498,8 +551,14 @@ def estimate(run: Run, mfu: float, base_flops: float, scenario: Scenario) -> Est
     def training_flops(share: float, sequence_tokens: int) -> float:
         return share * base_tokens * TRAINING_FORWARD_PASSES * forward_flops_per_token(run, sequence_tokens)
 
+    pilots = {pilot.sequence_tokens: pilot for pilot in scenario.pilots_for(run.name)}
     for phase in workload.context_phases:
-        phase_hours = training_flops(phase.share, phase.sequence_tokens) / (hour_flops * assumptions.context_mfu_ratio)
+        if pilots and phase.share:
+            phase_hours = pilots[phase.sequence_tokens].hours(phase.share * base_tokens)
+        else:
+            phase_hours = training_flops(phase.share, phase.sequence_tokens) / (
+                hour_flops * assumptions.context_mfu_ratio
+            )
         stages.append(Stage(StageKind.CONTEXT, phase.sequence_tokens, phase_hours))
     sft_hours = training_flops(workload.sft_share, workload.sft_sequence_tokens) / hour_flops
     stages.append(Stage(StageKind.SFT, workload.sft_sequence_tokens, sft_hours))
@@ -565,6 +624,9 @@ def projections(scaling: Scaling, scenario: Scenario) -> dict[str, Projection]:
     reference recipe needs, through every stage, for the same projected BPB, over the budget.
     """
     reference = scaling.recipe(scaling.reference)
+    measured = {recipe.id for recipe in scaling.recipes if scenario.pilots_for(recipe.hero_run.name)}
+    if measured and len(measured) != len(scaling.recipes):
+        raise ValueError("Gate 4 needs matching coverage across recipes. Supply pilots for all heroes or none.")
     projected = {}
     for recipe in scaling.recipes:
         base_flops = largest_base_flops(recipe.hero_run, recipe.mfu, scaling.gb200_hours, scenario)

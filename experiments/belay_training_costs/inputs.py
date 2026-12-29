@@ -7,7 +7,7 @@ import json
 import urllib.request
 from pathlib import Path
 
-from experiments.belay_training_costs.stage_costs import Gpu, LocalMixer, Recipe, Run, Rung, Scaling
+from experiments.belay_training_costs.stage_costs import ContextPilot, Gpu, LocalMixer, Recipe, Run, Rung, Scaling
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 SCALING_PATH = REPO_ROOT / "infra/marina/apps/belay/web/scaling.json"
@@ -94,6 +94,20 @@ def load_runs() -> dict[str, Run]:
     return {name: run_from_record(name, record) for name, record in records.items()}
 
 
+def load_context_pilots(path: Path, scaling: Scaling) -> tuple[ContextPilot, ...]:
+    """Load one set of phase layouts for the runs named in the report."""
+    rows = json.loads(path.read_text())
+    if not isinstance(rows, list) or not rows:
+        raise ValueError("Supply a nonempty JSON array of context pilots")
+    pilots = tuple(ContextPilot(**row) for row in rows)
+    names = {recipe.hero_run.name for recipe in scaling.recipes}
+    names.update(rung.run.name for recipe in scaling.recipes for rung in recipe.rungs)
+    unknown = {pilot.run for pilot in pilots} - names
+    if unknown:
+        raise ValueError(f"Unknown context pilot runs: {sorted(unknown)}")
+    return pilots
+
+
 def load_scaling(runs: dict[str, Run]) -> Scaling:
     """Gate 4's inputs from the page's ``scaling.json``, with each recipe's rungs and hero run taken from ``runs``."""
     raw = json.loads(SCALING_PATH.read_text())
@@ -114,7 +128,9 @@ def load_scaling(runs: dict[str, Run]) -> Scaling:
     return Scaling(
         floor=raw["floor"],
         gb200_hours=raw["gb200_hours"],
-        gpu=Gpu(peak_flops=raw["peak_flops"], hbm_bytes=GB200_HBM_BYTES, hbm_bandwidth=GB200_HBM_BANDWIDTH),
+        gpu=Gpu(
+            name="GB200", peak_flops=raw["peak_flops"], hbm_bytes=GB200_HBM_BYTES, hbm_bandwidth=GB200_HBM_BANDWIDTH
+        ),
         reference=raw["xlate"]["reference"],
         recipes=recipes,
     )
