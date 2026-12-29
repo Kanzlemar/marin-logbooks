@@ -393,7 +393,7 @@ As a separate diagnostic, tokenize stored MATH500 output text with the release t
 
 ### Next experiment on independent worked solutions
 
-Test whether concise worked solutions with explicit intermediate steps preserve accuracy better than the packing mixture. Start again from the release. Keep ordinary prompts and the release chat template, without routing or per-task decoding changes. Use the [Marin training source pins](https://github.com/marin-community/marin/blob/$(git rev-parse HEAD)/experiments/post_training/task_curation/datasets/skyrl/math.py) for the algebra and GSM8K training splits. Exclude test data from training and reserve practice items before fitting. Screen on that independent practice set before spending more release-suite compute.
+Test whether concise worked solutions with explicit intermediate steps preserve accuracy better than the packing mixture. Start again from the release. Keep ordinary prompts and the release chat template, without routing or per-task decoding changes. Use the [Marin training source pins](https://github.com/marin-community/marin/blob/fb5910e8838b57ebf4494a90654082f969041407/experiments/post_training/task_curation/datasets/skyrl/math.py) for the algebra and GSM8K training splits. Exclude test data from training and reserve practice items before fitting. Screen on that independent practice set before spending more release-suite compute.
 
 | Training split | Revision | File SHA-256 | Rows | Exact overlaps | Template overlaps | Remaining unique |
 | --- | --- | --- | ---: | ---: | ---: | ---: |
