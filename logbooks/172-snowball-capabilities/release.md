@@ -783,3 +783,11 @@ uv run --no-sync python -m "$module" train "$sha" --arm modes2x
 ```
 
 Reuse the verified `modes/$sha/` input and the Reno batch command with job name `ih172-release28-modes2x-ecc34b13c0c2` and arguments `train "$sha" --arm modes2x --run`. Initialize from the original release and raise the peak from 1e-6 to 2e-6 for the same 26 updates of 32 unpacked sequences at length 2,048. Require coordinator and four trainer successes, 26 finite losses and verified step-25 export before practice. Keep release replies, prompts, generation settings and grading fixed. Require complete accounting, at least 244 correct, at most 40,700 generated tokens and at most 30,704 reasoning tokens to advance.
+
+### 2026-12-29 The higher learning rate checkpoint passed export checks
+
+The [Reno coordinator](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-modes2x-ecc34b13c0c2) and [four trainer tasks](https://iris.oa.dev/#/job/%2Fdlwh%2Fih172-release28-modes2x-ecc34b13c0c2%2Frun_levanter_train_lm-5d12e73a) succeeded without failures or preemptions. Finelog recorded 26 finite losses in one execution, from 0.449536 to 0.194629. The original paired fit began at 0.450704 despite identical input bytes. With one run per setting, small differences could reflect run variability.
+
+All four processes finished saving before the shutdown connection warnings. The step-25 export matched the release architecture and tensor names. All 79 indexed shards were nonempty and totaled 268,315,593,568 bytes. The private manifest has SHA-256 `83240c1ed82c2f99690da6717aaeed1deabdea0bd350d480590dc366922d9ea6`.
+
+Use Reno batch job `ih172-release28-practice-modes2x-e433717881` under the [frozen practice protocol](#2026-12-29-practice-protocol-before-seeing-candidate-grades). The original release receipt matched all 256 saved replies. The preview verified distinct requests, the pinned evaluation code, release tokenizer revision and generation settings. Compare with the saved release and original paired-mode responses. Keep the same accuracy, token and completeness thresholds.
