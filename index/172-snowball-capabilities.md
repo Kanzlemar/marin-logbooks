@@ -3,5 +3,5 @@
 - Task issue — [#172](https://github.com/marin-community/marin-logbooks/issues/172)
 - Status — All 14 published ranks reproduced. Target a single checkpoint with threefold shorter reasoning and a mean rank at or below 8.126357078552246 on 23 tasks. The compact checkpoint solved 85 of 100 versus 96 for release on the two-task screen. It reduced generated tokens 1.64×. Malformed markers prevented reasoning verification. Next test independent worked solutions. Earlier pilots evaluated 1,280 GSM8K test items.
 - Research branch — [codex/172-snowball-capabilities](https://github.com/marin-community/marin-logbooks/tree/codex/172-snowball-capabilities)
-- Notebook at commit — [Notebook](https://github.com/marin-community/marin-logbooks/blob/c8d6fd8828574aa3a5a017f25641f37e1e3a58a9/logbooks/172-snowball-capabilities/notebook.md)
+- Notebook at commit — [Notebook](https://github.com/marin-community/marin-logbooks/blob/9565082e55f79bc340cef1fd6e4034a3b79f31a7/logbooks/172-snowball-capabilities/notebook.md)
 - Marin contributions — None yet
