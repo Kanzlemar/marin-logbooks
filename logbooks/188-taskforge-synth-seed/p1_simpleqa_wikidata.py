@@ -41,7 +41,7 @@ COLUMNS = (
 
 def stage_shard(fs: HfFileSystem, source: str, target: StoragePath, properties: pa.Array) -> dict:
     counts = Counter()
-    with fs.open(source, "rb", block_size=8 * 1024**2, cache_type="none") as handle:
+    with fs.open(source, "rb", block_size=8 * 1024**2, cache_type="readahead") as handle:
         parquet = pq.ParquetFile(handle)
         schema = pa.schema([parquet.schema_arrow.field(name) for name in COLUMNS])
         with target.open("wb") as stream, pq.ParquetWriter(stream, schema, compression="zstd") as writer:
@@ -72,7 +72,7 @@ def main():
     ]
     if source["license"] != "cc0-1.0":
         raise ValueError("The candidate claims release must carry a CC0 license")
-    fs = HfFileSystem(token=False)
+    fs = HfFileSystem()
     properties = pa.array([prop for group in TOPIC_PROPERTIES.values() for prop in group], type=pa.large_string())
     files = sorted(source["scoped_files"])
     if args.smoke:

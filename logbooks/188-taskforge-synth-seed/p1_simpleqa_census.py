@@ -24,7 +24,7 @@ RELEASE_WIKI = "permutans/wikidata-links"
 
 
 def page_titles(source: dict) -> dict[str, str]:
-    fs = HfFileSystem(token=False)
+    fs = HfFileSystem()
     snapshot = f"datasets/{RELEASE_WIKI}@{source['revision']}"
     titles = {}
     for shard in sorted(source["scoped_files"]):
